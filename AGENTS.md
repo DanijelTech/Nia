@@ -67,15 +67,72 @@ Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
    them with any behavioural change.
 7. **Uncertainty is explicit.** Do not return bare point estimates where a
    distribution or interval is available.
+8. **Language allocation is measured, not guessed.** Follow the allocation
+   matrix below; migrate a component only when a stated budget is missed.
 
 ## Conventions
 
 - Use type hints and `@dataclass` where natural.
 - Runtime dependencies are limited to NumPy and SciPy; tests use pytest.
+- Documentation language: user-facing `README.md` is Slovenian; code, tests,
+  `AGENTS.md` and `docs/ARCHITECTURE.md` are English.
 - Keep functions focused; prefer explicit control flow over cleverness.
 - Comments explain non-obvious invariants only; do not narrate the diff.
 - New public API must be exported from the relevant `__init__.py` and covered
   by a test.
+
+## Language and runtime allocation
+
+Python is the orchestration and semantic layer, not a universal runtime.
+Assign the right language/runtime to each operational function, and change it
+only when a measured trigger is crossed. The current implementation is pure
+Python + NumPy/SciPy; the table records the intended allocation and migration
+triggers.
+
+### Allocation matrix
+
+| Operational function | Current | Preferred at scale | Why / migration trigger |
+| --- | --- | --- | --- |
+| Mechanism model, evidence, causal graphs, hypotheses, research loop | Python | Python (orchestration) | Readability, auditability, ecosystem. Keep as the reference implementation. |
+| Vectorised numerics (linear algebra, covariance, Gaussian conditioning, Mahalanobis) | NumPy/SciPy | NumPy/SciPy with BLAS/LAPACK | Already compiled. Vectorise before rewriting anything. |
+| Symbolic expression evaluation and rewriting | Python | Numba or Rust | Profile first. Migrate when expression evaluation dominates CPU. |
+| Symbolic regression search | Python | Rust/C++ or Numba | Search is combinatorial. Migrate when candidate scoring misses the latency budget. |
+| Graph algorithms (d-separation, PC, backdoor search) | Python | Rust/igraph with compiled kernels | Migrate when graph size or latency exceeds the budget. |
+| ODE integration and simulation | Python + NumPy | Julia (DifferentialEquations.jl) or Rust | Migrate for stiff/large systems or high-throughput simulation. |
+| Constraint solving and experiment planning | Python (EIG) | Z3 / OR-Tools | Use a solver for combinatorial constraints; do not hand-roll one. |
+| Probabilistic inference | NumPy/SciPy | PyMC/Stan/JAX | Migrate when models exceed conjugate/closed-form cases. |
+| Persistent memory and queries | SQLite | DuckDB/Parquet or PostgreSQL | Migrate at 5 TB scale or when concurrent access is required. |
+| Evidence archive | SQLite | Parquet/Arrow + object storage | Columnar, compressed, append-only storage for large evidence sets. |
+| CLI and API | Python | Python (argparse/FastAPI) | Fine at all scales. |
+| Parallelism and long-running supervision | Python processes | Ray/Dask + Rust workers + container supervisor | Migrate when single-process runtime or fault isolation is insufficient. |
+| GPU use (4 GB VRAM) | none | JAX/PyTorch/CUDA | Only for numeric kernels or surrogate models; never for an LLM core. |
+| Testing and verification | pytest | pytest + Hypothesis + mypy strict | Mandatory before any compiled kernel is accepted. |
+| Formal invariants | tests | TLA+/Lean/Coq (optional) | Only for safety-critical invariants that tests cannot cover. |
+
+### Decision rules
+
+1. **Measure before migrating.** A language change requires a profile or
+   benchmark showing that the current runtime misses a stated budget (latency,
+   RAM, throughput, concurrency or fault tolerance).
+2. **Keep Python as the reference implementation.** Every compiled kernel must
+   have a Python oracle and differential/equivalence tests.
+3. **Preserve serialisability and auditability.** No compiled component may
+   hide state that the mechanism/evidence representation cannot express.
+4. **Prefer libraries over rewrites.** NumPy/SciPy, Z3/OR-Tools, DuckDB and JAX
+   come before a custom kernel.
+5. **No LLM in the core.** GPU/ML runtimes may accelerate numeric kernels or
+   surrogate models, never replace the mechanism/causal substrate.
+6. **One owner per boundary.** FFI boundaries must be narrow, typed, versioned
+   and covered by tests.
+7. **Semantics changes are atomic.** If a compiled kernel changes semantics,
+   the Python reference and the documentation change in the same commit.
+
+### Current status
+
+All core code is Python + NumPy/SciPy. There are no compiled kernels, no GPU
+use and no external solver dependencies. The migration triggers above are not
+yet met; this policy prevents premature rewrites while keeping the migration
+path explicit.
 
 ## Gotchas
 
