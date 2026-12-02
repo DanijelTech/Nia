@@ -1,59 +1,59 @@
 # NIA — Native Intelligence Architecture
 
-NIA is a mechanism-based, causal, self-verifying reasoning engine. It is not a
-language model and it does not predict the next token. Its atomic unit of
-knowledge is an executable **mechanism**: entities, relations, laws, causal
-edges, validity conditions, falsifiable predictions, evidence, parameter
-uncertainty and known limitations. The system induces mechanisms from
-observations, tests them across environments, tries to falsify them, and
-selects between competing mechanisms with an explicit objective.
+NIA je na mehanizmih temelječ, vzročni in samopreverljiv razumski stroj. Ni
+jezikovni model in ne napoveduje naslednjega tokena. Njegova osnovna enota
+znanja je izvršljiv **mehanizem**: entitete, relacije, zakoni, vzročne
+povezave, pogoji veljavnosti, ovržljive napovedi, dokazi, negotovost
+parametrov in znane omejitve. Sistem inducira mehanizme iz opazovanj, jih
+preizkuša po različnih okoljih, poskuša jih ovreči in med konkurenčnimi
+mehanizmi izbira z eksplicitno ciljno funkcijo.
 
-The design follows one rule above all others: **understand, do not memorise**.
-A mechanism must be able to predict under changed conditions, support
-interventions and counterfactuals, and expose where it is invalid. A model
-that only reproduces the data it was fitted to is rejected.
+Zasnova sledi enemu pravilu nad vsemi drugimi: **razumeti, ne zapomniti**.
+Mehanizem mora znati napovedovati pod spremenjenimi pogoji, podpirati
+intervencije in kontrafaktuale ter razkriti, kje ni veljaven. Model, ki samo
+reproducira podatke, na katerih je bil prilagojen, je zavrnjen.
 
-## What is implemented
+## Kaj je implementirano
 
-This repository is a complete, runnable Python implementation of the core NIA
-architecture. Every module below contains real algorithms with tests; there
-are no placeholders, stubs or simulated results.
+Ta repozitorij je popolna, izvedljiva Python implementacija jedra
+arhitekture NIA. Vsak spodnji modul vsebuje resnične algoritme s testi; ni
+placeholderjev, stubov ali simuliranih rezultatov.
 
-| Capability (vision §4) | Implementation |
+| Sposobnost (vizija §4) | Implementacija |
 | --- | --- |
-| 4.1 Law and invariance detection | `nia/discovery/invariance.py`, `nia/discovery/symbolic.py`, `nia/core/network.py` |
-| 4.2 Causal reasoning | `nia/causal/graph.py` (d-separation, backdoor sets), `nia/causal/scm.py` (do-calculus, counterfactuals), `nia/causal/discovery.py` (PC) |
-| 4.3 Universal principles | `nia/core/network.py` (`find_shared_structure`, causal motifs), `nia/discovery/symbolic.py` (`classify_form`) |
-| 4.4 Internal models and simulation | `nia/core/mechanism.py`, `nia/models/dynamical.py` (RK4 ODEs, fitting) |
-| 4.5 Autonomous discovery | `nia/research/loop.py`, `nia/research/falsification.py` |
-| 4.6 Metacognition and unknown detection | `nia/metacognition/` (calibration, conformal prediction, novelty, conflict) |
-| 4.7 Cross-domain linking | `nia/core/network.py` (`cross_domain_links`), `nia/domains/` |
+| 4.1 Zaznavanje zakonitosti in invariantnosti | `nia/discovery/invariance.py`, `nia/discovery/symbolic.py`, `nia/core/network.py` |
+| 4.2 Razumevanje vzročnosti | `nia/causal/graph.py` (d-separacija, backdoor množice), `nia/causal/scm.py` (do-račun, kontrafaktuali), `nia/causal/discovery.py` (PC) |
+| 4.3 Univerzalna načela | `nia/core/network.py` (`find_shared_structure`, vzročni motivi), `nia/discovery/symbolic.py` (`classify_form`) |
+| 4.4 Notranji modeli in simulacija | `nia/core/mechanism.py`, `nia/models/dynamical.py` (RK4 ODE, prilagajanje) |
+| 4.5 Samostojno odkrivanje | `nia/research/loop.py`, `nia/research/falsification.py` |
+| 4.6 Metakognicija in prepoznavanje neznanega | `nia/metacognition/` (kalibracija, konformalna napoved, novost, konflikt) |
+| 4.7 Medpodročno povezovanje | `nia/core/network.py` (`cross_domain_links`), `nia/domains/` |
 
-## Installation
+## Namestitev
 
-Requirements: Python 3.11+, NumPy, SciPy.
+Zahteve: Python 3.11+, NumPy, SciPy.
 
 ```bash
 pip install -e .
-# or simply:
+# ali preprosto:
 pip install numpy scipy pytest
 ```
 
-## Quick start
+## Hiter začetek
 
-Run the closed research loop on the ideal-gas reference domain:
+Zaženi zaprti raziskovalni krog na referenčni domeni idealnega plina:
 
 ```bash
 python -m nia --domain ideal_gas
 ```
 
-Emit the full auditable report as JSON:
+Izpiši celotno revizijsko poročilo v JSON:
 
 ```bash
 python -m nia --domain electrical --json
 ```
 
-Use the library directly:
+Uporabi knjižnico neposredno:
 
 ```python
 import numpy as np
@@ -65,232 +65,232 @@ print(result.discovered_mechanism.description)
 print(result.objective.terms.as_dict())
 ```
 
-The loop discovers `P = k·T/V`, recovers `k ≈ 8.314`, passes active
-falsification, transfers to a shifted environment, recognises the same
-`ratio_law` structure in Ohm's law, and reports all eight NIA* objective
-terms.
+Krog odkrije `P = k·T/V`, obnovi `k ≈ 8.314`, prestane aktivno
+falsifikacijo, se prenese na premaknjeno okolje, prepozna enako strukturo
+`ratio_law` v Ohmovem zakonu in poroča vseh osem členov ciljne funkcije NIA*.
 
-## Architecture
+## Arhitektura
 
 ```
 nia/
-  expression.py        serialisable symbolic expression language
-  uncertainty.py       Gaussian / empirical distributions, credible intervals
-  numerics/            linear algebra, partial correlation, entropy
+  expression.py        serijalizirajoč jezik simbolnih izrazov
+  uncertainty.py       Gaussove / empirične porazdelitve, kredibilni intervali
+  numerics/            linearna algebra, parcialna korelacija, entropija
   core/                Evidence, Mechanism, MechanismNetwork
-  causal/              CausalGraph, LinearGaussianSCM, PC discovery
-  discovery/           invariant causal prediction, symbolic regression
-  models/              Bayesian linear regression, expression-based ODEs
-  exploration/         hypothesis sets, Bayesian comparison, active design
-  metacognition/       calibration, conformal prediction, novelty, conflict
-  consistency/         cross-mechanism claim and prediction checking
-  memory/              four-tier SQLite store with retrieval and promotion
-  optimize/            the NIA* objective and all eight error terms
-  research/            falsification and the closed research loop
-  domains/             ideal gas, Ohm's law, pendulum reference domains
-  __main__.py          CLI entry point
+  causal/              CausalGraph, LinearGaussianSCM, PC odkrivanje
+  discovery/           invariantno vzročno napovedovanje, simbolična regresija
+  models/              Bayesova linearna regresija, ODE na izrazih
+  exploration/         množice hipotez, Bayesova primerjava, aktivno načrtovanje
+  metacognition/       kalibracija, konformalna napoved, novost, konflikt
+  consistency/         preverjanje trditev in napovedi med mehanizmi
+  memory/              štiristopenjska shramba SQLite z iskanjem in promocijo
+  optimize/            ciljna funkcija NIA* in vseh osem členov napake
+  research/            falsifikacija in zaprti raziskovalni krog
+  domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
+  __main__.py          vstopna točka CLI
 ```
 
-### The mechanism
+### Mehanizem
 
-`nia/core/mechanism.py` implements the twelve-part knowledge unit from the
-vision: entities, properties, relations, executable laws, causal edges,
-mathematical description, initial and boundary conditions, validity
-conditions, falsifiable predictions, evidence, uncertainty and limitations.
-Laws are serialisable expression trees, so a mechanism survives a round-trip
-through memory and remains executable.
+`nia/core/mechanism.py` implementira dvanajstdelno enoto znanja iz vizije:
+entitete, lastnosti, relacije, izvršljive zakone, vzročne povezave,
+matematični opis, začetne in robne pogoje, pogoje veljavnosti, ovržljive
+napovedi, dokaze, negotovost in omejitve. Zakoni so serijalizirajoča izrazna
+drevesa, zato mehanizem preživi pot skozi pomnilnik in ostane izvršljiv.
 
-`Mechanism.predict()` evaluates laws in dependency order, checks validity
-conditions, and can operate in strict mode where an out-of-validity call
-raises instead of returning a flagged result. `derive_predictions()` turns
-point predictions into interval predictions by propagating parameter
-uncertainty through finite differences.
+`Mechanism.predict()` izvaja zakone v odvisnostnem redu, preverja pogoje
+veljavnosti in lahko deluje v strogi način, kjer klic zunaj veljavnosti vrže
+napako, namesto da vrne označen rezultat. `derive_predictions()` pretvori
+točkovne napovedi v intervalne z propagacijo negotovosti parametrov prek
+končnih diferenc.
 
-### Causal layer
+### Vzročni sloj
 
-`nia/causal/graph.py` provides d-separation by moralisation of the ancestral
-graph, descendant sets and backdoor adjustment-set search. `nia/causal/scm.py`
-provides a linear-Gaussian structural causal model with exact interventions
-(`do`), exact counterfactual distributions (abduction → action → prediction)
-and analytic total causal effects. `nia/causal/discovery.py` implements the PC
-algorithm with Fisher-z partial-correlation tests and Meek orientation rules;
-it returns a partially directed graph and never invents directions the data
-cannot identify.
+`nia/causal/graph.py` nudi d-separacijo z moralizacijo predniškega grafa,
+množice potomcev in iskanje množic za prilagoditev zadnjih vrat (backdoor). `nia/causal/scm.py`
+nudi linearno-Gaussov strukturni vzročni model z eksaktnimi intervencijami
+(`do`), eksaktnimi porazdelitvami kontrafaktualov (abdukcija → akcija →
+napoved) in analitičnimi totalnimi vzročnimi učinki. `nia/causal/discovery.py`
+implementira PC algoritem s Fisher-z testi parcialnih korelacij in Meekovimi
+pravili orientacije; vrne delno usmerjen graf in nikoli ne izmisli smeri, ki
+jih podatki ne morejo določiti.
 
-### Discovery
+### Odkrivanje
 
-`nia/discovery/invariance.py` implements Invariant Causal Prediction: it
-searches for predictor subsets whose regression coefficients and residual
-variance are stable across environments. It reports the intersection of all
-invariant sets as the estimated causal parents, and it does not hide the
-empty or weakly predictive sets. `nia/discovery/symbolic.py` performs
-symbolic regression over a bounded grammar, fits the multiplicative constant
-in closed form, and selects by BIC. It returns a serialisable expression that
-is embedded directly in a mechanism law.
+`nia/discovery/invariance.py` implementira invariantno vzročno napovedovanje
+(ICP): išče podmnožice napovednikov, katerih regresijski koeficienti in
+varianca ostankov sta stabilna po okoljih. Poroča presek vseh invariantnih
+množic kot ocenjene vzročne starše in ne skriva praznih ali šibko napovednih
+množic. `nia/discovery/symbolic.py` izvaja simbolično regresijo po omejeni
+gramatiki, zaprto izračuna multiplikativno konstanto in izbira po BIC. Vrne
+serijalizirajoč izraz, ki se vgradi neposredno v zakon mehanizma.
 
-### Models
+### Modeli
 
-`nia/models/bayesian.py` is a conjugate Bayesian linear regression with an
-explicit aleatoric/epistemic decomposition and a marginal likelihood for model
-comparison. `nia/models/dynamical.py` represents continuous-time mechanisms as
-expression-based ODEs, integrates them with RK4 substepping, and fits
-parameters by bounded nonlinear least squares with Jacobian-derived
-uncertainty.
+`nia/models/bayesian.py` je konjugirana Bayesova linearna regresija z
+eksplicitno razdelitvijo aleatorične/epistemične negotovosti in marginalnim
+verjetjem za primerjavo modelov. `nia/models/dynamical.py` predstavlja zvezne
+mehanizme kot ODE na izrazih, jih integrira z RK4 podkoraki in prilagaja
+parametre z omejenimi nelinearnimi najmanjšimi kvadrati ter negotovostjo,
+izpeljano iz Jacobiana.
 
-### Exploration and metacognition
+### Raziskovanje in metakognicija
 
-`nia/exploration/active.py` computes expected information gain by Monte-Carlo
-mutual information (Gaussian hypotheses), exact discrete entropy (finite
-outcomes) and closed-form Gaussian design (linear models). `nia/metacognition/`
-measures calibration (ECE and empirical coverage), provides split conformal
-prediction with finite-sample coverage, flags out-of-distribution inputs with
-a Mahalanobis detector, separates epistemic from aleatoric uncertainty, and
-detects unresolved competing explanations.
+`nia/exploration/active.py` izračuna pričakovani informacijski prispevek
+(EIG) z Monte-Carlo medsebojno informacijo (Gaussove hipoteze), eksaktno
+diskretno entropijo (končni izidi) in zaprto Gaussovo zasnovo (linearni
+modeli). `nia/metacognition/` meri kalibracijo (ECE in empirično pokritost),
+nudi razdeljeno konformalno napoved s pokritostjo na končnem vzorcu, označi vhode
+izven porazdelitve z Mahalanobisovim detektorjem, loči epistemično od
+aleatorične negotovosti in zazna nerazrešena konkurenčna pojasnila.
 
-### Memory
+### Pomnilnik
 
-`nia/memory/store.py` is a SQLite-backed four-tier store:
+`nia/memory/store.py` je štiristopenjska shramba na SQLite:
 
-1. **core** — validated general principles,
-2. **specialized** — domain mechanisms,
-3. **working** — active hypotheses and research state,
-4. **evidence** — measurements and provenance.
+1. **core** — preverjena splošna načela,
+2. **specialized** — domenski mehanizmi,
+3. **working** — aktivne hipoteze in stanje raziskave,
+4. **evidence** — meritve in izvorna sled.
 
-Retrieval is IDF-weighted lexical matching with salience and recency priors.
-The store supports promotion (working → specialized → core), working-memory
-capacity eviction, exact deduplication with a preserved `supersedes` link, and
-provenance closure over the link graph.
+Iskanje je IDF-uteženo leksikalno ujemanje s prioritetama pomembnosti in
+nedavnosti. Shramba podpira promocijo (working → specialized → core),
+izpodrivanje zaradi omejene kapacitete delovnega spomina, eksaktno
+deduplikacijo z ohranjeno povezavo `supersedes` in zaprtje izvorne sledi po
+grafu povezav.
 
-## The closed research loop
+## Zaprti raziskovalni krog
 
-`nia/research/loop.py` executes the eight-stage process from vision §6, with
-an explicit invariance test between hypothesis generation and planning and a
-final objective evaluation:
+`nia/research/loop.py` izvaja osemstopenjski proces iz vizije §6 z
+eksplicitnim testom invariantnosti med ustvarjanjem hipotez in načrtovanjem
+ter končno oceno ciljne funkcije:
 
-1. **observe** — collect training data, a holdout set and several shifted
-   environments; store the evidence in tier 4.
-2. **analyze** — run linear and log-linear ICP and a PC skeleton; report
-   candidate predictors honestly, including when ICP is inconclusive.
-3. **hypothesize** — induce competing symbolic laws by BIC and form a
-   Bayesian hypothesis set.
-4. **test invariance** — hold the leading functional form fixed and refit its
-   constant in every environment; a causal law must keep that constant.
-5. **plan** — choose the experiment with maximal expected information gain
-   over the competing hypotheses.
-6. **verify** — run the experiment, update the posterior, and check the
-   predicted interval against the observed replicates.
-7. **critique** — actively falsify the provisional mechanism by random
-   search plus local hill-climbing over the validity region, and check the
-   holdout set.
-8. **update** — attach evidence, validate, add to the mechanism network,
-   store in working memory, promote when evidence-backed, and check
-   consistency against an independent reference claim.
-9. **generalize** — measure transfer error on a shifted environment and find
-   shared structure with mechanisms from other domains.
-10. **evaluate** — compute every term of the NIA* objective and the
-    metacognitive status distribution.
+1. **opazuj** — zberi učne podatke, izločeno množico in več premaknjenih
+   okolij; shrani dokaze v raven 4.
+2. **analiziraj** — zaženi linearni in log-linearni ICP ter PC skelet;
+   pošteno poročaj kandidate, tudi ko je ICP nedoločen.
+3. **oblikuj hipoteze** — induciraj konkurenčne simbolične zakone po BIC in
+   oblikuj Bayesovo množico hipotez.
+4. **preizkusi invariantnost** — drži vodilno funkcijsko obliko fiksno in v
+   vsakem okolju ponovno oceni njeno konstanto; vzročni zakon mora to
+   konstanto obdržati.
+5. **načrtuj** — izberi poskus z največjim pričakovanim informacijskim
+   prispevkom med konkurenčnimi hipotezami.
+6. **preveri** — izvedi poskus, posodobi posterior in preveri napovedani
+   interval proti opazovanim ponovitvam.
+7. **kritiziraj** — aktivno ovrzi začasni mehanizem z naključnim iskanjem in
+   lokalnim vzpenjanjem (hill-climbing) po območju veljavnosti ter preveri izločeno
+   množico.
+8. **posodobi** — priloži dokaze, validiraj, dodaj v omrežje mehanizmov,
+   shrani v delovni spomin, promoviraj, ko je podprt z dokazi, in preveri
+   konsistenco z neodvisno referenčno trditvijo.
+9. **posploši** — izmeri napako prenosa na premaknjenem okolju in poišči
+   skupno strukturo z mehanizmi iz drugih domen.
+10. **ovrednoti** — izračunaj vsak člen ciljne funkcije NIA* in porazdelitev
+    metakognitivnih statusov.
 
-Ground truth is used only for scoring and falsification, never for fitting.
+Referenčna resnica se uporablja samo za ocenjevanje in falsifikacijo, nikoli
+za prilagajanje.
 
-## The NIA* objective
+## Ciljna funkcija NIA*
 
 ```
 NIA* = argmin_M [ L(M) + αE_p + βE_c + γE_t + δE_i + εE_k + ζE_u + ηE_r ]
 ```
 
-| Term | Meaning | Implementation |
+| Člen | Pomen | Implementacija |
 | --- | --- | --- |
-| `L(M)` | model complexity | `Mechanism.complexity()` |
-| `E_p` | prediction error | normalised RMSE on held-out data |
-| `E_c` | causal error | normalised structural Hamming distance |
-| `E_t` | transfer error | normalised RMSE on a shifted environment |
-| `E_i` | intervention/counterfactual error | interventional mean discrepancy |
-| `E_k` | inconsistency | `ConsistencyReport.penalty()` |
-| `E_u` | uncertainty miscalibration | `CalibrationReport.ece` |
-| `E_r` | exploration inefficiency | normalised posterior entropy after verification |
+| `L(M)` | kompleksnost modela | `Mechanism.complexity()` |
+| `E_p` | napaka napovedovanja | normaliziran RMSE na izločenih podatkih |
+| `E_c` | vzročna napaka | normalizirana strukturna Hammingova razdalja |
+| `E_t` | napaka prenosa | normaliziran RMSE na premaknjenem okolju |
+| `E_i` | napaka intervencije/kontrafaktuala | odstopanje interventnega povprečja |
+| `E_k` | nekonsistentnost | `ConsistencyReport.penalty()` |
+| `E_u` | napačna ocena negotovosti | `CalibrationReport.ece` |
+| `E_r` | neučinkovitost raziskovanja | normalizirana entropija posteriorja po preverjanju |
 
-Weights are configurable through `ObjectiveWeights`. Every term is computed
-from a concrete evaluation; `evaluate_model()` raises if a required input is
-missing rather than silently substituting zero.
+Uteži so nastavljive prek `ObjectiveWeights`. Vsak člen se izračuna iz
+konkretne ocene; `evaluate_model()` vrže napako, če manjka zahtevani vhod,
+namesto da bi tiho nadomestil z ničlo.
 
-## Reference domains
+## Referenčne domene
 
-- `IdealGasDomain` — `P = k·T/V` with additive noise and shifted
-  environments.
-- `OhmDomain` — `I = V/R`, structurally the same `ratio_law`.
-- `PendulumDomain` — nonlinear ODE `θ'' = -(g/L)sin θ - c θ'`.
+- `IdealGasDomain` — `P = k·T/V` z aditivnim šumom in premaknjenimi okolji.
+- `OhmDomain` — `I = V/R`, strukturno enak `ratio_law`.
+- `PendulumDomain` — nelinearna ODE `θ'' = -(g/L)sin θ - c θ'`.
 
-The first two are tabular and drive the research loop. The pendulum exercises
-the dynamical model and parameter fitting. The reference domains are synthetic
-by design: they provide ground truth so that the learner's claims can be
-scored, which would be impossible on real data without an oracle.
+Prvi dve sta tabelarični in poganjata raziskovalni krog. Nihalo preizkusi
+dinamični model in prilagajanje parametrov. Referenčne domene so po zasnovi
+sintetične: nudijo referenčno resnico, da je mogoče trditve učenca objektivno
+oceniti, kar bi bilo na resničnih podatkih brez referenčnega vira nemogoče.
 
-## Testing
+## Testiranje
 
 ```bash
 python -m pytest -q
 ```
 
-The suite covers every layer: numerical primitives, expressions,
-distributions, mechanisms, the mechanism network, d-separation, SCM
-interventions and counterfactuals, PC discovery, ICP, symbolic regression,
-Bayesian regression, ODE fitting, active design, calibration, conformal
-prediction, novelty detection, consistency checking, memory persistence and
-promotion, the objective, and the full research loop on two domains.
+Suite pokriva vsak sloj: numerične primitive, izraze, porazdelitve,
+mehanizme, omrežje mehanizmov, d-separacijo, SCM intervencije in
+kontrafaktuale, PC odkrivanje, ICP, simbolično regresijo, Bayesovo regresijo,
+ODE prilagajanje, aktivno načrtovanje, kalibracijo, konformalno napoved,
+zaznavanje novosti, preverjanje konsistence, obstojnost in promocijo
+pomnilnika, ciljno funkcijo in celoten raziskovalni krog na dveh domenah.
 
-## Known limitations
+## Znane omejitve
 
-The vision requires NIA to know the limits of its own understanding. The
-implementation therefore states its limits explicitly instead of presenting
-approximations as certainty:
+Vizija zahteva, da NIA pozna meje lastnega razumevanja. Implementacija zato
+svoje meje izrecno navaja, namesto da bi približke predstavljala kot
+gotovost:
 
-- **Symbolic grammar.** Induction searches expressions up to a configurable
-  node budget with a single multiplicative constant. It cannot discover
-  arbitrary multi-parameter closed forms such as `a·sin(b·x)`.
-- **PC discovery.** Conditional-independence tests use Fisher-z partial
-  correlations, which assume linear-Gaussian dependence. PC returns a
-  partially directed graph; directions that the data cannot identify remain
-  undirected.
-- **ICP.** Invariant Causal Prediction is a linear/log-linear coefficient and
-  variance test. Under model misspecification or low power it can be
-  inconclusive; the research loop reports this and falls back to PC
-  associations as *candidate* parents, which are then tested by intervention.
-- **Causal models.** `LinearGaussianSCM` gives exact interventions and
-  counterfactuals only for linear-Gaussian mechanisms. Functional mechanisms
-  support `do`-style clamping, but nonlinear counterfactual identification is
-  not exact.
-- **Dynamical fitting.** ODE parameter estimation is local nonlinear least
-  squares; there is no global-optimum guarantee.
-- **Memory retrieval.** Retrieval is lexical (IDF-weighted) rather than dense
-  semantic embedding. It is deliberately inspectable, but weaker on paraphrase.
-- **Data ingestion.** The system currently operates on tabular data and the
-  synthetic reference domains. It does not yet ingest external scientific
-  corpora or run physical experiments.
-- **Meaning of "understanding".** NIA's claim is operational: it builds
-  executable, falsifiable, intervention-supporting models. It does not claim
-  consciousness, sentience or general intelligence.
-- **Resources.** The 32 GB RAM / 5 TB disk / 4 GB VRAM targets are design
-  constraints; the current implementation is CPU-only and small-scale.
+- **Simbolična gramatika.** Indukcija išče izraze do nastavljivega proračuna
+  vozlišč z eno multiplikativno konstanto. Ne more odkriti poljubnih
+  večparametrskih zaprtih oblik, kot je `a·sin(b·x)`.
+- **PC odkrivanje.** Testi pogojne neodvisnosti uporabljajo Fisher-z
+  parcialne korelacije, ki predpostavljajo linearno-Gaussovo odvisnost. PC
+  vrne delno usmerjen graf; smeri, ki jih podatki ne morejo določiti,
+  ostanejo neusmerjene.
+- **ICP.** Invariantno vzročno napovedovanje je linearni/log-linearni test
+  koeficientov in variance. Ob napačni specifikaciji modela ali majhni moči
+  je lahko nedoločeno; raziskovalni krog to poroča in se vrne na PC
+  asociacije kot *kandidate* starše, ki se nato preizkusijo z intervencijo.
+- **Vzročni modeli.** `LinearGaussianSCM` daje eksaktne intervencije in
+  kontrafaktuale le za linearno-Gaussove mehanizme. Funkcijski mehanizmi
+  podpirajo stiskanje z `do`, vendar nelinearna identifikacija kontrafaktualov
+  ni eksaktna.
+- **Dinamično prilagajanje.** Ocena parametrov ODE je lokalna nelinearna
+  metoda najmanjših kvadratov; ni garancije globalnega optimuma.
+- **Iskanje po pomnilniku.** Iskanje je leksikalno (IDF-uteženo), ne gosto
+  semantično vgnezdenje. Namenoma je pregledno, a šibkejše pri parafrazah.
+- **Zajem podatkov.** Sistem trenutno deluje na tabelaričnih podatkih in
+  sintetičnih referenčnih domenah. Še ne zajema zunanjih znanstvenih korpusov
+  ali izvaja fizičnih poskusov.
+- **Pomen "razumevanja".** Trditev NIA je operacionalna: gradi izvršljive,
+  ovržljive modele, ki podpirajo intervencije. Ne trdi zavesti, čutečnosti
+  ali splošne inteligence.
+- **Viri.** Cilji 32 GB RAM / 5 TB diska / 4 GB VRAM so načrtovalske
+  omejitve; trenutna implementacija je samo CPU in majhnega obsega.
 
-## Extending NIA
+## Razširjanje NIA
 
-- **New domain:** subclass `TabularDomain` (`nia/domains/base.py`), provide
-  `_true()` and `ground_truth_mechanism()`, then run `ResearchLoop(domain)`.
-- **New law form:** add a constructor or expression pattern and a `form` tag;
-  `classify_form()` in `nia/discovery/symbolic.py` maps structures to tags used
-  for cross-domain analogy.
-- **New memory policy:** add a method to `MemoryStore` that reads and writes
-  `items`/`links`; keep promotion and provenance explicit.
-- **New objective term:** add a field to `ObjectiveTerms` and a weight to
-  `ObjectiveWeights`, compute it from a concrete evaluation, and document it
-  here.
+- **Nova domena:** podeduj `TabularDomain` (`nia/domains/base.py`),
+  implementiraj `_true()` in `ground_truth_mechanism()`, nato zaženi
+  `ResearchLoop(domain)`.
+- **Nova oblika zakona:** dodaj konstruktor ali vzorec izraza in oznako
+  `form`; `classify_form()` v `nia/discovery/symbolic.py` preslika strukture
+  v oznake za medpodročno analogijo.
+- **Nova politika pomnilnika:** dodaj metodo v `MemoryStore`, ki bere in piše
+  `items`/`links`; promocijo in izvorno sled ohrani eksplicitno.
+- **Nov člen ciljne funkcije:** dodaj polje v `ObjectiveTerms` in utež v
+  `ObjectiveWeights`, izračunaj ga iz konkretne ocene in ga dokumentiraj
+  tukaj.
 
-## Status
+## Stanje
 
-The core architecture is implemented and tested end to end. The system
-discovers the ideal-gas and Ohm laws, recovers their constants, survives
-active falsification, transfers across environments, links the shared
-`ratio_law` structure, and reports calibrated uncertainty. The next stage is
-integrating real experimental or observational datasets and richer
-multi-parameter law grammars; those are extensions, not missing pieces of the
-current pipeline.
+Jedro arhitekture je implementirano in preizkušeno od začetka do konca.
+Sistem odkrije zakona idealnega plina in Ohma, obnovi njuni konstanti,
+prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
+strukturo `ratio_law` in poroča kalibrirano negotovost. Naslednja stopnja je
+vključitev resničnih eksperimentalnih ali opazovalnih podatkov in bogatejših
+večparametrskih gramatik zakonov; to so razširitve, ne manjkajoči deli
+trenutnega postopka.
