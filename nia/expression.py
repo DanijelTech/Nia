@@ -1,0 +1,212 @@
+"""A small, fully serialisable symbolic expression language.
+
+NIA's knowledge unit is a *mechanism*, and a mechanism's laws must survive a
+round-trip through persistent memory and remain executable.  Plain Python
+callables cannot do that, so laws are expressed as trees of :class:`Expr`
+nodes.  The same trees are produced by symbolic regression and consumed by
+mechanism evaluation, which keeps discovery and representation on one code
+path instead of two.
+"""
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+import numpy as np
+
+
+class Expr(ABC):
+    """Base class for expression nodes."""
+
+    @abstractmethod
+    def evaluate(self, env: dict[str, float | np.ndarray]) -> float | np.ndarray:
+        """Evaluate under ``env`` (variable/parameter name -> scalar or array)."""
+
+    @abstractmethod
+    def children(self) -> list["Expr"]:
+        """Direct child expressions."""
+
+    @abstractmethod
+    def to_dict(self) -> dict:
+        """JSON-safe representation."""
+
+    def variables(self) -> set[str]:
+        out: set[str] = set()
+        for c in self.children():
+            out |= c.variables()
+        return out
+
+    def parameters(self) -> set[str]:
+        out: set[str] = set()
+        for c in self.children():
+            out |= c.parameters()
+        return out
+
+    def complexity(self) -> int:
+        return 1 + sum(c.complexity() for c in self.children())
+
+    def __str__(self) -> str:  # pragma: no cover - convenience only
+        return _render(self)
+
+    @staticmethod
+    def from_dict(d: dict) -> "Expr":
+        return _from_dict(d)
+
+
+@dataclass(frozen=True)
+class Const(Expr):
+    value: float
+
+    def evaluate(self, env):
+        return float(self.value)
+
+    def children(self):
+        return []
+
+    def to_dict(self):
+        return {"op": "const", "value": self.value}
+
+
+@dataclass(frozen=True)
+class Var(Expr):
+    name: str
+
+    def evaluate(self, env):
+        if self.name not in env:
+            raise KeyError(f"variable {self.name!r} not bound")
+        return env[self.name]
+
+    def variables(self):
+        return {self.name}
+
+    def children(self):
+        return []
+
+    def to_dict(self):
+        return {"op": "var", "name": self.name}
+
+
+@dataclass(frozen=True)
+class Param(Expr):
+    name: str
+
+    def evaluate(self, env):
+        if self.name not in env:
+            raise KeyError(f"parameter {self.name!r} not bound")
+        return env[self.name]
+
+    def parameters(self):
+        return {self.name}
+
+    def children(self):
+        return []
+
+    def to_dict(self):
+        return {"op": "param", "name": self.name}
+
+
+_BINARY = {
+    "add": np.add,
+    "sub": np.subtract,
+    "mul": np.multiply,
+    "div": np.divide,
+    "pow": np.power,
+}
+
+_UNARY = {
+    "neg": np.negative,
+    "sin": np.sin,
+    "cos": np.cos,
+    "exp": np.exp,
+    "log": np.log,
+    "sqrt": np.sqrt,
+    "abs": np.abs,
+    "tanh": np.tanh,
+}
+
+
+@dataclass(frozen=True)
+class Binary(Expr):
+    op: str
+    left: Expr
+    right: Expr
+
+    def __post_init__(self):
+        if self.op not in _BINARY:
+            raise ValueError(f"unknown binary op {self.op!r}")
+
+    def evaluate(self, env):
+        with np.errstate(all="ignore"):
+            return _BINARY[self.op](self.left.evaluate(env), self.right.evaluate(env))
+
+    def children(self):
+        return [self.left, self.right]
+
+    def to_dict(self):
+        return {"op": self.op, "left": self.left.to_dict(), "right": self.right.to_dict()}
+
+
+@dataclass(frozen=True)
+class Unary(Expr):
+    op: str
+    arg: Expr
+
+    def __post_init__(self):
+        if self.op not in _UNARY:
+            raise ValueError(f"unknown unary op {self.op!r}")
+
+    def evaluate(self, env):
+        with np.errstate(all="ignore"):
+            return _UNARY[self.op](self.arg.evaluate(env))
+
+    def children(self):
+        return [self.arg]
+
+    def to_dict(self):
+        return {"op": self.op, "arg": self.arg.to_dict()}
+
+
+def _from_dict(d: dict) -> Expr:
+    op = d["op"]
+    if op == "const":
+        return Const(float(d["value"]))
+    if op == "var":
+        return Var(str(d["name"]))
+    if op == "param":
+        return Param(str(d["name"]))
+    if op in _BINARY:
+        return Binary(op, _from_dict(d["left"]), _from_dict(d["right"]))
+    if op in _UNARY:
+        return Unary(op, _from_dict(d["arg"]))
+    raise ValueError(f"unknown expression op {op!r}")
+
+
+def _render(e: Expr) -> str:
+    if isinstance(e, Const):
+        return f"{e.value:g}"
+    if isinstance(e, Var):
+        return e.name
+    if isinstance(e, Param):
+        return e.name
+    if isinstance(e, Unary):
+        return f"{e.op}({_render(e.arg)})"
+    if isinstance(e, Binary):
+        return f"({_render(e.left)} {e.op} {_render(e.right)})"
+    return "<?>"
+
+
+def evaluate_arrays(
+    expr: Expr, variables: dict[str, np.ndarray], params: dict[str, float] | None = None
+) -> np.ndarray:
+    """Evaluate ``expr`` over arrays; returns a float array broadcast to input length."""
+    env: dict[str, object] = dict(variables)
+    if params:
+        env.update(params)
+    lengths = {np.asarray(v).size for v in variables.values()}
+    if len(lengths) > 1:
+        raise ValueError("all variable arrays must have equal length")
+    out = np.asarray(expr.evaluate(env), dtype=float)
+    if out.ndim == 0:
+        n = next(iter(lengths)) if lengths else 1
+        out = np.full(n, float(out))
+    return out

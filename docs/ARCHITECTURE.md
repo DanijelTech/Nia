@@ -1,0 +1,191 @@
+# NIA architecture: vision-to-code map
+
+This document is the authoritative map between the NIA vision and the
+implementation. If the code and this document disagree, the code is wrong or
+the document is stale; both must be fixed together.
+
+## 1. The sixteen architectural rules
+
+| # | Rule (vision §13) | Where it is enforced |
+| --- | --- | --- |
+| 1 | Understand, do not memorise | `Mechanism` stores executable laws, not lookup tables; `research/loop.py` refits and falsifies. |
+| 2 | Core is not an LLM | No token model, no text corpus, no next-token objective anywhere in `nia/`. |
+| 3 | Language is not the substrate | Knowledge is `Expr` trees, distributions, graphs and mechanisms; prose is only I/O. |
+| 4 | Structured mechanisms are the unit | `core/mechanism.py` (`Mechanism`, `Law`, `ValidityCondition`, `Prediction`). |
+| 5 | Correlation is not causation | `causal/graph.py` d-separation and backdoor sets; `causal/scm.py` do-calculus; `discovery/invariance.py` ICP. |
+| 6 | Every model has validity conditions | `Mechanism.validity_conditions`; `predict(strict=True)` raises outside them. |
+| 7 | Models yield falsifiable predictions | `Mechanism.derive_predictions`; `research/falsification.py`. |
+| 8 | Intervention and counterfactual reasoning | `LinearGaussianSCM.do`, `counterfactual_distribution`, `counterfactual_point`; `mechanism_intervention_error`. |
+| 9 | Actively seek own errors | `research/falsification.py` random search plus local hill-climbing; `critique` stage. |
+| 10 | Estimate own uncertainty | `uncertainty.py`; `metacognition/calibration.py`; `models/bayesian.py` epistemic/aleatoric split. |
+| 11 | Recognise the unknown | `metacognition/novelty.py` (`NoveltyDetector`, `assess`); OOD status is `unknown`. |
+| 12 | Plan exploration | `exploration/active.py` expected information gain; `plan` stage. |
+| 13 | Connect domains | `core/network.py` `find_shared_structure`, `cross_domain_links`; `classify_form`. |
+| 14 | Preserve evidence provenance | `core/evidence.py`; `memory/store.py` links and `provenance_closure`. |
+| 15 | Respect limited resources | Bounded symbolic grammar; SQLite storage; working-memory capacity eviction. |
+| 16 | Change and replace own models | `MechanismNetwork.compose/remove`; memory `supersedes`; loop `update`. |
+
+## 2. Data flow
+
+```
+            ┌──────────────┐
+            │   domain     │  _true() only generates observations
+            └──────┬───────┘
+                   │ sample / environments
+                   ▼
+ observe ──► evidence (tier 4)
+                   │
+                   ▼
+ analyze ──► ICP + PC ──► candidate parents
+                   │
+                   ▼
+ hypothesize ──► symbolic regression ──► hypothesis set ──► posterior
+                   │
+                   ▼
+ test_invariance ──► per-environment refit ──► stable constant?
+                   │
+                   ▼
+ plan ──► expected information gain ──► experiment point
+                   │
+                   ▼
+ verify ──► collect replicates ──► posterior update ──► prediction check
+                   │
+                   ▼
+ critique ──► active falsification + holdout check
+                   │
+                   ▼
+ update ──► mechanism network + memory (tier 3 → 2) + consistency
+                   │
+                   ▼
+ generalize ──► transfer error + shared structure + analogy link
+                   │
+                   ▼
+ evaluate ──► NIA* terms + metacognitive status distribution
+```
+
+## 3. Formal definitions used by the code
+
+### 3.1 Mechanism
+
+A mechanism carries all twelve parts of vision §5:
+
+| Vision part | Field |
+| --- | --- |
+| 1. Entities | `Mechanism.entities` |
+| 2. Properties | `Entity.properties` (`Property`) |
+| 3. Relations | `Mechanism.relations` (`Relation`) |
+| 4. Rules of change | `Mechanism.laws` (`Law`) |
+| 5. Causal links | `Mechanism.causal_edges` |
+| 6. Mathematical description | `Mechanism.math_description` |
+| 7. Initial and boundary conditions | `Mechanism.initial_conditions`, `Mechanism.boundary_conditions` |
+| 8. Validity conditions | `Mechanism.validity_conditions` |
+| 9. Predictions | `Mechanism.predictions` |
+| 10. Evidence | `Mechanism.evidence_ids` (resolved through memory) |
+| 11. Uncertainty | `Law.params` distributions |
+| 12. Limitations and counter-evidence | `Mechanism.limitations`, `Mechanism.counter_evidence` |
+
+The twelve parts are therefore not a subset: every one has a concrete field,
+and `Mechanism.validate()` rejects structural inconsistencies.
+
+### 3.2 Structural causal model
+
+For a DAG `G` and weights `B`, the linear-Gaussian SCM is
+
+```
+X = B X + U + c,        U ~ N(0, diag(σ²)),        A = (I − B)⁻¹
+```
+
+so `X = A(U + c)`. An intervention `do(X_k = v)` removes all edges into `k`,
+sets `c_k = v` and `σ_k = 0`.
+
+Counterfactuals use the three steps:
+
+1. **Abduction.** Given evidence `X_E = e`, compute the posterior exogenous
+   distribution `p(U | e)` by Gaussian conditioning on `A_E U = e − A_E c`.
+2. **Action.** Replace the model with `do(interventions)`.
+3. **Prediction.** Push the posterior `U` through the mutilated structural
+   matrix `A_do`.
+
+The implementation is exact for linear-Gaussian models.
+
+### 3.3 Backdoor criterion
+
+A set `Z` is a valid adjustment set for `X → Y` iff
+
+1. no element of `Z` is a descendant of `X`, and
+2. `Z` d-separates `X` and `Y` in the graph with all edges **out of** `X`
+   removed.
+
+`CausalGraph.is_valid_adjustment` implements exactly this test, and
+`backdoor_adjustment_sets` enumerates valid sets by increasing size.
+
+### 3.4 d-separation
+
+`CausalGraph.d_separated(x, y, z)` takes the ancestral subgraph of
+`{x, y} ∪ z`, moralises it (connects co-parents), removes `z`, and checks
+whether `x` and `y` remain connected. This is the standard moralisation
+criterion.
+
+### 3.5 Invariant Causal Prediction
+
+For each predictor subset `S`, ICP fits `Y ~ 1 + X_S` separately in every
+environment and tests:
+
+- coefficient homogeneity across environments using a chi-square statistic
+  `Q_j = Σ_e (β_ej − β̄_j)² / se_ej²` with `n_env − 1` degrees of freedom;
+- residual-variance comparability using a robust ratio guard
+  (`max var / min var ≤ 25`) rather than Bartlett's test, which is
+  over-sensitive when variances are near zero.
+
+The estimated parents are the intersection of all statistically invariant
+sets. The loop also performs a nonlinear analogue: hold the discovered
+functional form fixed and refit its constant in each environment.
+
+### 3.6 Symbolic regression
+
+The grammar generates structures `g(x)` over the input variables, constants
+`1` and `2`, binary operations `+ − × ÷ ^`, and unary operations
+`sin, cos, exp, log, sqrt`. Each candidate is `y ≈ a · g(x)` (or `y ≈ g(x)`),
+with `a` fitted in closed form:
+
+```
+a = <g, y> / <g, g>
+```
+
+Candidates are ranked by BIC:
+
+```
+BIC = n ln(RSS / n) + k ln(n)
+```
+
+where `k` is the expression complexity plus the free constant.
+
+### 3.7 NIA* objective
+
+```
+NIA* = argmin_M [ L(M) + αE_p + βE_c + γE_t + δE_i + εE_k + ζE_u + ηE_r ]
+```
+
+with:
+
+- `L(M) = Mechanism.complexity() / complexity_reference`
+- `E_p = RMSE(y, ŷ) / std(y)` on held-out data
+- `E_c = |edges(G_true) Δ edges(G_est)| / |edges(G_true) ∪ edges(G_est)|`
+- `E_t` = the same normalised RMSE on a shifted environment
+- `E_i` = mean normalised discrepancy of interventional means
+- `E_k = ConsistencyReport.penalty()`
+- `E_u = CalibrationReport.ece`
+- `E_r = H(posterior) / log(K)` after verification
+
+All terms are non-negative and computed from a concrete evaluation.
+
+### 3.8 Calibration and conformal prediction
+
+- `gaussian_calibration_report` reports empirical coverage at nominal levels
+  and `ECE = mean |coverage − nominal|`.
+- `SplitConformal` stores absolute residuals and uses the finite-sample
+  quantile `ceil((n+1)·level)/n`, giving marginal coverage without a Gaussian
+  assumption.
+- `NoveltyDetector` uses squared Mahalanobis distance and a chi-square tail
+  probability; `assess` maps novelty and epistemic variance to
+  `known / uncertain / unknown`.

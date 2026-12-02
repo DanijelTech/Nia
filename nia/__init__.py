@@ -1,0 +1,20 @@
+"""NIA - Native Intelligence Architecture.
+
+A mechanism-based, causal, self-verifying reasoning engine.  The package is
+organised so that every architectural claim in the project vision maps to an
+executable component:
+
+* :mod:`nia.core`          - mechanisms, evidence, mechanism network
+* :mod:`nia.causal`        - structural causal models, interventions, discovery
+* :mod:`nia.discovery`     - invariance detection and symbolic regression
+* :mod:`nia.models`        - Bayesian linear and ODE dynamical models
+* :mod:`nia.exploration`   - hypotheses and active experiment design
+* :mod:`nia.metacognition` - calibration, novelty, uncertainty decomposition
+* :mod:`nia.consistency`   - cross-mechanism consistency checking
+* :mod:`nia.memory`        - four-tier persistent memory
+* :mod:`nia.optimize`      - the NIA* model-selection objective
+* :mod:`nia.research`      - the closed research loop and falsification
+* :mod:`nia.domains`       - concrete, runnable reference domains
+"""
+
+__version__ = "0.1.0"

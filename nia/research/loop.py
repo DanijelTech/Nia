@@ -1,0 +1,507 @@
+"""The closed research loop.
+
+Observe -> analyse -> hypothesise -> plan -> verify -> critique -> update ->
+generalise.  Each stage is executed with concrete algorithms and its result is
+retained, so the final report can be audited step by step.  The loop never
+uses the domain's ground truth to *fit*; ground truth is used only to score
+the result and to falsify it.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..causal.discovery import pc_algorithm
+from ..causal.graph import CausalGraph
+from ..consistency.checker import ConsistencyReport, check_mechanisms
+from ..core.evidence import Evidence
+from ..core.mechanism import Entity, Law, Mechanism, Prediction, ValidityCondition
+from ..core.network import MechanismNetwork
+from ..discovery.invariance import invariant_causal_prediction
+from ..discovery.symbolic import (
+    SymbolicModel, classify_form, refit_symbolic_model,
+    symbolic_regression_candidates,
+)
+from ..domains.base import TabularDomain
+from ..domains.electrical import OhmDomain
+from ..exploration.active import select_experiment
+from ..exploration.hypotheses import GaussianHypothesis, HypothesisSet
+from ..memory.store import MemoryStore
+from ..metacognition.calibration import gaussian_calibration_report
+from ..metacognition.novelty import NoveltyDetector
+from ..optimize.objective import (
+    NIAObjective,
+    ObjectiveResult,
+    ObjectiveTerms,
+    ObjectiveWeights,
+    mechanism_intervention_error,
+    normalized_rmse,
+    predict_rows,
+    structural_hamming_distance,
+)
+from .falsification import falsify, falsify_against_data
+
+
+@dataclass
+class ResearchStep:
+    name: str
+    summary: str
+    details: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {"name": self.name, "summary": self.summary, "details": self.details}
+
+
+@dataclass
+class ResearchResult:
+    domain: str
+    steps: list[ResearchStep] = field(default_factory=list)
+    discovered_mechanism: Mechanism | None = None
+    hypotheses: list[dict] = field(default_factory=list)
+    posterior: list[float] = field(default_factory=list)
+    objective: ObjectiveResult | None = None
+    calibration: dict | None = None
+    metacognition: dict | None = None
+    falsification: dict | None = None
+    shared_structure: dict | None = None
+
+    def to_dict(self) -> dict:
+        return {
+            "domain": self.domain,
+            "steps": [s.to_dict() for s in self.steps],
+            "discovered_mechanism": self.discovered_mechanism.to_dict() if self.discovered_mechanism else None,
+            "hypotheses": self.hypotheses,
+            "posterior": self.posterior,
+            "objective": self.objective.to_dict() if self.objective else None,
+            "calibration": self.calibration,
+            "metacognition": self.metacognition,
+            "falsification": self.falsification,
+            "shared_structure": self.shared_structure,
+        }
+
+
+class ResearchLoop:
+    def __init__(
+        self,
+        domain: TabularDomain,
+        memory: MemoryStore | None = None,
+        network: MechanismNetwork | None = None,
+        weights: ObjectiveWeights | None = None,
+        rng: np.random.Generator | None = None,
+        n_train: int = 300,
+        n_holdout: int = 300,
+        n_per_env: int = 150,
+        n_envs: int = 4,
+        n_init: int = 40,
+    ):
+        self.domain = domain
+        self.memory = memory or MemoryStore()
+        self.network = network or MechanismNetwork()
+        self.weights = weights or ObjectiveWeights()
+        self.rng = rng or np.random.default_rng(0)
+        self.n_train = n_train
+        self.n_holdout = n_holdout
+        self.n_per_env = n_per_env
+        self.n_envs = n_envs
+        self.n_init = n_init
+        ohm = OhmDomain().ground_truth_mechanism()
+        if "gt_ohm" not in self.network:
+            self.network.add(ohm)
+        try:
+            self.memory.get("gt_ohm")
+        except KeyError:
+            self.memory.put_mechanism(ohm, tier=1, salience=3.0, provenance="core principle")
+        self._gt = domain.ground_truth_mechanism()
+        self._steps: list[ResearchStep] = []
+        self._train: dict[str, np.ndarray] | None = None
+        self._holdout: dict[str, np.ndarray] | None = None
+        self._envs: list[dict[str, np.ndarray]] = []
+        self._models: list[SymbolicModel] = []
+        self._hypotheses: list[GaussianHypothesis] = []
+        self._hypothesis_set: HypothesisSet | None = None
+        self._posterior: np.ndarray | None = None
+        self._experiment: dict[str, float] | None = None
+        self._verification: dict[str, np.ndarray] | None = None
+        self._mechanism: Mechanism | None = None
+        self._final_model: SymbolicModel | None = None
+        self._initial: dict[str, np.ndarray] | None = None
+        self._invariance = None
+        self._consistency = ConsistencyReport([], 0, 0)
+        self._falsification = None
+
+    def _step(self, name: str, summary: str, details: dict) -> None:
+        self._steps.append(ResearchStep(name, summary, details))
+
+    # -- 1. observation ------------------------------------------------------
+    def observe(self) -> None:
+        d = self.domain
+        self._train = d.sample(self.n_train, self.rng)
+        self._holdout = d.sample(self.n_holdout, self.rng)
+        self._envs = d.environments(self.n_per_env, self.rng, self.n_envs)
+        ev = Evidence(
+            id=f"ev_{d.name}_train", source=f"synthetic:{d.name}",
+            description="training observations",
+            data=self._train, context={"environment": "train", "n": self.n_train})
+        self.memory.put_evidence(ev)
+        self._step("observe",
+                   f"collected {self.n_train} training and {self.n_holdout} holdout rows, "
+                   f"{len(self._envs)} shifted environments",
+                   {"evidence_id": ev.id, "variables": list(self._train)})
+
+    # -- 2. analysis ---------------------------------------------------------
+    def analyze(self) -> None:
+        assert self._train is not None
+        out = self.domain.output
+        icp = invariant_causal_prediction(self._envs, out, self.domain.inputs, alpha=0.01)
+        log_icp = None
+        all_positive = all(np.all(env[k] > 0)
+                           for env in self._envs for k in self.domain.inputs + [out])
+        if all_positive:
+            log_envs = [{k: np.log(v) for k, v in env.items()} for env in self._envs]
+            log_icp = invariant_causal_prediction(log_envs, out, self.domain.inputs, alpha=0.01)
+        icp_parents = (log_icp.estimated_parents if log_icp and log_icp.estimated_parents
+                       else icp.estimated_parents)
+        combined = {k: np.concatenate([e[k] for e in self._envs])
+                    for k in self._envs[0]}
+        pdag = pc_algorithm(combined, alpha=0.01)
+        pc_parents = set(pdag.neighbors(out)) if out in pdag.nodes else set()
+        source = "ICP (invariant causal prediction)" if icp_parents else "PC skeleton (ICP inconclusive)"
+        parents = icp_parents or pc_parents
+        output_variance = float(np.var(self._train[out]))
+        note = ("log-linear invariance test used because all quantities are positive; "
+                "a linear test cannot represent multiplicative laws. "
+                "If ICP is inconclusive, PC associations are used only as candidate "
+                "parents and the causal direction is tested later by intervention."
+                if log_icp is not None else
+                "linear invariance test only; absence of an invariant set is inconclusive")
+        self._step("analyze",
+                   f"candidate predictors = {sorted(parents)} from {source}; "
+                   f"output variance = {output_variance:.4g}",
+                   {"estimated_parents": sorted(parents), "source": source,
+                    "linear_icp_parents": sorted(icp.estimated_parents),
+                    "log_linear_icp_parents": sorted(log_icp.estimated_parents) if log_icp else None,
+                    "pc_parents": sorted(pc_parents),
+                    "invariant_sets": [sorted(s) for s in icp.invariant_sets],
+                    "explanation": icp.explanation,
+                    "note": note,
+                    "output_variance": output_variance,
+                    "gap": "no mechanism explains the output yet"})
+
+    # -- 3. hypothesis generation -------------------------------------------
+    def hypothesize(self) -> None:
+        assert self._train is not None
+        out = self.domain.output
+        n_init = min(self.n_init, self.n_train)
+        self._initial = {k: v[:n_init] for k, v in self._train.items()}
+        variables = {k: self._initial[k] for k in self.domain.inputs}
+        ranked = symbolic_regression_candidates(variables, self._initial[out],
+                                                max_nodes=4, cap=800)
+        seen: set[str] = set()
+        top: list[SymbolicModel] = []
+        for model in ranked:
+            key = str(model.expr)
+            if key in seen:
+                continue
+            seen.add(key)
+            top.append(model)
+            if len(top) >= 5:
+                break
+        if not top:
+            raise RuntimeError("symbolic regression found no admissible hypothesis")
+        self._models = top
+        self._hypotheses = [self._wrap(model) for model in top]
+        self._hypothesis_set = HypothesisSet(self._hypotheses)
+        self._posterior = self._hypothesis_set.posterior(self._matrix(self._initial), self._initial[out])
+        self._step("hypothesize",
+                   f"generated {len(top)} competing mechanisms and scored them by BIC",
+                   {"hypotheses": [
+                       {"expression": str(m.expr), "parameter": m.param_value,
+                        "r2": m.r2, "bic": m.bic,
+                        "posterior": float(self._posterior[i])}
+                       for i, m in enumerate(top)]})
+
+    def _matrix(self, data: dict[str, np.ndarray]) -> np.ndarray:
+        return np.column_stack([data[k] for k in self.domain.inputs])
+
+    @staticmethod
+    def _concat(a: dict[str, np.ndarray], b: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        keys = set(a) | set(b)
+        return {k: np.concatenate([np.asarray(a.get(k, [])), np.asarray(b.get(k, []))])
+                for k in keys}
+
+    def _wrap(self, model: SymbolicModel) -> GaussianHypothesis:
+        names = list(self.domain.inputs)
+
+        def predict(x: np.ndarray, model: SymbolicModel = model) -> tuple[np.ndarray, np.ndarray]:
+            x = np.atleast_2d(x)
+            variables = {n: x[:, i] for i, n in enumerate(names)}
+            mu = model.predict(variables)
+            sd = model.predictive_std(variables)
+            return mu, sd ** 2
+
+        return GaussianHypothesis(name=str(model.expr), predict=predict)
+
+    # -- 3b. functional invariance test --------------------------------------
+    def test_invariance(self) -> None:
+        """Refit the leading functional form per environment and test stability.
+
+        This is a nonlinear analogue of ICP: the *form* is held fixed and only
+        its constant is estimated in each environment.  A causal law should
+        keep that constant; a spurious fit should not.
+        """
+        assert self._posterior is not None and self._initial is not None
+        best = self._models[int(np.argmax(self._posterior))]
+        estimates = []
+        for env in self._envs:
+            try:
+                refit = refit_symbolic_model(best, {k: env[k] for k in self.domain.inputs},
+                                             env[self.domain.output])
+                estimates.append(float(refit.param_value))
+            except ValueError:
+                estimates.append(float("nan"))
+        finite = [e for e in estimates if np.isfinite(e)]
+        if not finite:
+            self._invariance = {"invariant": False, "estimates": estimates,
+                                "max_relative_deviation": None}
+            self._step("test_invariance",
+                       "could not refit the leading form in any environment",
+                       self._invariance)
+            return
+        pooled = float(np.mean(finite))
+        max_rel = max(abs(e - pooled) / (abs(pooled) + 1e-12) for e in finite)
+        invariant = max_rel <= 0.10
+        self._invariance = {"invariant": invariant, "estimates": estimates,
+                            "pooled": pooled, "max_relative_deviation": float(max_rel)}
+        self._step("test_invariance",
+                   f"functional constant stable across environments = {invariant} "
+                   f"(max relative deviation {max_rel:.3g})",
+                   self._invariance)
+
+    # -- 4. experiment planning ---------------------------------------------
+    def plan(self) -> None:
+        assert self._hypotheses and self._posterior is not None
+        grid = self.domain.design_grid(per_dim=4)
+        candidates = [np.array([[p[k] for k in self.domain.inputs]]) for p in grid]
+        best, scores = select_experiment(candidates, self._hypotheses, self._posterior,
+                                         n_samples=2000, rng=self.rng)
+        self._experiment = {k: float(best[0, i]) for i, k in enumerate(self.domain.inputs)}
+        top = sorted(scores, key=lambda t: t[1], reverse=True)[:3]
+        self._step("plan",
+                   f"selected experiment at {self._experiment} by expected information gain",
+                   {"experiment": self._experiment,
+                    "top_eig": [{"point": {k: float(c[0, i]) for i, k in enumerate(self.domain.inputs)},
+                                 "eig": float(s)} for c, s in top]})
+
+    # -- 5. verification -----------------------------------------------------
+    def verify(self) -> None:
+        assert self._experiment is not None and self._hypothesis_set is not None
+        point = self._experiment
+        bounds = {k: (v, v) for k, v in point.items()}
+        obs = self.domain.sample(25, self.rng, bounds=bounds)
+        x = np.tile(np.array([[point[k] for k in self.domain.inputs]]), (25, 1))
+        y = obs[self.domain.output]
+        posterior = self._hypothesis_set.posterior(x, y)
+        self._posterior = posterior
+        best_idx = int(np.argmax(posterior))
+        best = self._models[best_idx]
+        variables = {k: x[:, i] for i, k in enumerate(self.domain.inputs)}
+        mu = best.predict(variables)
+        sd = best.predictive_std(variables)
+        coverage = float(np.mean(np.abs(y - mu) <= 1.96 * sd))
+        prediction = Prediction(
+            statement=f"{self.domain.output} at {point}",
+            inputs=point, expected={self.domain.output: float(mu[0])},
+            interval={self.domain.output: (float(mu[0] - 1.96 * sd[0]),
+                                           float(mu[0] + 1.96 * sd[0]))})
+        supported = prediction.check({self.domain.output: float(np.mean(y))})
+        self._verification = obs
+        self._step("verify",
+                   f"experiment confirmed the leading hypothesis={supported}; "
+                   f"95% interval coverage on 25 replicates = {coverage:.2f}",
+                   {"posterior": [float(p) for p in posterior],
+                    "best_expression": str(best.expr),
+                    "coverage": coverage, "prediction_supported": supported})
+
+    # -- 6. critique / falsification ----------------------------------------
+    def critique(self) -> None:
+        assert self._posterior is not None and self._holdout is not None
+        best = self._models[int(np.argmax(self._posterior))]
+        full = self._concat(self._train, self._verification)
+        final_model = refit_symbolic_model(best, {k: full[k] for k in self.domain.inputs},
+                                           full[self.domain.output])
+        self._final_model = final_model
+        mechanism = self._build_mechanism(final_model, [f"ev_{self.domain.name}_train"])
+        report = falsify(mechanism, self.domain, n_candidates=800, rng=self.rng)
+        data_report = falsify_against_data(mechanism, self._holdout,
+                                           self.domain.output, threshold=0.10)
+        if not report.passed:
+            mechanism.limitations.append("fails the active falsification search")
+            mechanism.counter_evidence.extend(c.explanation for c in report.counterexamples[:3])
+        if not data_report.passed:
+            mechanism.limitations.append("holdout contains points outside the fitted law's tolerance")
+        self._mechanism = mechanism
+        self._falsification = report
+        self._step("critique",
+                   f"active falsification {'passed' if report.passed else 'FAILED'}: "
+                   f"worst relative error {report.max_relative_error:.3g}",
+                   {"passed": report.passed,
+                    "max_relative_error": report.max_relative_error,
+                    "counterexamples": [c.to_dict() for c in report.counterexamples[:3]],
+                    "holdout_passed": data_report.passed})
+
+    def _build_mechanism(self, model: SymbolicModel, evidence_ids: list[str]) -> Mechanism:
+        out = self.domain.output
+        params = {"a": model.parameter_distribution()} if "a" in model.expr.parameters() else {}
+        law = Law("discovered_law", list(self.domain.inputs), [out], {out: model.expr},
+                  params, form=classify_form(model.expr), description=str(model.expr))
+        entities = [Entity(k) for k in self.domain.inputs] + [Entity(out)]
+        validity = [ValidityCondition.in_range(k, lo, hi)
+                    for k, (lo, hi) in self.domain.bounds.items()]
+        return Mechanism(
+            id=f"discovered_{self.domain.name}",
+            name=f"Induced law for {self.domain.name}",
+            domain=self.domain.name,
+            description=f"Symbolically induced law: {model.expr}",
+            entities=entities, laws=[law],
+            causal_edges=[(k, out) for k in self.domain.inputs],
+            validity_conditions=validity, evidence_ids=list(evidence_ids),
+            limitations=["empirically induced; functional form not derived from first principles"])
+
+    # -- 7. update -----------------------------------------------------------
+    def update(self) -> None:
+        assert self._mechanism is not None and self._verification is not None
+        ev = Evidence(id=f"ev_{self.domain.name}_verify",
+                      source=f"synthetic:{self.domain.name}",
+                      description="active experiment at the selected design point",
+                      data=self._verification,
+                      context={"environment": "verify", "point": self._experiment})
+        self.memory.put_evidence(ev)
+        if ev.id not in self._mechanism.evidence_ids:
+            self._mechanism.evidence_ids.append(ev.id)
+        problems = self._mechanism.validate()
+        if problems:
+            raise RuntimeError(f"induced mechanism is malformed: {problems}")
+        self.network.add(self._mechanism)
+        salience = 1.0 + float(np.max(self._posterior))
+        self.memory.put_mechanism(self._mechanism, tier=3, salience=salience,
+                                  provenance=self.domain.name)
+        promoted = self.memory.promote_supported(min_evidence=1)
+        gt_claims = self._gt.parameter_distributions()
+        canonical = {}
+        for key in self._mechanism.parameter_distributions():
+            canonical[(self._mechanism.id, key.split(".")[-1])] = "proportionality_constant"
+        for key in gt_claims:
+            canonical[(self._gt.id, key.split(".")[-1])] = "proportionality_constant"
+        self._consistency = check_mechanisms([self._mechanism, self._gt], canonical_map=canonical)
+        self._step("update",
+                   f"stored mechanism {self._mechanism.id!r} (promoted={self._mechanism.id in promoted}); "
+                   f"consistency with independent reference = {self._consistency.is_consistent}",
+                   {"mechanism_id": self._mechanism.id,
+                    "complexity": self._mechanism.complexity(),
+                    "promoted": self._mechanism.id in promoted,
+                    "consistency": self._consistency.to_dict()})
+
+    # -- 8. generalisation ---------------------------------------------------
+    def generalize(self) -> None:
+        assert self._mechanism is not None and self._envs
+        out = self.domain.output
+        transfer = self._envs[-1]
+        self._transfer_error = normalized_rmse(transfer[out], predict_rows(self._mechanism, transfer, out))
+        shared = self.network.find_shared_structure(self._mechanism.id, "gt_ohm")
+        if shared.score >= 0.5:
+            self.memory.link(self._mechanism.id, "gt_ohm", "analogous_to")
+        self._shared = shared
+        self._step("generalize",
+                   f"transfer error on a shifted environment = {self._transfer_error:.3g}; "
+                   f"cross-domain structural similarity = {shared.score:.2f}",
+                   {"transfer_error": self._transfer_error,
+                    "shared_score": shared.score,
+                    "shared_forms": sorted(shared.common_law_forms),
+                    "explanation": shared.explanation})
+
+    # -- 9. objective & metacognition ---------------------------------------
+    def evaluate(self) -> ObjectiveResult:
+        assert self._mechanism is not None and self._holdout is not None
+        out = self.domain.output
+        holdout = self._holdout
+        prediction_error = normalized_rmse(holdout[out], predict_rows(self._mechanism, holdout, out))
+        true_graph = CausalGraph(list(self._gt.entity_names()), set(self._gt.causal_edges))
+        est_graph = CausalGraph(list(self._mechanism.entity_names()), set(self._mechanism.causal_edges))
+        causal_error = structural_hamming_distance(true_graph, est_graph)
+        first = self.domain.inputs[0]
+        lo, hi = self.domain.bounds[first]
+        intervention = {first: 0.5 * (lo + hi)}
+        intervention_error = mechanism_intervention_error(
+            self._gt, self._mechanism, self.domain, intervention, [out],
+            n_samples=300, rng=self.rng)
+        inconsistency = self._consistency.penalty()
+        best = self._final_model
+        xh = self._matrix(holdout)
+        variables = {k: xh[:, i] for i, k in enumerate(self.domain.inputs)}
+        pred = best.predict(variables)
+        sd = best.predictive_std(variables)
+        calibration = gaussian_calibration_report(holdout[out], pred, sd)
+        uncertainty_error = calibration.ece
+        p = np.clip(self._posterior, 1e-12, None)
+        entropy = float(-np.sum(p * np.log(p)))
+        exploration_error = float(entropy / np.log(len(p))) if len(p) > 1 else 0.0
+        complexity = self._mechanism.complexity() / 50.0
+        terms = ObjectiveTerms(complexity, prediction_error, causal_error, self._transfer_error,
+                               intervention_error, inconsistency, uncertainty_error,
+                               exploration_error)
+        result = NIAObjective(self.weights).score(terms)
+        self._calibration = calibration
+        self._metacognition = self._metacognition_summary(holdout, sd)
+        self._step("evaluate",
+                   f"NIA* objective = {result.total:.4f}",
+                   {"terms": terms.as_dict(),
+                    "contributions": result.contributions,
+                    "calibration": calibration.to_dict(),
+                    "metacognition": self._metacognition})
+        return result
+
+    def _metacognition_summary(self, holdout: dict[str, np.ndarray], sd: np.ndarray) -> dict:
+        detector = NoveltyDetector(0.01).fit(self._matrix(self._train))
+        pvals = detector.p_value(self._matrix(holdout))
+        threshold = float(np.median(sd) * 2.0 + 1e-12)
+        statuses = []
+        for pv, s in zip(pvals, sd):
+            if pv < 0.01:
+                statuses.append("unknown")
+            elif s > threshold:
+                statuses.append("uncertain")
+            else:
+                statuses.append("known")
+        return {"novel_fraction": float(np.mean(pvals < 0.01)),
+                "status_counts": {s: statuses.count(s) for s in ("known", "uncertain", "unknown")},
+                "epistemic_threshold": threshold,
+                "mean_predictive_std": float(np.mean(sd))}
+
+    # -- orchestration -------------------------------------------------------
+    def run(self) -> ResearchResult:
+        self.observe()
+        self.analyze()
+        self.hypothesize()
+        self.test_invariance()
+        self.plan()
+        self.verify()
+        self.critique()
+        self.update()
+        self.generalize()
+        objective = self.evaluate()
+        assert self._mechanism is not None
+        return ResearchResult(
+            domain=self.domain.name,
+            steps=list(self._steps),
+            discovered_mechanism=self._mechanism,
+            hypotheses=[{"expression": str(m.expr), "parameter": m.param_value,
+                         "r2": m.r2, "bic": m.bic} for m in self._models],
+            posterior=[float(x) for x in self._posterior],
+            objective=objective,
+            calibration=self._calibration.to_dict(),
+            metacognition=self._metacognition,
+            falsification=self._falsification.to_dict(),
+            shared_structure={"score": self._shared.score,
+                              "forms": sorted(self._shared.common_law_forms),
+                              "explanation": self._shared.explanation})

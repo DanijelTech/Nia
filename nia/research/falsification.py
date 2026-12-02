@@ -1,0 +1,123 @@
+"""Active falsification: search for inputs where a mechanism fails.
+
+A model that is only checked on the data that produced it has not been
+tested.  This module searches the validity region for the largest discrepancy
+between a mechanism's prediction and the domain's reference law, using random
+sampling followed by local hill-climbing around the worst candidates.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..core.mechanism import Mechanism
+
+
+@dataclass
+class Counterexample:
+    inputs: dict[str, float]
+    predicted: float
+    actual: float
+    relative_error: float
+
+    def to_dict(self) -> dict:
+        return {"inputs": self.inputs, "predicted": self.predicted,
+                "actual": self.actual, "relative_error": self.relative_error}
+
+
+@dataclass
+class FalsificationReport:
+    counterexamples: list[Counterexample] = field(default_factory=list)
+    max_relative_error: float = 0.0
+    threshold: float = 0.05
+    passed: bool = True
+    explanation: str = ""
+
+    def to_dict(self) -> dict:
+        return {"passed": self.passed, "max_relative_error": self.max_relative_error,
+                "threshold": self.threshold, "explanation": self.explanation,
+                "counterexamples": [c.to_dict() for c in self.counterexamples]}
+
+
+def _relative_error(pred: float, actual: float) -> float:
+    return abs(pred - actual) / (abs(actual) + 1e-12)
+
+
+def falsify(
+    mechanism: Mechanism,
+    domain,
+    output: str | None = None,
+    n_candidates: int = 2000,
+    n_local: int = 10,
+    local_steps: int = 25,
+    threshold: float = 0.05,
+    rng: np.random.Generator | None = None,
+) -> FalsificationReport:
+    """Search the input domain for counterexamples to a mechanism."""
+    rng = rng or np.random.default_rng(0)
+    output = output or domain.output
+    inputs = domain.inputs
+    bounds = domain.bounds
+
+    def evaluate(point: dict[str, float]) -> tuple[float, float, float]:
+        result = mechanism.predict(point)
+        if output not in result.values or not result.valid:
+            return 0.0, 0.0, 0.0
+        pred = float(result.values[output])
+        actual = float(domain.predict_true({k: np.array([point[k]]) for k in inputs})[0])
+        return pred, actual, _relative_error(pred, actual)
+
+    points = [{k: float(rng.uniform(*bounds[k])) for k in inputs} for _ in range(n_candidates)]
+    scored = []
+    for p in points:
+        pred, actual, err = evaluate(p)
+        scored.append((err, p, pred, actual))
+    scored.sort(key=lambda t: t[0], reverse=True)
+
+    for err0, seed, _, _ in scored[: max(1, min(n_local, len(scored)))]:
+        current = dict(seed)
+        current_err = err0
+        for _ in range(local_steps):
+            step = {k: float(rng.normal(0, 0.1 * (bounds[k][1] - bounds[k][0]))) for k in inputs}
+            candidate = {k: float(np.clip(current[k] + step[k], *bounds[k])) for k in inputs}
+            pred, actual, err = evaluate(candidate)
+            if err > current_err:
+                current, current_err = candidate, err
+        if current_err > err0:
+            pred, actual, err = evaluate(current)
+            scored.append((err, current, pred, actual))
+
+    scored.sort(key=lambda t: t[0], reverse=True)
+    counterexamples = [Counterexample(p, pred, actual, err)
+                       for err, p, pred, actual in scored[:10] if err > threshold]
+    max_err = float(scored[0][0]) if scored else 0.0
+    passed = max_err <= threshold
+    explanation = (
+        "no counterexample exceeded the tolerance" if passed else
+        f"mechanism fails at {len(counterexamples)} sampled point(s); "
+        f"worst relative error {max_err:.3g} exceeds {threshold:g}")
+    return FalsificationReport(counterexamples, max_err, threshold, passed, explanation)
+
+
+def falsify_against_data(
+    mechanism: Mechanism, data: dict[str, np.ndarray], output: str,
+    threshold: float = 0.05,
+) -> FalsificationReport:
+    """Check a mechanism against a tabular dataset without a reference law."""
+    n = len(data[output])
+    scored = []
+    for i in range(n):
+        inputs = {k: float(v[i]) for k, v in data.items() if k != output}
+        result = mechanism.predict(inputs)
+        if output not in result.values or not result.valid:
+            continue
+        pred = float(result.values[output])
+        actual = float(data[output][i])
+        scored.append((_relative_error(pred, actual), inputs, pred, actual))
+    scored.sort(key=lambda t: t[0], reverse=True)
+    counterexamples = [Counterexample(p, pred, actual, err)
+                       for err, p, pred, actual in scored[:10] if err > threshold]
+    max_err = float(scored[0][0]) if scored else 0.0
+    return FalsificationReport(counterexamples, max_err, threshold, max_err <= threshold,
+                               "data-based falsification")
