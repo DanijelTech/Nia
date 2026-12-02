@@ -45,6 +45,9 @@ Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
 - `nia/optimize/` — NIA* objective and component metrics.
 - `nia/research/` — falsification and the closed research loop.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
+- `docs/ARCHITECTURE.md` — vision-to-code map and formal definitions.
+- `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
+  milestones, backlog, risks, first sprint).
 - `tests/` — one test module per layer.
 
 ## Non-negotiable invariants

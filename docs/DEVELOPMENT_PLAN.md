@@ -1,0 +1,532 @@
+# NIA — prvi veliki razvojni plan (v1.0)
+
+## 0. Namen dokumenta
+
+Ta dokument je izvedbeni načrt razvoja NIA od trenutnega jedra do stabilnega,
+avtonomnega raziskovalnega sistema. Ni obljuba in ni seznam želja: vsak
+milestone ima **merljiv izhodni pogoj**, vsaka faza ima **oprijemljive
+artefakte**, vsaka odločitev pa mora biti skladna z vizijo in z
+`docs/ARCHITECTURE.md`.
+
+Pravilo dokumenta: **če koda in ta načrt nista skladna, je treba popraviti
+oba v istem commitu.** Načrt se posodablja ob vsakem zaključenem milestone.
+
+Izhodiščni commit: `1c0bd24` (politika dodeljevanja jezikov v `AGENTS.md`).
+
+## 1. Izhodišče: kaj danes obstaja
+
+### 1.1 Kar je implementirano
+
+- mehanizmi kot izvršljive enote znanja (`nia/core/mechanism.py`),
+- dokazi in provenance (`nia/core/evidence.py`),
+- omrežje mehanizmov, kompozicija in medpodročna analogija (`nia/core/network.py`),
+- vzročni grafi, d-separacija, backdoor množice (`nia/causal/graph.py`),
+- linearno-Gaussov SCM z `do` in kontrafaktuali (`nia/causal/scm.py`),
+- PC odkrivanje (`nia/causal/discovery.py`),
+- ICP in simbolična regresija (`nia/discovery/`),
+- Bayesova linearna regresija in ODE modeli (`nia/models/`),
+- aktivno načrtovanje poskusov (`nia/exploration/`),
+- kalibracija, konformalna napoved, novost, konflikt (`nia/metacognition/`),
+- konsistenčno preverjanje (`nia/consistency/`),
+- štiristopenjski pomnilnik SQLite (`nia/memory/`),
+- ciljna funkcija NIA* (`nia/optimize/`),
+- zaprti raziskovalni krog in aktivna falsifikacija (`nia/research/`),
+- referenčne domene in CLI (`nia/domains/`, `nia/__main__.py`),
+- 74 testov, vsi prehajajo; `pyflakes` čist.
+
+### 1.2 Kar še ne obstaja
+
+- zajem resničnih podatkov (CSV/Parquet/Arrow) in eksperimentalni vmesnik,
+- večparametrska in dimenzijsko dosledna simbolična regresija,
+- nelinearni SCM in nelinearni kontrafaktuali,
+- pomnilnik in poizvedbe pri 5 TB ter sočasnem dostopu,
+- compiled jedra in GPU pospeševanje,
+- trajno avtonomno delovanje z nadzorom, izolacijo in varnostnimi vrati,
+- zunanji benchmark suite in neodvisno ocenjevanje,
+- formalna varnostna in upravljavska pravila.
+
+### 1.3 Izhodiščne meritve
+
+| Meritev | Vrednost |
+| --- | --- |
+| Testi | 74 passed |
+| Čas testov | ~17 s |
+| Koda `nia/` | ~4.356 vrstic |
+| Testi `tests/` | ~904 vrstic |
+| Krog `ideal_gas` | NIA* = 0.2542 |
+| Krog `electrical` | NIA* = 0.2262 |
+| Falsifikacija `ideal_gas` | max relativna napaka ~2e-8 |
+| Prenos `ideal_gas` | ~7.7e-6 |
+
+Te številke so baseline. Vsaka faza mora pokazati izboljšanje ali vsaj
+ohranitev kakovosti ob novih zmožnostih.
+
+## 2. Kaj pomeni „100 % razvoja“
+
+„100 % razvoja“ ne pomeni „100 % znanja“. Pomeni štiri ravni:
+
+1. **Arhitekturna popolnost** — vse komponente so ožičene, ni mrtvih poti,
+   ni placeholderjev, dokumentacija se ujema s kodo.
+2. **Operativna zrelost** — sistem teče neprekinjeno, se nadzoruje, obnavlja
+   po napakah in varno izolira nezaupanja vredne vhode.
+3. **Epistemična zrelost** — napovedi so kalibrirane, modeli ovržljivi,
+   konsistenca med področji preverjena, negotovost poštena.
+4. **Raziskovalna odprtost** — sistem sam prepozna vrzel, načrtuje raziskavo
+   in jo izvede brez vnaprejšnjega seznama vprašanj.
+
+Znanje samo ostaja odprto. Vsaka faza mora dokazati napredek na vseh štirih
+ravneh, ne le na eni.
+
+## 3. Načela in omejitve
+
+### 3.1 Nespremenljiva načela
+
+- Razumeti, ne zapomniti.
+- Jedro ni LLM in ne temelji na napovedovanju naslednjega tokena.
+- Korelacija ni vzročnost; vsak vzročni model mora imeti strukturne
+  predpostavke in preverljive intervencijske napovedi.
+- Vsak model ima pogoje veljavnosti, negotovost in omejitve.
+- Model, ki ga ni mogoče ovreči, ni znanstveni model.
+- Negotovost mora biti kalibrirana; „ne vem“ je veljaven odgovor.
+- Dokazna sled mora biti popolna in ponovljiva.
+
+### 3.2 Operativne omejitve
+
+- 32 GB RAM, 5 TB prostora, 4 GB VRAM.
+- En proces mora ostati uporaben; porazdeljevanje je kasnejša optimizacija.
+- Vsaka migracija jezika ali izvajalnega okolja sledi matriki v
+  `AGENTS.md` in se zgodi šele po meritvi.
+- Brez skritih odvisnosti: vsaka zunanja knjižnica mora biti navedena,
+  verzionirana in pokrita s testom.
+
+### 3.3 Inženirska pravila
+
+- Noben placeholder, stub ali simulirana funkcionalnost.
+- Vsaka javna funkcija ima test in dokumentiran namen.
+- Vsaka sprememba semantike posodobi `README.md`, `docs/ARCHITECTURE.md`
+  in ta načrt.
+- Vsak milestone ima reproduktiven artefakt (poročilo, benchmark, dataset).
+
+## 4. Delovni tokovi
+
+Delovni tokovi se izvajajo vzporedno, a imajo eksplicitne odvisnosti. Vsak
+tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
+
+### W1 — Jedro semantike in mehanizmi
+
+- **Obseg:** shema mehanizma, serijalizacija, pogoji veljavnosti, napovedi,
+  dokazi, kompozicija, verzioniranje, invalidacija odvisnosti.
+- **Zdaj:** implementirano in testirano.
+- **Naprej:** shema v2 z migracijami, mehanizem diff/merge, propagacija
+  zaupanja ob novih dokazih, invalidacija odvisnih mehanizmov ob ovržbi.
+- **Izhod:** brezizgubna migracija v2, testi za nazaj, dokumentirana
+  semantika kompozicije.
+
+### W2 — Vzročni in kontrafaktualni motor
+
+- **Obseg:** nelinearni SCM, do-račun, identifikacija (backdoor, front-door,
+  instrumentalne spremenljivke), kontrafaktuali, občutljivostna analiza.
+- **Zdaj:** eksaktni linearno-Gaussov SCM.
+- **Naprej:** aditivno-šumni nelinearni SCM, abdukcija z optimizacijo,
+  identifikacijski algoritmi, meje občutljivosti.
+- **Izhod:** benchmark z znano referenčno resnico; napake intervencij in
+  kontrafaktualov znotraj dogovorjenih mej.
+
+### W3 — Odkrivanje in indukcija zakonov
+
+- **Obseg:** večparametrska simbolična regresija, dimenzijska analiza,
+  enote, izbira razreda modela, odkrivanje ODE, invariantnost.
+- **Zdaj:** ena multiplikativna konstanta, omejena gramatika.
+- **Naprej:** več parametrov z nelinearnimi najmanjšimi kvadrati,
+  dimenzijske omejitve, SINDy-style odkrivanje ODE, negotovost parametrov.
+- **Izhod:** obnovljeni referenčni zakoni (Kepler, nihalo, eksponentni
+  razpad, idealni plin, Ohm) znotraj toleranc; nadzor lažnih odkritij.
+
+### W4 — Podatki in eksperimentalni vmesniki
+
+- **Obseg:** CSV/Parquet/Arrow, shema, enote, manjkajoči podatki,
+  provenance, adapterji za simulacije in resnične poskuse.
+- **Zdaj:** sintetične referenčne domene.
+- **Naprej:** register datasetov, validacija, preverjanje uhajanja
+  referenčne resnice, adapterji.
+- **Izhod:** en resničen dataset od začetka do konca z reproduktivnim
+  poročilom.
+
+### W5 — Pomnilnik in dokazi v velikem obsegu
+
+- **Obseg:** shramba, indeksi, iskanje, retencija, kompresija, sočasnost.
+- **Zdaj:** SQLite, en proces.
+- **Naprej:** DuckDB/Parquet, particioniranje, hibridno iskanje,
+  provenance na ravni zapisa.
+- **Izhod:** 10M+ zapisov, ciljne zakasnitve, poraba v okviru 32 GB RAM.
+
+### W6 — Zmogljivost in izvajalna okolja
+
+- **Obseg:** profiliranje, jedra, FFI, GPU.
+- **Zdaj:** čisti Python + NumPy/SciPy.
+- **Naprej:** benchmark suite, Numba/Rust za vroče poti, diferencialni
+  testi proti Python referenci.
+- **Izhod:** izmerjene pospešitve brez spremembe semantike.
+
+### W7 — Metakognicija in kalibracija
+
+- **Obseg:** kalibracija, konformalna napoved, novost, konflikt,
+  razdelitev negotovosti, samoocena.
+- **Zdaj:** osnovne komponente.
+- **Naprej:** kalibracija ob spremembi porazdelitve, konformalna napoved za
+  mehanizme, epistemična/aleatorična razdelitev za nelinearne modele.
+- **Izhod:** garancije pokritosti na benchmarkih, kalibracijska poročila.
+
+### W8 — Avtonomija in varnostni nadzor
+
+- **Obseg:** razporejevalnik, čakalna vrsta, checkpointing, obnovitev,
+  upravljanje virov, odobritvena vrata, revizijska sled.
+- **Zdaj:** en krog na zahtevo.
+- **Naprej:** dolgotrajni orkestrator, varnostni nadzornik, kill switch,
+  človek v zanki.
+- **Izhod:** 7 dni neprekinjenega delovanja, test obnovitve, popoln
+  revizijski dnevnik.
+
+### W9 — Vrednotenje in benchmarki
+
+- **Obseg:** benchmark suite, referenčne resnice, metrike, regresijski
+  testi, zunanji dataseti.
+- **Zdaj:** testi po slojih in dve sintetični domeni.
+- **Naprej:** NIA-Bench (napoved, vzročnost, intervencija, prenos,
+  kalibracija, raziskovanje), reproducibilna poročila.
+- **Izhod:** javno ponovljiv benchmark; brez izbiranja ugodnih primerov.
+
+### W10 — Dokumentacija in upravljanje
+
+- **Obseg:** README, ARCHITECTURE, DEVELOPMENT_PLAN, AGENTS, ADR,
+  izdajni postopek, varnostna politika.
+- **Zdaj:** README, ARCHITECTURE, AGENTS.
+- **Naprej:** ADR dnevnik, release checklist, security policy,
+  contribution guide.
+- **Izhod:** dokumentacija se ujema s kodo; vsaka izdaja ima checklist.
+
+## 5. Faze in milestoni
+
+Faze so zaporedne glede na odvisnosti, delovni tokovi znotraj njih pa tečejo
+vzporedno. Ocene so v **človek-tednih** za majhno ekipo (2–3 inženirji) in
+niso obljube; služijo za načrtovanje in prioritizacijo.
+
+### Faza 0 — Stabilizacija in baseline (2 tedna)
+
+**Cilj:** zakleniti trenutno jedro, da vsaka nadaljnja sprememba ima
+merljivo izhodišče.
+
+**Dobavnine:**
+- CI (GitHub Actions) za Python 3.11–3.13: testi, `pyflakes`, `mypy`.
+- `mypy` v strict načinu za javni API.
+- `hypothesis` property testi za: roundtrip mehanizma, SCM
+  kontrafaktuale, serijalizacijo porazdelitev, d-separacijo.
+- Benchmark harness z baseline meritvami (§1.3).
+- Profiling report za `ResearchLoop` in `symbolic_regression`.
+- ADR-0001: izbira baseline arhitekture in omejitev.
+
+**Izhodni pogoj:**
+- CI zelen na vseh podprtih Python verzijah.
+- `mypy` brez napak na `nia/`.
+- Property testi pokrivajo vsaj 4 kritične invariante.
+- Baseline benchmark je shranjen in ponovljiv.
+
+**Odvisnosti:** brez.
+
+### Faza 1 — Vertikalni rez na resničnih podatkih (5 tednov)
+
+**Cilj:** dokazati, da jedro deluje na resničnem datasetu, ne le na
+sintetičnih domenah.
+
+**Dobavnine:**
+- `nia/data/` z branjem CSV/Parquet/Arrow, shemo, enotami in validacijo.
+- Register datasetov z metapodatki in provenance.
+- `ExperimentAdapter` vmesnik (simulacija, zgodovinski podatki, resnični
+  poskus).
+- Preverjanje uhajanja referenčne resnice in časovnega uhajanja.
+- En resničen dataset od začetka do konca: indukcija, falsifikacija,
+  kalibracija, poročilo.
+- Posodobljeni README/ARCHITECTURE/DEVELOPMENT_PLAN.
+
+**Izhodni pogoj:**
+- Reproduktivno poročilo z enim samim ukazom.
+- Kalibracijska pokritost znotraj ±0,03 nominalne ravni.
+- Falsifikacija na holdoutu brez uhajanja.
+- Noben test ne uporablja referenčne resnice za prilagajanje.
+
+**Odvisnosti:** Faza 0, W4, W9.
+
+### Faza 2 — Bogatejša indukcija zakonov (7 tednov)
+
+**Cilj:** preseči eno multiplikativno konstanto in omejeno gramatiko.
+
+**Dobavnine:**
+- Večparametrska simbolična regresija z nelinearnim prilagajanjem.
+- Dimenzijska analiza in omejitve enot.
+- Izbira razreda modela (algebraični, ODE, SCM).
+- SINDy-style odkrivanje ODE iz časovnih vrst.
+- Benchmark zakoni: Kepler, nihalo, eksponentni razpad, idealni plin, Ohm.
+- Nadzor lažnih odkritij in negotovost parametrov.
+
+**Izhodni pogoj:**
+- Vsi benchmark zakoni obnovljeni znotraj dogovorjenih toleranc.
+- Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah.
+- Negotovost parametrov kalibrirana.
+- Brez regresije na obstoječih 74 testih.
+
+**Odvisnosti:** Faza 1, W3, W9.
+
+### Faza 3 — Nelinearna vzročnost in kontrafaktuali (7 tednov)
+
+**Cilj:** razširiti vzročni motor onkraj linearno-Gaussovega sveta.
+
+**Dobavnine:**
+- Aditivno-šumni nelinearni SCM.
+- Abdukcija z optimizacijo in več rešitvami.
+- Identifikacija: front-door, instrumentalne spremenljivke, meje
+  občutljivosti.
+- Benchmark sintetičnih nelinearnih SCM z znano resnico.
+- Poročilo o napaki intervencij in kontrafaktualov.
+
+**Izhodni pogoj:**
+- Napake znotraj dogovorjenih mej na benchmarku.
+- Identifikacijski testi ločijo identificirane od neidentificiranih učinkov.
+- Linearni testi ostanejo nespremenjeni.
+
+**Odvisnosti:** Faza 2, W2, W9.
+
+### Faza 4 — Pomnilnik in dokazi v velikem obsegu (5 tednov)
+
+**Cilj:** pripraviti shrambo za 5 TB in sočasni dostop.
+
+**Dobavnine:**
+- DuckDB/Parquet backend z migracijo iz SQLite.
+- Particioniranje po domeni/času, stiskanje, retencija.
+- Provenance na ravni zapisa in zaprtje izvorne sledi.
+- Hibridno iskanje (leksikalno + opcijsko gosto).
+- Benchmark 10M+ zapisov.
+
+**Izhodni pogoj:**
+- 10M zapisov z zakasnitvijo p95 pod dogovorjeno mejo.
+- Poraba RAM v okviru 32 GB.
+- Migracija brez izgube podatkov in z vrnitvijo nazaj.
+- Provenance testi.
+
+**Odvisnosti:** Faza 1, W5, W1.
+
+### Faza 5 — Zmogljivostna jedra (5 tednov)
+
+**Cilj:** pospešiti vroče poti na podlagi meritev, ne ugibanj.
+
+**Dobavnine:**
+- Profiling in benchmark suite za simbolično regresijo, grafe, ODE in
+  iskanje po pomnilniku.
+- Numba ali Rust jedra za najbolj vroče poti.
+- Ozke, tipizirane FFI meje.
+- Diferencialni testi: compiled jedro proti Python referenci.
+- Poročilo o pospešitvah in porabi.
+
+**Izhodni pogoj:**
+- Vsaj 3× pospešitev na izmerjeni vroči poti.
+- Nobene spremembe semantike; vsi diferencialni testi zeleni.
+- Python referenca ostane oracle.
+
+**Odvisnosti:** Faza 4, W6.
+
+### Faza 6 — Avtonomno dolgotrajno raziskovanje (7 tednov)
+
+**Cilj:** sistem, ki teče neprekinjeno in varno, ne le en krog na zahtevo.
+
+**Dobavnine:**
+- Razporejevalnik in čakalna vrsta raziskovalnih nalog.
+- Checkpointing, obnovitev po napaki, idempotentni koraki.
+- Upravljanje virov (RAM, disk, VRAM) in omejitve.
+- Varnostni nadzornik: prepovedane akcije, odobritvena vrata, kill switch.
+- Revizijski dnevnik vseh odločitev in intervencij.
+- Človek v zanki za akcije z zunanjimi učinki.
+
+**Izhodni pogoj:**
+- 7 dni neprekinjenega delovanja na NIA-Bench.
+- Obnovitev po načrtovanem in nenačrtovanem padcu.
+- Nobena akcija brez revizijske sledi.
+- Nobena zunanja akcija brez odobritve, kjer je ta zahtevana.
+
+**Odvisnosti:** Faza 5, W8.
+
+### Faza 7 — Medpodročna unifikacija in vrednotenje (5 tednov)
+
+**Cilj:** dokazati, da sistem ne gradi nepovezanih modelov, ampak mrežo
+razumevanja.
+
+**Dobavnine:**
+- Omrežje mehanizmov v velikem obsegu.
+- Medpodročna analogija in prenos znanja.
+- Iskanje skupnih principov z nadzorom površinskih podobnosti.
+- NIA-Bench v1: napoved, vzročnost, intervencija, prenos, kalibracija,
+  raziskovanje.
+- Poročilo o NIA* izboljšanju in stopnji konfliktov.
+
+**Izhodni pogoj:**
+- Merljiv prenos med domenami brez ročnega prilagajanja.
+- Stopnja konsistenčnih konfliktov pod dogovorjeno mejo.
+- NIA-Bench reproducibilen in dokumentiran.
+
+**Odvisnosti:** Faza 6, W9, W10.
+
+### Faza 8 — Utrjevanje in izdaja v1.0 (4 tedne)
+
+**Cilj:** izdati stabilno, varno in dokumentirano različico.
+
+**Dobavnine:**
+- Varnostni pregled in politika ravnanja z nezaupanja vrednimi vhodi.
+- Upravljavska pravila in odgovornosti.
+- Posodobljeni README, ARCHITECTURE, DEVELOPMENT_PLAN, AGENTS, ADR.
+- Reproduktivni paket: seedi, manifesti, benchmark poročila.
+- Izdajni checklist in oznaka v1.0.
+
+**Izhodni pogoj:**
+- Vsi checklisti zaključeni.
+- Neodvisna ponovitev benchmarka.
+- Dokumentacija se ujema s kodo.
+- Noben znan kritičen varnostni ali podatkovni problem ni odprt.
+
+**Odvisnosti:** Faza 7.
+
+## 6. Metrike in izhodna vrata
+
+Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,
+mora to eksplicitno navesti in utemeljiti.
+
+| Kategorija | Metrika | Ciljna smer |
+| --- | --- | --- |
+| Pravilnost | testi, property testi, diferencialni testi | vsi zeleni |
+| Napoved | normaliziran RMSE | čim nižje |
+| Kalibracija | ECE, empirična pokritost | ECE < 0,05; pokritost ±0,03 |
+| Vzročnost | strukturna Hammingova razdalja | čim nižje |
+| Intervencija | napaka interventnega povprečja | pod dogovorjeno mejo |
+| Kontrafaktual | napaka kontrafaktualnega povprečja | pod dogovorjeno mejo |
+| Prenos | RMSE na premaknjenem okolju | čim nižje |
+| Konsistenca | stopnja konfliktov | čim nižje |
+| Raziskovanje | EIG, entropija posteriorja, število vzorcev | čim višja EIG, čim nižja entropija |
+| Zmogljivost | zakasnitev p95, throughput, RAM, disk, VRAM | v okviru proračuna |
+| Avtonomija | uptime, MTTR, človeške intervencije | čim višji uptime, čim nižji MTTR |
+| Reproducibilnost | deterministično poročilo iz seedov | vedno ponovljivo |
+
+## 7. Tveganja in mitigacije
+
+| Tveganje | Verjetnost | Vpliv | Mitigacija | Sprožilec |
+| --- | --- | --- | --- | --- |
+| Scope creep | visoka | visok | faze z izhodnimi pogoji; zamrznitev obsega faze | nova zahteva brez milestone |
+| Slaba kakovost podatkov | visoka | visok | validacija, enote, provenance, karantena | >5 % neveljavnih vrstic |
+| Uhajanje referenčne resnice | srednja | kritičen | strogi adapterji, testi uhajanja | vsak sum na pretirano natančnost |
+| Napačna vzročna identifikacija | srednja | kritičen | strukturne predpostavke, občutljivost, intervencijski testi | konflikt med grafom in podatki |
+| Prepočasno delovanje | srednja | srednji | profiliranje, compiled jedra, omejitve | p95 nad proračunom |
+| Varnostni incident | nizka | kritičen | izolacija, odobritve, kill switch, revizija | neodobrena zunanja akcija |
+| Upravljavska nedorečenost | srednja | visok | politika, odgovornosti, človek v zanki | akcija z zunanjim učinkom |
+| Vzdrževalna kompleksnost | srednja | srednji | ADR, testi, dokumentacija, majhne javne površine | več kot 2 tedna brez zelenega CI |
+| Odvisnost od knjižnic | srednja | srednji | verzioniranje, oracle testi, nadomestni načrt | breaking change v ključni knjižnici |
+
+## 8. Backlog z prioritetami
+
+Prioritete: **P0** = nujno za prvi vertikalni rez; **P1** = nujno za
+avtonomni sistem; **P2** = optimizacija in utrjevanje.
+
+| ID | Naloga | Tok | Prioriteta | Sprejemljivost |
+| --- | --- | --- | --- | --- |
+| P0-01 | CI za Python 3.11–3.13, pytest, pyflakes | W10 | P0 | zelen CI |
+| P0-02 | `mypy` strict za javni API | W1 | P0 | brez napak |
+| P0-03 | Hypothesis property testi za 4 invariante | W1/W2 | P0 | vsi zeleni |
+| P0-04 | Benchmark harness in baseline JSON | W9 | P0 | ponovljivo |
+| P0-05 | Profiling `ResearchLoop` in simbolične regresije | W6 | P0 | poročilo |
+| P0-06 | Branje CSV/Parquet/Arrow + shema/enote | W4 | P0 | validacija |
+| P0-07 | Register datasetov in provenance | W4 | P0 | metapodatki |
+| P0-08 | Preverjanje uhajanja referenčne resnice | W4 | P0 | testi uhajanja |
+| P0-09 | En resničen dataset od začetka do konca | W4/W9 | P0 | reproducibilno poročilo |
+| P0-10 | NIA-Bench skeleton | W9 | P0 | vsaj 3 naloge |
+| P1-01 | Večparametrska simbolična regresija | W3 | P1 | benchmark zakoni |
+| P1-02 | Dimenzijska analiza in omejitve enot | W3 | P1 | veljavne enote |
+| P1-03 | SINDy-style odkrivanje ODE | W3 | P1 | obnovljene ODE |
+| P1-04 | Nelinearni aditivno-šumni SCM | W2 | P1 | napake v mejah |
+| P1-05 | Front-door in instrumentalne spremenljivke | W2 | P1 | identifikacijski testi |
+| P1-06 | DuckDB/Parquet backend | W5 | P1 | 10M zapisov |
+| P1-07 | Provenance na ravni zapisa | W5 | P1 | zaprtje sledi |
+| P1-08 | Razporejevalnik in checkpointing | W8 | P1 | obnovitev |
+| P1-09 | Varnostni nadzornik in odobritvena vrata | W8 | P1 | revizijski dnevnik |
+| P1-10 | Medpodročni benchmark prenosa | W9 | P1 | merljiv prenos |
+| P2-01 | Compiled jedra (Numba/Rust) | W6 | P2 | 3× pospešitev |
+| P2-02 | GPU surrogati (4 GB VRAM) | W6 | P2 | pospešitev brez LLM |
+| P2-03 | Gosto semantično iskanje | W5 | P2 | boljše parafraze |
+| P2-04 | Formalne invariante (TLA+/Lean) | W10 | P2 | dokazani invarianti |
+| P2-05 | Izdaja v1.0 | W10 | P2 | release checklist |
+
+## 9. Ekipa in vloge
+
+| Vloga | Odgovornost |
+| --- | --- |
+| Arhitekt | skladnost z vizijo, ADR, pregled semantike |
+| Vzročni/ML inženir | SCM, identifikacija, kontrafaktuali, indukcija |
+| Podatkovni inženir | zajem, shema, enote, provenance, kakovost |
+| Zmogljivostni inženir | profiliranje, jedra, FFI, GPU |
+| Varnostni/upravljavski inženir | izolacija, odobritve, revizija, politika |
+| QA/reproducibilnost | testi, benchmarki, izdajni checklist |
+| Domenski strokovnjak | validacija pomena in mej modelov (občasno) |
+
+Če je razvijalec en sam, je vrstni red faz obvezen: 0 → 1 → 2 → 3 → 4 → 5 →
+6 → 7 → 8. Vzporedno se lahko izvajata le W9 (benchmarki) in W10
+(dokumentacija).
+
+## 10. Odprta vprašanja in ADR
+
+| ADR | Vprašanje | Možnosti | Rok |
+| --- | --- | --- | --- |
+| ADR-0001 | Baseline arhitektura in omejitve | trenutno jedro + faze | Faza 0 |
+| ADR-0002 | Prvi resnični dataseti | fizika, kemija, biologija, ekonomija | Faza 1 |
+| ADR-0003 | Predstavitev nelinearnega SCM | aditivni šum, invertibilni, splošni | Faza 3 |
+| ADR-0004 | Shramba v velikem obsegu | DuckDB/Parquet vs PostgreSQL | Faza 4 |
+| ADR-0005 | Compiled runtime | Rust vs Numba vs Julia | Faza 5 |
+| ADR-0006 | Model odobritev in varnosti | človek v zanki, pravila, kill switch | Faza 6 |
+| ADR-0007 | Licenca in upravljanje | odprtokodno, zaprto, hibridno | Faza 8 |
+
+## 11. Prvi sprint (2 tedna)
+
+**Cilj:** zakleniti baseline in pripraviti merljivo izhodišče za Fazo 1.
+
+**Naloge:**
+1. Vzpostavi CI (GitHub Actions) za Python 3.11–3.13: `pytest`, `pyflakes`.
+2. Dodaj `mypy` strict konfiguracijo in odpravi napake na javnem API.
+3. Dodaj `hypothesis` property teste za:
+   - roundtrip mehanizma (`to_dict`/`from_dict`),
+   - SCM kontrafaktualno konsistentnost,
+   - serijalizacijo Gaussovih in empiričnih porazdelitev,
+   - d-separacijo na znanih grafih.
+4. Zgradi `benchmarks/run.py`, ki izmeri `ResearchLoop`, simbolično
+   regresijo in iskanje po pomnilniku ter zapiše JSON.
+5. Profiliraj `ResearchLoop` in simbolično regresijo; zapiši poročilo.
+6. Napiši ADR-0001.
+7. Posodobi README/ARCHITECTURE z baseline meritvami.
+
+**Sprejemljivost:**
+- CI zelen na vseh podprtih verzijah.
+- `mypy` brez napak na `nia/`.
+- Property testi zeleni.
+- Baseline JSON je shranjen in ponovljiv.
+- ADR-0001 je zaključen.
+- Nobena obstoječa funkcija ni oslabljena.
+
+## 12. Povezave
+
+- `README.md` — uporabniški pregled in hiter začetek.
+- `docs/ARCHITECTURE.md` — preslikava vizije v kodo in formalne definicije.
+- `AGENTS.md` — repozitorijska pravila, invariante in matrika jezikov.
+- Vizija NIA — temeljna načela in meje.
+
+## 13. Zaključek
+
+Ta načrt ni linearen seznam nalog, ampak **pogodba o kakovosti**: vsaka faza
+mora dokazati napredek z meritvami, vsaka trditev mora imeti dokaz, vsak
+model mora imeti meje veljavnosti. Če faza ne doseže izhodnega pogoja, se ne
+preide naprej; namesto tega se zabeleži odstopanje in načrt se popravi.
+
+NIA ne bo dokončana, ko bo vedela vse. Bila bo dokončana, ko bo **zanesljivo
+znala odkrivati, preverjati in popravljati svoje razumevanje** — in ko bo to
+počela varno, pregledno in ponovljivo.

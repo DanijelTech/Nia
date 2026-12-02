@@ -237,6 +237,11 @@ ODE prilagajanje, aktivno načrtovanje, kalibracijo, konformalno napoved,
 zaznavanje novosti, preverjanje konsistence, obstojnost in promocijo
 pomnilnika, ciljno funkcijo in celoten raziskovalni krog na dveh domenah.
 
+## Razvojni plan
+
+Razvojni plan je v `docs/DEVELOPMENT_PLAN.md`: faze 0–8, delovni tokovi,
+merljivi izhodni pogoji, backlog s prioritetami, tveganja in prvi sprint.
+
 ## Znane omejitve
 
 Vizija zahteva, da NIA pozna meje lastnega razumevanja. Implementacija zato
