@@ -1,0 +1,161 @@
+{
+  "sources": [
+    {
+      "name": "nasa_exoplanet",
+      "url": "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+top+5000+pl_name,pl_bmasse,pl_rade,pl_orbper+from+ps+where+pl_bmasse+is+not+null+and+pl_rade+is+not+null+and+pl_orbper+is+not+null&format=csv",
+      "license": "NASA public data; cite the NASA Exoplanet Archive.",
+      "citation": "NASA Exoplanet Archive, Caltech/IPAC, Confirmed Planets Table.",
+      "description": "Exoplanet mass, radius and orbital period (astronomy).",
+      "format_suffix": ".csv",
+      "layout": {
+        "keep_columns": ["pl_bmasse", "pl_rade", "pl_orbper"],
+        "skip_missing_rows": true,
+        "missing_values": ["", "null", "NaN"]
+      },
+      "schema": {
+        "name": "nasa_exoplanet",
+        "target": "pl_bmasse",
+        "description": "Exoplanet mass from radius and orbital period.",
+        "columns": [
+          {"name": "pl_bmasse", "unit": "earth_mass", "role": "target",
+           "minimum": 0.0, "maximum": 100000000.0},
+          {"name": "pl_rade", "unit": "earth_radius", "role": "input",
+           "minimum": 0.0, "maximum": 1000.0},
+          {"name": "pl_orbper", "unit": "day", "role": "input",
+           "minimum": 0.0, "maximum": 1000000000.0}
+        ]
+      }
+    },
+    {
+      "name": "noaa_co2",
+      "url": "https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_mlo.csv",
+      "license": "NOAA GML data are freely available; cite NOAA GML.",
+      "citation": "NOAA Global Monitoring Laboratory, Mauna Loa CO2 monthly mean.",
+      "description": "Mauna Loa atmospheric CO2 monthly means (climate).",
+      "format_suffix": ".csv",
+      "layout": {
+        "comment_prefix": "#",
+        "header_renames": {"decimal date": "decimal_date"},
+        "keep_columns": ["year", "month", "decimal_date", "average",
+                         "deseasonalized"]
+      },
+      "schema": {
+        "name": "noaa_co2",
+        "target": "average",
+        "description": "Atmospheric CO2 from calendar time and season.",
+        "columns": [
+          {"name": "year", "unit": "year", "role": "input",
+           "minimum": 1958.0, "maximum": 2100.0},
+          {"name": "month", "unit": "month", "role": "input",
+           "minimum": 1.0, "maximum": 12.0},
+          {"name": "decimal_date", "unit": "year", "role": "input",
+           "minimum": 1958.0, "maximum": 2100.0},
+          {"name": "average", "unit": "ppm", "role": "target",
+           "minimum": 300.0, "maximum": 500.0},
+          {"name": "deseasonalized", "unit": "ppm", "role": "input",
+           "minimum": 300.0, "maximum": 500.0}
+        ]
+      }
+    },
+    {
+      "name": "owid_life_expectancy",
+      "url": "https://ourworldindata.org/grapher/life-expectancy.csv",
+      "license": "CC BY 4.0; attribution required (Our World in Data).",
+      "citation": "Our World in Data, Life expectancy (2024).",
+      "description": "Life expectancy by country and year (society and health).",
+      "format_suffix": ".csv",
+      "layout": {
+        "header_renames": {"Life expectancy": "life_expectancy"},
+        "keep_columns": ["Year", "life_expectancy"],
+        "skip_missing_rows": true,
+        "missing_values": ["", "NaN"]
+      },
+      "schema": {
+        "name": "owid_life_expectancy",
+        "target": "life_expectancy",
+        "description": "Life expectancy as a function of calendar year.",
+        "columns": [
+          {"name": "Year", "unit": "year", "role": "input",
+           "minimum": 1500.0, "maximum": 2100.0},
+          {"name": "life_expectancy", "unit": "year", "role": "target",
+           "minimum": 0.0, "maximum": 120.0}
+        ]
+      }
+    },
+    {
+      "name": "uniprot_human",
+      "url": "https://rest.uniprot.org/uniprotkb/search?query=reviewed:true+AND+organism_id:9606&format=tsv&size=500&fields=accession,protein_name,length,mass",
+      "license": "CC BY 4.0; attribution required (UniProt Consortium).",
+      "citation": "UniProt Consortium, UniProtKB reviewed human proteins.",
+      "description": "Protein length and mass (biology).",
+      "format_suffix": ".tsv",
+      "layout": {
+        "delimiter": "\t",
+        "header_renames": {"Length": "length", "Mass": "mass"},
+        "keep_columns": ["length", "mass"],
+        "skip_missing_rows": true,
+        "missing_values": ["", "null"]
+      },
+      "schema": {
+        "name": "uniprot_human",
+        "target": "mass",
+        "description": "Protein mass from sequence length.",
+        "columns": [
+          {"name": "length", "unit": "amino_acid", "role": "input",
+           "minimum": 0.0, "maximum": 50000.0},
+          {"name": "mass", "unit": "dalton", "role": "target",
+           "minimum": 0.0, "maximum": 1000000000.0}
+        ]
+      }
+    },
+    {
+      "name": "owid_gdp_per_capita",
+      "url": "https://ourworldindata.org/grapher/gdp-per-capita-worldbank.csv",
+      "license": "CC BY 4.0; attribution required (Our World in Data).",
+      "citation": "Our World in Data, GDP per capita (World Bank).",
+      "description": "GDP per capita by country and year (economics).",
+      "format_suffix": ".csv",
+      "layout": {
+        "header_renames": {"GDP per capita": "gdp_per_capita"},
+        "keep_columns": ["Year", "gdp_per_capita"],
+        "skip_missing_rows": true,
+        "missing_values": ["", "NaN"]
+      },
+      "schema": {
+        "name": "owid_gdp_per_capita",
+        "target": "gdp_per_capita",
+        "description": "GDP per capita as a function of calendar year.",
+        "columns": [
+          {"name": "Year", "unit": "year", "role": "input",
+           "minimum": 1800.0, "maximum": 2100.0},
+          {"name": "gdp_per_capita", "unit": "international_dollar",
+           "role": "target", "minimum": 0.0, "maximum": 10000000.0}
+        ]
+      }
+    },
+    {
+      "name": "owid_population",
+      "url": "https://ourworldindata.org/grapher/population.csv",
+      "license": "CC BY 4.0; attribution required (Our World in Data).",
+      "citation": "Our World in Data, Population (2024).",
+      "description": "Population by country and year (demography).",
+      "format_suffix": ".csv",
+      "layout": {
+        "keep_columns": ["Year", "Population"],
+        "skip_missing_rows": true,
+        "missing_values": ["", "NaN"]
+      },
+      "schema": {
+        "name": "owid_population",
+        "target": "Population",
+        "description": "Population as a function of calendar year.",
+        "columns": [
+          {"name": "Year", "unit": "year", "role": "input",
+           "minimum": -10000.0, "maximum": 2100.0},
+          {"name": "Population", "unit": "people", "role": "target",
+           "minimum": 0.0, "maximum": 10000000000.0}
+        ]
+      }
+    }
+  ]
+}

@@ -55,7 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  predictions: {payload['predictions']} "
           f"(supported {payload['supported_predictions']}, "
           f"refuted {payload['refuted_predictions']}, "
-          f"untested {payload['untested_predictions']})")
+          f"untested {payload['untested_predictions']}, "
+          f"inconclusive {payload['inconclusive_predictions']})")
     mean = payload["mean_parameter_relative_uncertainty"]
     print("  mean parameter relative uncertainty: "
           + ("n/a" if mean is None else f"{mean:.3g}"))

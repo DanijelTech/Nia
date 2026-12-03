@@ -45,6 +45,7 @@ def test_understanding_snapshot_counts_mechanisms_evidence_and_predictions():
     assert snapshot.evidence_items == 1
     assert snapshot.predictions == 1
     assert snapshot.untested_predictions == 1
+    assert snapshot.inconclusive_predictions == 0
     assert snapshot.mean_parameter_relative_uncertainty is not None
     assert snapshot.domains == {"toy": 1}
     assert snapshot.to_dict()["mechanisms"] == 1

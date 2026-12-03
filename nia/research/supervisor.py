@@ -69,6 +69,7 @@ class Supervisor:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         cycle_seconds: float = 3600.0,
+        idle_seconds: float = 1.0,
         max_cycles: int | None = None,
         max_seconds: float | None = None,
         max_steps_per_cycle: int | None = None,
@@ -76,6 +77,8 @@ class Supervisor:
     ) -> None:
         if cycle_seconds < 0.0:
             raise ValueError("cycle_seconds must be non-negative")
+        if idle_seconds < 0.0:
+            raise ValueError("idle_seconds must be non-negative")
         if max_cycles is None and max_seconds is None:
             raise ValueError("supervisor needs max_cycles or max_seconds")
         if max_cycles is not None and max_cycles < 0:
@@ -93,6 +96,7 @@ class Supervisor:
         self.sleep = sleep
         self.clock = clock
         self.cycle_seconds = cycle_seconds
+        self.idle_seconds = idle_seconds
         self.max_cycles = max_cycles
         self.max_seconds = max_seconds
         self.max_steps_per_cycle = max_steps_per_cycle
@@ -122,6 +126,7 @@ class Supervisor:
                     and self.clock() - start >= self.max_seconds):
                 reason = "time_budget"
                 break
+            had_steps = False
             try:
                 if self.refresher is not None:
                     self.refresher()
@@ -140,6 +145,7 @@ class Supervisor:
                 logger.error("cycle %d failed: %s", cycles, detail)
             else:
                 cycles += 1
+                had_steps = bool(result.steps)
                 completed += result.completed
                 blocked += result.blocked
                 needs_review += result.needs_review
@@ -186,11 +192,12 @@ class Supervisor:
                     logger.info(
                         "understanding: mechanisms=%d evidence=%d "
                         "predictions=%d supported=%d refuted=%d untested=%d "
-                        "mean_rel_uncertainty=%s",
+                        "inconclusive=%d mean_rel_uncertainty=%s",
                         snapshot.mechanisms, snapshot.evidence_items,
                         snapshot.predictions, snapshot.supported_predictions,
                         snapshot.refuted_predictions,
                         snapshot.untested_predictions,
+                        snapshot.inconclusive_predictions,
                         "n/a" if mean is None else f"{mean:.3g}")
 
             if self.max_cycles is not None and cycles >= self.max_cycles:
@@ -203,8 +210,11 @@ class Supervisor:
             if self.stop_requested():
                 reason = "kill_switch"
                 break
-            if self.cycle_seconds > 0.0:
-                self.sleep(self.cycle_seconds)
+            wait = self.cycle_seconds
+            if not had_steps:
+                wait = max(wait, self.idle_seconds)
+            if wait > 0.0:
+                self.sleep(wait)
 
         uptime = self.clock() - start
         mttr = (sum(recovery_times) / len(recovery_times)

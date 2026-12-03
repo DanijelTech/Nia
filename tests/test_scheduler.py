@@ -8,7 +8,7 @@ from nia.domains import IdealGasDomain
 from nia.memory import MemoryStore
 from nia.__main__ import main
 from nia.research import DenyExternalActions, ResearchScheduler
-from nia.research.agenda import ResearchAgenda
+from nia.research.agenda import ResearchAgenda, ResearchQuestion
 from nia.research.autonomy import (
     ResearchJournal, load_network_from_memory, task_id_for_question,
 )
@@ -158,8 +158,8 @@ def test_stale_queued_task_is_cancelled(tmp_path):
     memory = MemoryStore()
     memory.put_mechanism(gas, tier=1)
     journal = ResearchJournal(tmp_path / "journal.db")
-    question = ResearchAgenda(network).next_question()
-    assert question is not None
+    question = ResearchQuestion(
+        "gather_evidence", gas.id, 1.0, "stale test question")
     journal.enqueue(question)
     gas.evidence_ids.append("ev_now_present")
     scheduler = ResearchScheduler(

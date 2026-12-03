@@ -100,12 +100,13 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   outcomes and mean parameter uncertainty from a memory/journal pair.
 - `deploy/` — production install (`install.sh`), systemd unit and wrapper
   (`nia-supervisor.service`, `run-supervisor.sh`), start/stop/status scripts,
-  an optional logrotate policy and a source-manifest example
-  (`sources.example.json`).
+  an optional logrotate policy, a source-manifest example
+  (`sources.example.json`) and the cross-domain source catalog
+  (`sources.catalog.json`).
 - `Dockerfile`, `docker-compose.yml`, `Makefile` — container and local
   production entry points.
 - `docs/PRODUCTION.md` — all installation, run, monitoring and recovery
-  commands.
+  commands; `docs/SOURCES.md` — source catalog and how to add a domain.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
@@ -341,8 +342,12 @@ harder dataset where the simple grammar honestly fails the tolerance.
   "symbolic regression found only constant models"; it is never turned into a
   fake mechanism.  `--single-target` restores one target per source.
 - `--source-config` loads `RemoteSource` declarations from a JSON manifest;
-  the manifest is data, not engine code.  Derived sources are added to the
-  registry so the resolver can gather evidence for every target.
+  the manifest is data, not engine code.  `deploy/sources.catalog.json` spans
+  astronomy, climate, society, economics, demography and biology.  Derived
+  sources are added to the registry so the resolver can gather evidence for
+  every target.  General JSON APIs are not supported yet; they need an
+  explicit JSON-records adapter, and the manifest must reject them rather than
+  guess.
 - `ResearchAgenda` requests fresh evidence only after
   `evidence_max_age_seconds`; the question carries a stable `stale_bucket`, not
   a per-call timestamp, so the scheduler does not enqueue endless duplicates.

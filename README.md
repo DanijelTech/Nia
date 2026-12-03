@@ -451,7 +451,9 @@ snapshot. Podrobnosti mehanizmov in zadnje dogodke prikaže
 Trije vgrajeni viri so **seme, ne meja**. Privzeto `--multi-target` poskusi
 vsak merjeni stolpec kot cilj, zato en vir rodi več mehanizmov. Za poljubno
 novo domeno uporabi JSON manifest, npr.
-`--source-config deploy/sources.example.json`; manifest je podatek, ne koda.
+`--source-config deploy/sources.catalog.json` (astronomija, klima, družba,
+ekonomija, demografija, biologija); manifest je podatek, ne koda. Navodila so v
+[`docs/SOURCES.md`](docs/SOURCES.md).
 
 Za neprekinjeno delovanje pod systemd:
 

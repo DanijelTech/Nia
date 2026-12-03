@@ -114,7 +114,7 @@ def test_completed_task_is_skipped_on_resume(tmp_path):
     network = _network_with(gas)
     question = ResearchAgenda(network).next_question()
     assert question is not None
-    assert question.kind == "gather_evidence"
+    completed_kind = question.kind
     journal.mark_completed(task_id_for_question(question), "completed", "already done")
     memory = MemoryStore()
     memory.put_mechanism(gas, tier=1)
@@ -123,7 +123,7 @@ def test_completed_task_is_skipped_on_resume(tmp_path):
         max_steps=1, rng=np.random.default_rng(0))
     result = session.run()
     assert result.steps
-    assert result.steps[0]["kind"] != "gather_evidence"
+    assert result.steps[0]["kind"] != completed_kind
     journal.close()
 
 

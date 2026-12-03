@@ -144,6 +144,54 @@ class ResearchExecutor:
         mechanism.evidence_ids.append(evidence_id)
         return evidence_id
 
+    def _observational_observation(
+            self, prediction: Prediction) -> tuple[dict[str, float] | None, str]:
+        """Find the nearest observed row to the prediction point.
+
+        A historical or remote source cannot execute ``do()``, but it can
+        supply a fresh observation near the requested point.  The distance is
+        standardized by each input's spread; more than two standard deviations
+        is reported as inconclusive instead of pretending to test the point.
+        """
+        adapter = self.adapter
+        if adapter is None:
+            return None, "no observation source"
+        try:
+            batch = adapter.observe(300, self.rng)
+        except Exception as exc:
+            return None, f"observational lookup failed: {exc}"
+        if not batch:
+            return None, "adapter returned no observations"
+        outputs = list(prediction.interval)
+        if not outputs:
+            return None, "prediction has no output interval"
+        output = outputs[0]
+        missing = [name for name in prediction.inputs if name not in batch]
+        if missing or output not in batch:
+            return None, f"adapter does not provide {missing or [output]}"
+        n = len(next(iter(batch.values())))
+        if n == 0:
+            return None, "adapter returned zero rows"
+        if not prediction.inputs:
+            return None, "prediction has no inputs"
+        z = np.empty((n, len(prediction.inputs)), dtype=float)
+        for column, (name, value) in enumerate(prediction.inputs.items()):
+            values = np.asarray(batch[name], dtype=float)
+            scale = float(np.std(values))
+            if scale <= 0.0:
+                scale = 1.0
+            z[:, column] = (values - float(value)) / scale
+        distances = np.max(np.abs(z), axis=1)
+        index = int(np.argmin(distances))
+        if distances[index] > 2.0:
+            return None, (
+                f"no observation within 2 standard deviations of "
+                f"{prediction.inputs}; nearest maximum standardized distance "
+                f"{distances[index]:.2f}")
+        return ({output: float(np.asarray(batch[output], dtype=float)[index])},
+                f"nearest observation at maximum standardized distance "
+                f"{distances[index]:.2f}")
+
     def _test_prediction(self, question: ResearchQuestion) -> ResearchOutcome:
         mechanism = self.network.get(question.target)
         untested = [prediction for prediction in mechanism.predictions
@@ -151,16 +199,28 @@ class ResearchExecutor:
         if not untested:
             return ResearchOutcome(question, "blocked",
                                    "mechanism has no untested prediction")
-        if self.adapter is None or not self.adapter.can_intervene:
+        if self.adapter is None:
             return ResearchOutcome(
                 question, "blocked",
-                "testing a prediction requires an adapter that can intervene")
+                "testing a prediction requires an observation source")
         prediction = untested[0]
-        try:
-            observed = self.adapter.run(prediction.inputs)
-        except Exception as exc:  # adapter failure is a real blocked outcome
-            return ResearchOutcome(question, "blocked",
-                                   f"experiment adapter failed: {exc}")
+        if self.adapter.can_intervene:
+            try:
+                observed = self.adapter.run(prediction.inputs)
+            except Exception as exc:  # adapter failure is a real blocked outcome
+                return ResearchOutcome(question, "blocked",
+                                       f"experiment adapter failed: {exc}")
+            observation_source = "intervention"
+        else:
+            observation, note = self._observational_observation(prediction)
+            if observation is None:
+                prediction.status = "inconclusive"
+                mechanism.limitations.append(
+                    f"prediction {prediction.statement} is inconclusive: {note}")
+                self._persist_mechanism(mechanism)
+                return ResearchOutcome(question, "inconclusive", note)
+            observed = observation
+            observation_source = note
         if not set(observed) & set(prediction.interval):
             return ResearchOutcome(question, "inconclusive",
                                    "observed output does not match prediction interval keys")
@@ -169,7 +229,7 @@ class ResearchExecutor:
             mechanism, f"tested prediction {prediction.statement}",
             {**prediction.inputs, **observed},
             {"prediction": prediction.to_dict(), "observed": observed,
-             "supported": supported})
+             "source": observation_source, "supported": supported})
         if supported:
             prediction.supporting_evidence.append(evidence_id)
             status = "supported"
@@ -184,6 +244,7 @@ class ResearchExecutor:
         return ResearchOutcome(question, status, summary, evidence_id,
                                {"observed": observed,
                                 "interval": prediction.interval,
+                                "source": observation_source,
                                 "prediction_status": prediction.status})
 
     def _gather_evidence(self, question: ResearchQuestion) -> ResearchOutcome:
@@ -216,6 +277,16 @@ class ResearchExecutor:
         produced = {output for law in mechanism.laws for output in law.outputs}
         external = sorted({name for law in mechanism.laws for name in law.inputs
                            if name not in produced})
+        observed_mean: dict[str, float] = {}
+        if self.adapter is not None:
+            try:
+                batch = self.adapter.observe(200, self.rng)
+                for name in external:
+                    if name in batch and len(batch[name]):
+                        observed_mean[name] = float(
+                            np.mean(np.asarray(batch[name], dtype=float)))
+            except Exception:
+                observed_mean = {}
         inputs: dict[str, float] = {}
         for name in external:
             condition = next((condition for condition in mechanism.validity_conditions
@@ -225,7 +296,11 @@ class ResearchExecutor:
                 return ResearchOutcome(
                     question, "blocked",
                     f"cannot derive a prediction: no validity range for input {name!r}")
-            if condition.kind == "range" and condition.low is not None and condition.high is not None:
+            if name in observed_mean:
+                inputs[name] = observed_mean[name]
+            elif (condition.kind == "range"
+                  and condition.low is not None
+                  and condition.high is not None):
                 inputs[name] = 0.5 * (condition.low + condition.high)
             else:
                 inputs[name] = 1.0

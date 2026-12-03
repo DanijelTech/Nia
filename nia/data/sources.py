@@ -30,11 +30,15 @@ _NASA_POWER_UNITS: dict[str, str] = {
     "T2M_MAX": "degC",
     "T2M_MIN": "degC",
     "T2MDEW": "degC",
+    "T2MWET": "degC",
     "RH2M": "%",
+    "QV2M": "g/kg",
+    "PS": "kPa",
     "WS2M": "m/s",
     "WS10M": "m/s",
     "WS50M": "m/s",
     "ALLSKY_SFC_SW_DWN": "kW-hr/m^2/day",
+    "CLRSKY_SFC_SW_DWN": "kW-hr/m^2/day",
     "PRECTOTCORR": "mm/day",
 }
 
@@ -43,12 +47,16 @@ _NASA_POWER_BOUNDS: dict[str, tuple[float, float]] = {
     "T2M_MAX": (-90.0, 60.0),
     "T2M_MIN": (-90.0, 60.0),
     "T2MDEW": (-90.0, 60.0),
+    "T2MWET": (-90.0, 60.0),
     "RH2M": (0.0, 100.0),
+    "QV2M": (0.0, 50.0),
+    "PS": (50.0, 110.0),
     "WS2M": (0.0, 100.0),
     "WS10M": (0.0, 100.0),
     "WS50M": (0.0, 100.0),
-    "ALLSKY_SFC_SW_DWN": (0.0, 12.0),
-    "PRECTOTCORR": (0.0, 2000.0),
+    "ALLSKY_SFC_SW_DWN": (-10.0, 12.0),
+    "CLRSKY_SFC_SW_DWN": (-10.0, 12.0),
+    "PRECTOTCORR": (-10.0, 2000.0),
 }
 
 # Open-Meteo hourly names are mapped to the same canonical names as NASA POWER
@@ -56,14 +64,34 @@ _NASA_POWER_BOUNDS: dict[str, tuple[float, float]] = {
 _OPEN_METEO_CANONICAL: dict[str, tuple[str, str, tuple[float, float]]] = {
     "temperature_2m": ("T2M", "degC", (-90.0, 60.0)),
     "relative_humidity_2m": ("RH2M", "%", (0.0, 100.0)),
+    "dew_point_2m": ("T2MDEW", "degC", (-90.0, 60.0)),
+    "apparent_temperature": ("TAPP", "degC", (-90.0, 70.0)),
+    "precipitation": ("PRECIP", "mm", (0.0, 1000.0)),
+    "rain": ("RAIN", "mm", (0.0, 1000.0)),
+    "snowfall": ("SNOW", "cm", (0.0, 1000.0)),
+    "cloud_cover": ("CLOUD", "%", (0.0, 100.0)),
+    "pressure_msl": ("PS", "hPa", (800.0, 1100.0)),
+    "surface_pressure": ("PSFC", "hPa", (500.0, 1100.0)),
     "wind_speed_10m": ("WS10M", "m/s", (0.0, 100.0)),
     "wind_speed_100m": ("WS100M", "m/s", (0.0, 100.0)),
+    "wind_gusts_10m": ("WSG10M", "m/s", (0.0, 150.0)),
+    "shortwave_radiation": ("SWRAD", "W/m^2", (0.0, 1500.0)),
+    "direct_radiation": ("DIRRAD", "W/m^2", (0.0, 1500.0)),
+    "diffuse_radiation": ("DIFRAD", "W/m^2", (0.0, 1500.0)),
+    "et0_fao_evapotranspiration": ("ET0", "mm", (0.0, 50.0)),
+    "soil_temperature_0_to_7cm": ("SOILT", "degC", (-50.0, 60.0)),
+    "soil_moisture_0_to_7cm": ("SOILM", "m^3/m^3", (0.0, 1.0)),
 }
 
 # USGS parameter codes supported by the water-services source.
 _USGS_PARAMETERS: dict[str, tuple[str, str, tuple[float, float]]] = {
+    "00010": ("water_temp_c", "degC", (-5.0, 50.0)),
     "00060": ("discharge_cfs", "ft^3/s", (0.0, 1.0e7)),
     "00065": ("gage_height_ft", "ft", (0.0, 100.0)),
+    "00095": ("specific_conductance_us_cm", "uS/cm", (0.0, 100000.0)),
+    "00300": ("dissolved_oxygen_mg_l", "mg/L", (0.0, 30.0)),
+    "00400": ("ph", "pH", (0.0, 14.0)),
+    "63680": ("turbidity_fnu", "FNU", (0.0, 10000.0)),
 }
 
 
@@ -335,7 +363,7 @@ def nasa_power_daily_source(
         citation=schema.citation,
         layout=CsvLayout(
             header_marker="-END HEADER-",
-            missing_values=frozenset({"-999"})),
+            missing_values=frozenset({"-999", "-999.0", "-999.00"})),
         description=(
             f"NASA POWER daily point at lat={latitude:g}, lon={longitude:g}, "
             f"{start}..{end}"),
@@ -432,7 +460,7 @@ def open_meteo_archive_source(
 
 def usgs_water_source(
     site: str = "01646500",
-    parameter_codes: tuple[str, ...] = ("00060", "00065"),
+    parameter_codes: tuple[str, ...] = ("00010", "00060", "00065", "00095"),
     period: str = "P1D",
 ) -> RemoteSource:
     """Build a USGS NWIS instantaneous-values source (RDB tab-separated)."""
@@ -492,10 +520,9 @@ def usgs_water_source(
             delimiter="\t",
             header_prefix="agency_cd",
             comment_prefix="#",
-            column_patterns=(
-                (r"^\d+_00060$", "discharge_cfs"),
-                (r"^\d+_00065$", "gage_height_ft"),
-            ),
+            column_patterns=tuple(
+                (rf"^\d+_{code}$", name)
+                for code, (name, _, _) in _USGS_PARAMETERS.items()),
             keep_columns=tuple(canonical),
             skip_rows=1,
             skip_missing_rows=True,

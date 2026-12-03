@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from ..core.mechanism import Mechanism
 from ..data.adapters import RemoteDatasetAdapter
-from ..data.remote import HttpTransport
+from ..data.remote import HttpTransport, RemoteDataset
 from ..data.sources import SourceRegistry
 from .agenda import ResearchQuestion
 from .execution import ExperimentAdapter
@@ -29,6 +29,7 @@ class RemoteSourceResolver:
         self.registry = registry
         self.transport = transport
         self._adapters: dict[str, RemoteDatasetAdapter] = {}
+        self._cache: dict[str, RemoteDataset] = {}
 
     @staticmethod
     def _signature(mechanism: Mechanism) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -59,11 +60,13 @@ class RemoteSourceResolver:
         adapter = self._adapters.get(name)
         if adapter is None:
             adapter = RemoteDatasetAdapter(
-                self.registry.source(name), transport=self.transport)
+                self.registry.source(name), transport=self.transport,
+                cache=self._cache)
             self._adapters[name] = adapter
         return adapter
 
     def refresh_all(self) -> None:
+        self._cache.clear()
         for adapter in self._adapters.values():
             adapter.refresh()
 

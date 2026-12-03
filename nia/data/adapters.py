@@ -14,7 +14,7 @@ import numpy as np
 
 from ..domains.base import TabularDomain
 from .dataset import Dataset
-from .remote import HttpTransport, RemoteSnapshot, fetch_dataset
+from .remote import HttpTransport, RemoteDataset, RemoteSnapshot, fetch_dataset
 from .sources import RemoteSource
 
 
@@ -121,9 +121,11 @@ class RemoteDatasetAdapter(ExperimentAdapter):
     """
 
     def __init__(self, source: RemoteSource,
-                 transport: HttpTransport | None = None) -> None:
+                 transport: HttpTransport | None = None,
+                 cache: dict[str, RemoteDataset] | None = None) -> None:
         self.source = source
         self.transport = transport
+        self._cache = cache
         self._dataset: Dataset | None = None
         self._snapshot: RemoteSnapshot | None = None
 
@@ -149,12 +151,22 @@ class RemoteDatasetAdapter(ExperimentAdapter):
 
     def load(self) -> Dataset:
         if self._dataset is None:
-            remote = fetch_dataset(
-                self.source.url, self.source.schema, self.source.policy(),
-                transport=self.transport, layout=self.source.layout,
-                suffix=self.source.format_suffix)
-            self._dataset = remote.dataset
+            remote = (self._cache.get(self.source.url)
+                      if self._cache is not None else None)
+            if remote is None:
+                remote = fetch_dataset(
+                    self.source.url, self.source.schema, self.source.policy(),
+                    transport=self.transport, layout=self.source.layout,
+                    suffix=self.source.format_suffix)
+                if self._cache is not None:
+                    self._cache[self.source.url] = remote
             self._snapshot = remote.snapshot
+            self._dataset = Dataset(
+                name=self.source.schema.name,
+                schema=self.source.schema,
+                data=dict(remote.dataset.data),
+                provenance=remote.dataset.provenance,
+                metadata=dict(remote.dataset.metadata))
         return self._dataset
 
     def refresh(self) -> None:

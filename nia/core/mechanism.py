@@ -96,7 +96,7 @@ class Prediction:
     inputs: dict[str, float]
     expected: dict[str, float]
     interval: dict[str, tuple[float, float]]
-    status: str = "untested"  # "untested" | "supported" | "refuted"
+    status: str = "untested"  # "untested" | "supported" | "refuted" | "inconclusive"
     supporting_evidence: list[str] = field(default_factory=list)
 
     def check(self, observed: dict[str, float]) -> bool:

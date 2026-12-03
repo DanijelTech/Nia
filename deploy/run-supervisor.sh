@@ -55,9 +55,10 @@ fi
 exec "$PYTHON" -m nia.supervise \
     --allow-external \
     --duration "$DURATION" \
-    --cycle-seconds "${NIA_CYCLE_SECONDS:-3600}" \
-    --evidence-max-age "${NIA_EVIDENCE_MAX_AGE:-3600}" \
-    --max-steps "${NIA_MAX_STEPS:-5}" \
+    --cycle-seconds "${NIA_CYCLE_SECONDS:-0}" \
+    --idle-seconds "${NIA_IDLE_SECONDS:-30}" \
+    --evidence-max-age "${NIA_EVIDENCE_MAX_AGE:-900}" \
+    --max-steps "${NIA_MAX_STEPS:-10}" \
     --max-seconds "${NIA_MAX_SECONDS:-300}" \
     --journal "$JOURNAL" \
     --memory "$MEMORY" \

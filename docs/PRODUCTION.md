@@ -179,12 +179,15 @@ derivirana shema z istim URL-jem in layoutom; če preprosta gramatika ne najde
 zakona (samo konstantni model), se ta cilj pošteno zavrne, ostali pa se
 nadaljujejo. `--single-target` vrne staro vedenje (en cilj na vir).
 
-Za poljubno novo domeno uporabi JSON manifest. Primer je
-`deploy/sources.example.json`; zamenjaj URL, licenco, citat, shemo in layout:
+Za poljubno novo domeno uporabi JSON manifest. Širši katalog je
+`deploy/sources.catalog.json` (astronomija, klima, družba, ekonomija,
+demografija, biologija); navodila za dodajanje so v
+[`docs/SOURCES.md`](SOURCES.md). Primer je tudi
+`deploy/sources.example.json`.
 
 ```bash
 python -m nia.supervise --allow-external --duration 1h \
-  --source-config deploy/sources.example.json
+  --source-config deploy/sources.catalog.json
 ```
 
 Če podaš samo `--source-config` (brez `--source`), se uporabijo samo viri iz
@@ -229,9 +232,10 @@ Systemd enota in `deploy/run-supervisor.sh` bereta te spremenljivke:
 | Spremenljivka | Privzeto | Pomen |
 |---|---|---|
 | `NIA_DURATION` | `7d` | dolžina enega zagona: `1h`, `6h`, `1d`, `7d` |
-| `NIA_CYCLE_SECONDS` | `3600` | premor med cikli |
-| `NIA_EVIDENCE_MAX_AGE` | `3600` | starost dokazov, po kateri agenda zahteva sveže |
-| `NIA_MAX_STEPS` | `5` | nalog na cikel |
+| `NIA_CYCLE_SECONDS` | `0` | premor med cikli; `0` pomeni neprekinjeno |
+| `NIA_IDLE_SECONDS` | `30` | premor, ko je vrsta prazna |
+| `NIA_EVIDENCE_MAX_AGE` | `900` | starost dokazov, po kateri agenda zahteva sveže |
+| `NIA_MAX_STEPS` | `10` | nalog na cikel |
 | `NIA_MAX_SECONDS` | `300` | časovna meja enega cikla |
 | `NIA_CROSSCHECK` | `0` | `1` vklopi merjenje prenosa med viri |
 | `NIA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |

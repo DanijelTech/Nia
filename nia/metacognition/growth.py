@@ -28,6 +28,7 @@ class UnderstandingSnapshot:
     supported_predictions: int
     refuted_predictions: int
     untested_predictions: int
+    inconclusive_predictions: int
     mean_parameter_relative_uncertainty: float | None
     domains: dict[str, int] = field(default_factory=dict)
     mechanism_details: list[dict[str, Any]] = field(default_factory=list)
@@ -42,6 +43,7 @@ class UnderstandingSnapshot:
             "supported_predictions": self.supported_predictions,
             "refuted_predictions": self.refuted_predictions,
             "untested_predictions": self.untested_predictions,
+            "inconclusive_predictions": self.inconclusive_predictions,
             "mean_parameter_relative_uncertainty":
                 self.mean_parameter_relative_uncertainty,
             "domains": dict(self.domains),
@@ -121,6 +123,8 @@ def understanding_snapshot(network: MechanismNetwork | None,
                   if prediction.status == "refuted")
     untested = sum(1 for prediction in predictions
                    if prediction.status == "untested")
+    inconclusive = sum(1 for prediction in predictions
+                       if prediction.status == "inconclusive")
     uncertainties: list[float] = []
     for mechanism in mechanisms:
         for law in mechanism.laws:
@@ -141,6 +145,7 @@ def understanding_snapshot(network: MechanismNetwork | None,
         supported_predictions=supported,
         refuted_predictions=refuted,
         untested_predictions=untested,
+        inconclusive_predictions=inconclusive,
         mean_parameter_relative_uncertainty=(
             float(np.mean(uncertainties)) if uncertainties else None),
         domains=domains,

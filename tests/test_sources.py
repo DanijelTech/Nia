@@ -1,5 +1,6 @@
 import json
 import urllib.parse
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -156,7 +157,7 @@ def test_open_meteo_source_rejects_unknown_variable_and_target():
 
 
 def test_usgs_source_declares_rdb_layout_and_rating_curve_schema():
-    source = usgs_water_source()
+    source = usgs_water_source(parameter_codes=("00060", "00065"))
     assert source.host == "waterservices.usgs.gov"
     assert source.schema.target == "discharge_cfs"
     assert source.schema.column("gage_height_ft").role == "input"
@@ -168,6 +169,17 @@ def test_usgs_source_declares_rdb_layout_and_rating_curve_schema():
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(source.url).query)
     assert query["format"] == ["rdb"]
     assert query["sites"] == ["01646500"]
+
+
+def test_usgs_source_default_includes_multiple_parameters():
+    source = usgs_water_source()
+    names = [column.name for column in source.schema.columns]
+    assert names == [
+        "water_temp_c", "discharge_cfs", "gage_height_ft",
+        "specific_conductance_us_cm"]
+    assert source.schema.target == "discharge_cfs"
+    assert source.layout is not None
+    assert source.layout.keep_columns == tuple(names)
 
 
 def test_usgs_source_rejects_invalid_parameters():
@@ -233,6 +245,21 @@ def test_load_source_manifest_declares_arbitrary_sources(tmp_path):
     assert source.layout is not None
     assert source.layout.missing_values == frozenset({"-999"})
     assert source.layout.keep_columns == ("x", "y")
+
+
+def test_catalog_manifest_loads_cross_domain_sources():
+    path = (Path(__file__).resolve().parents[1]
+            / "deploy" / "sources.catalog.json")
+    sources = load_source_manifest(path)
+    names = {source.name for source in sources}
+    assert {"nasa_exoplanet", "noaa_co2", "owid_life_expectancy",
+            "uniprot_human", "owid_gdp_per_capita",
+            "owid_population"} <= names
+    for source in sources:
+        assert source.license
+        assert source.citation
+        assert source.layout is not None
+        assert source.schema.columns
 
 
 def test_remote_dataset_adapter_fetches_lazily_and_refreshes():

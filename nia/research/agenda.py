@@ -72,7 +72,8 @@ class ResearchAgenda:
                     "gather_evidence", mechanism.id, 0.8,
                     f"mechanism {mechanism.id!r} has no recorded evidence",
                     {"limitations": list(mechanism.limitations)}))
-            elif (self.evidence_max_age_seconds is not None
+            elif (mechanism.predictions
+                  and self.evidence_max_age_seconds is not None
                   and self.memory is not None):
                 ages: list[float] = []
                 for evidence_id in mechanism.evidence_ids:
@@ -104,7 +105,7 @@ class ResearchAgenda:
                     {"predictions": untested}))
             if not mechanism.predictions:
                 questions.append(ResearchQuestion(
-                    "derive_predictions", mechanism.id, 0.6,
+                    "derive_predictions", mechanism.id, 0.95,
                     f"mechanism {mechanism.id!r} has no falsifiable predictions",
                     {}))
             uncertainty = []

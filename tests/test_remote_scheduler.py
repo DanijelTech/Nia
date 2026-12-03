@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 from nia.core.evidence import Evidence
-from nia.core.mechanism import Entity, Law, Mechanism, ValidityCondition
+from nia.core.mechanism import (
+    Entity, Law, Mechanism, Prediction, ValidityCondition,
+)
 from nia.core.network import MechanismNetwork
 from nia.data import ColumnSpec, DatasetSchema, RemoteSource, SourceRegistry
 from nia.data.bootstrap import (
@@ -32,12 +34,15 @@ def _mechanism() -> Mechanism:
         "toy_law", ["x"], ["y"],
         {"y": Binary("mul", Param("a"), Var("x"))},
         {"a": Gaussian([2.0], [[0.01]])})
-    return Mechanism(
+    mechanism = Mechanism(
         id="toy_mechanism", name="toy", domain="toy",
         entities=[Entity("x"), Entity("y")],
         laws=[law], causal_edges=[("x", "y")],
         validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)],
     )
+    mechanism.predictions.append(Prediction(
+        "prediction at x=1", {"x": 1.0}, {"y": 2.0}, {"y": (1.0, 3.0)}))
+    return mechanism
 
 
 def _source() -> RemoteSource:
@@ -144,6 +149,57 @@ def test_resolver_refreshes_cached_adapters():
     assert adapter.snapshot is None
 
 
+def test_observational_prediction_supports_a_nearby_observation(tmp_path):
+    mechanism = _mechanism()
+    mechanism.evidence_ids.append("ev_seed")
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    journal = ResearchJournal(tmp_path / "journal.db")
+    lines = ["x,y"]
+    for index in range(20):
+        x = float(index % 10)
+        lines.append(f"{x},{2.0 * x}")
+    transport = FakeTransport(("\n".join(lines) + "\n").encode("utf-8"))
+    resolver = RemoteSourceResolver(
+        SourceRegistry([_source()]), transport=transport)
+    scheduler = ResearchScheduler(
+        network, memory, None, journal,
+        approval=DenyExternalActions(allow_external=True),
+        max_steps=1, resolver=resolver, rng=np.random.default_rng(0))
+    result = scheduler.run()
+    assert result.steps[0]["kind"] == "test_prediction"
+    assert mechanism.predictions[0].status == "supported"
+    assert result.steps[0]["status"] == "supported"
+
+
+def test_observational_prediction_is_inconclusive_far_from_data(tmp_path):
+    mechanism = _mechanism()
+    mechanism.evidence_ids.append("ev_seed")
+    mechanism.predictions[0].inputs = {"x": 100.0}
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    journal = ResearchJournal(tmp_path / "journal.db")
+    lines = ["x,y"]
+    for index in range(20):
+        x = float(index % 10)
+        lines.append(f"{x},{2.0 * x}")
+    transport = FakeTransport(("\n".join(lines) + "\n").encode("utf-8"))
+    resolver = RemoteSourceResolver(
+        SourceRegistry([_source()]), transport=transport)
+    scheduler = ResearchScheduler(
+        network, memory, None, journal,
+        approval=DenyExternalActions(allow_external=True),
+        max_steps=1, resolver=resolver, rng=np.random.default_rng(0))
+    result = scheduler.run()
+    assert result.steps[0]["kind"] == "test_prediction"
+    assert result.steps[0]["status"] == "inconclusive"
+    assert mechanism.predictions[0].status == "inconclusive"
+
+
 def test_bootstrap_targets_yields_more_than_one_mechanism_per_source():
     schema = DatasetSchema(
         name="multi",
@@ -209,6 +265,28 @@ def test_agenda_requests_fresh_evidence_when_evidence_is_stale():
              if question.kind == "gather_evidence"
              and "older than" in question.rationale]
     assert stale
+
+
+def test_agenda_derives_predictions_before_stale_evidence():
+    mechanism = _mechanism()
+    mechanism.predictions.clear()
+    mechanism.evidence_ids.append("ev_old")
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    memory.put_evidence(Evidence(
+        id="ev_old", source="test", description="old evidence",
+        data={"x": np.array([1.0])}, context={}))
+    agenda = ResearchAgenda(
+        network, memory=memory, evidence_max_age_seconds=10.0,
+        clock=lambda: 1.0e12)
+    questions = agenda.questions()
+    assert any(question.kind == "derive_predictions"
+               and question.score == 0.95 for question in questions)
+    assert not any(question.kind == "gather_evidence"
+                   and "older than" in question.rationale
+                   for question in questions)
 
 
 def test_agenda_staleness_requires_memory_and_positive_age():

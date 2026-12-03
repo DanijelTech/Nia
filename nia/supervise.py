@@ -106,12 +106,25 @@ def _build_sources(names: list[str], latitude: float, longitude: float,
             sources.append(nasa_power_daily_source(
                 latitude, longitude,
                 start.strftime("%Y%m%d"), end.strftime("%Y%m%d"),
-                parameters=("T2M", "RH2M", "WS10M"), target="T2M"))
+                parameters=(
+                    "T2M", "T2M_MAX", "T2M_MIN", "T2MDEW", "T2MWET",
+                    "RH2M", "QV2M", "PS", "WS2M", "WS10M", "WS50M",
+                    "ALLSKY_SFC_SW_DWN", "CLRSKY_SFC_SW_DWN",
+                    "PRECTOTCORR"),
+                target="T2M"))
         elif name == "open_meteo":
             sources.append(open_meteo_archive_source(
                 latitude, longitude, start.isoformat(), end.isoformat(),
-                hourly=("temperature_2m", "relative_humidity_2m",
-                        "wind_speed_10m"),
+                hourly=(
+                    "temperature_2m", "relative_humidity_2m",
+                    "dew_point_2m", "apparent_temperature",
+                    "precipitation", "rain", "snowfall", "cloud_cover",
+                    "pressure_msl",
+                    "wind_speed_10m", "wind_speed_100m", "wind_gusts_10m",
+                    "shortwave_radiation", "direct_radiation",
+                    "diffuse_radiation", "et0_fao_evapotranspiration",
+                    "soil_temperature_0_to_7cm",
+                    "soil_moisture_0_to_7cm"),
                 target="T2M"))
         elif name == "usgs":
             sources.append(usgs_water_source())
@@ -217,10 +230,14 @@ def main(argv: list[str] | None = None) -> int:
         "--duration", help="run length, e.g. 1h, 6h, 1d, 7d")
     duration_group.add_argument(
         "--days", type=float, help="run length in days (legacy)")
-    parser.add_argument("--cycle-seconds", type=float, default=3600.0)
-    parser.add_argument("--max-steps", type=int, default=5)
+    parser.add_argument("--cycle-seconds", type=float, default=0.0)
+    parser.add_argument("--idle-seconds", type=float, default=30.0,
+                        help="pause when the queue is empty")
+    parser.add_argument("--max-steps", type=int, default=10)
     parser.add_argument("--max-seconds", type=float, default=300.0)
-    parser.add_argument("--evidence-max-age", type=float, default=3600.0)
+    parser.add_argument("--evidence-max-age", type=float, default=900.0)
+    parser.add_argument("--max-nodes", type=int, default=5)
+    parser.add_argument("--cap", type=int, default=800)
     parser.add_argument("--window-days", type=int, default=30)
     parser.add_argument("--latitude", type=float, default=52.52)
     parser.add_argument("--longitude", type=float, default=13.4)
@@ -267,6 +284,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.cycle_seconds < 0.0:
         logger.error("--cycle-seconds must be non-negative")
         return 2
+    if args.idle_seconds < 0.0:
+        logger.error("--idle-seconds must be non-negative")
+        return 2
+    if args.max_nodes < 1 or args.cap < 1:
+        logger.error("--max-nodes and --cap must be positive")
+        return 2
 
     manifest_sources: list[RemoteSource] = []
     for path in args.source_config or []:
@@ -308,6 +331,7 @@ def main(argv: list[str] | None = None) -> int:
                     boot = bootstrap_from_source(
                         registry, source.name, network, memory,
                         rng=np.random.default_rng(0),
+                        max_nodes=args.max_nodes, cap=args.cap,
                         correlation_threshold=threshold)
                     results[source.name] = [boot]
                     _log_bootstrap(source.name, boot)
@@ -319,6 +343,7 @@ def main(argv: list[str] | None = None) -> int:
                 boots, errors = bootstrap_targets_from_source(
                     registry, source.name, network, memory,
                     rng=np.random.default_rng(0),
+                    max_nodes=args.max_nodes, cap=args.cap,
                     correlation_threshold=threshold)
                 results[source.name] = boots
                 for boot in boots:
@@ -359,6 +384,7 @@ def main(argv: list[str] | None = None) -> int:
         scheduler, journal, refresher=resolver.refresh_all,
         stop_requested=lambda: stop_event.is_set() or stop_file(),
         cycle_seconds=args.cycle_seconds,
+        idle_seconds=args.idle_seconds,
         max_seconds=duration_seconds)
     report = supervisor.run()
 
