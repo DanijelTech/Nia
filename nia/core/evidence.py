@@ -24,7 +24,13 @@ class Evidence:
         lengths = {np.asarray(v).size for v in self.data.values()}
         if len(lengths) > 1:
             raise ValueError("all evidence columns must have equal length")
-        self.data = {k: np.asarray(v, dtype=float) for k, v in self.data.items()}
+        converted: dict[str, np.ndarray] = {}
+        for key, values in self.data.items():
+            array = np.asarray(values, dtype=float)
+            if array.ndim != 1:
+                raise ValueError(f"evidence column {key!r} must be one-dimensional")
+            converted[key] = array
+        self.data = converted
 
     @property
     def n_observations(self) -> int:

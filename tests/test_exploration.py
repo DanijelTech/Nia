@@ -31,6 +31,15 @@ def test_hypothesis_posterior_concentrates():
     assert hs.bayes_factor(1, 0, x, y) > 1.0
 
 
+def test_bayes_factor_includes_priors():
+    flat = GaussianHypothesis("flat", _flat, prior=1.0)
+    sloped = GaussianHypothesis("sloped", _flat, prior=3.0)
+    hs = HypothesisSet([flat, sloped])
+    x = np.array([[0.0]])
+    y = np.array([0.0])
+    assert hs.bayes_factor(1, 0, x, y) == pytest.approx(3.0)
+
+
 def test_discrete_information_gain_is_exact():
     a = DiscreteHypothesis("A", [0, 1], lambda x: np.tile([0.9, 0.1], (x.shape[0], 1)))
     b = DiscreteHypothesis("B", [0, 1], lambda x: np.tile([0.1, 0.9], (x.shape[0], 1)))

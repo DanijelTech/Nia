@@ -31,7 +31,10 @@ class Dataset:
             raise ValueError(f"dataset {self.name!r} failed validation: {problems}")
         converted: dict[str, np.ndarray] = {}
         for key, values in self.data.items():
-            array = np.asarray(values, dtype=float).reshape(-1)
+            array = np.asarray(values, dtype=float)
+            if array.ndim != 1:
+                raise ValueError(
+                    f"dataset {self.name!r} column {key!r} must be one-dimensional")
             converted[key] = array
         if not converted:
             raise ValueError("dataset has no columns")

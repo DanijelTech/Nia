@@ -56,6 +56,17 @@ def test_total_causal_effect_and_confounding():
     assert se > 0
 
 
+def test_scm_requires_explicit_weights_and_noise():
+    graph = CausalGraph(["X", "Y"], {("X", "Y")})
+    with pytest.raises(ValueError):
+        LinearGaussianSCM(graph, {}, {"X": 1.0, "Y": 1.0})
+    with pytest.raises(ValueError):
+        LinearGaussianSCM(graph, {("X", "Y"): 1.0}, {"X": 1.0})
+    with pytest.raises(ValueError):
+        LinearGaussianSCM(graph, {("X", "Y"): 1.0, ("Y", "X"): 1.0},
+                          {"X": 1.0, "Y": 1.0})
+
+
 def test_do_and_counterfactual():
     scm = _confounded_scm()
     inter = scm.interventional_distribution({"M": 1.0})

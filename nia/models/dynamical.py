@@ -62,6 +62,8 @@ class ODEModel:
     def simulate(self, initial_state: dict[str, float], times: np.ndarray,
                  params: dict[str, float] | None = None,
                  substeps: int = 4) -> dict[str, np.ndarray]:
+        if substeps < 1:
+            raise ValueError("substeps must be at least 1")
         times = np.asarray(times, dtype=float)
         if times.ndim != 1 or times.size == 0:
             raise ValueError("times must be a non-empty 1-D array")
@@ -97,6 +99,8 @@ class ODEModel:
         substeps: int = 4,
     ) -> "ODEModel":
         """Fit parameters by bounded nonlinear least squares."""
+        if substeps < 1:
+            raise ValueError("substeps must be at least 1")
         times = np.asarray(times, dtype=float)
         for s in state_names:
             if s not in trajectories:
@@ -114,6 +118,11 @@ class ODEModel:
                                    for s in state_names])
 
         result = least_squares(residuals, x0, bounds=(lb, ub), method="trf")
+        if (not result.success or not np.all(np.isfinite(result.x))
+                or not np.all(np.isfinite(result.fun))
+                or not np.isfinite(float(result.cost))):
+            raise RuntimeError(
+                f"ODE parameter fit did not converge to a finite solution: {result.message}")
         params = {p: float(result.x[i]) for i, p in enumerate(param_names)}
         m = result.fun.size
         dof = max(m - len(param_names), 1)

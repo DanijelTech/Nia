@@ -21,6 +21,12 @@ from .agenda import ResearchQuestion
 
 
 class ExperimentAdapter(Protocol):
+    """Structural interface for an observation source.
+
+    These ellipsis bodies are Protocol declarations, not executable stubs;
+    concrete adapters live in :mod:`nia.data.adapters`.
+    """
+
     @property
     def can_intervene(self) -> bool: ...
 
@@ -61,6 +67,7 @@ class ResearchExecutor:
             "derive_predictions": self._derive_predictions,
             "investigate_shared_structure": self._investigate_shared_structure,
             "repair": self._repair,
+            "reduce_uncertainty": self._reduce_uncertainty,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -71,9 +78,33 @@ class ResearchExecutor:
         return handler(question)
 
     def _next_evidence_id(self, target: str) -> str:
-        self._counter += 1
         safe = "".join(char if char.isalnum() else "_" for char in target)[:40]
-        return f"exec_{self._counter:04d}_{safe}"
+        while True:
+            self._counter += 1
+            candidate = f"exec_{self._counter:04d}_{safe}"
+            try:
+                self.memory.get(candidate)
+            except KeyError:
+                return candidate
+
+    def _persist_mechanism(self, mechanism: Mechanism) -> None:
+        """Keep the memory copy in sync with mutations made by the executor.
+
+        The network holds live objects; the store holds serialised payloads.
+        Without this write-back, evidence, predictions and repairs performed
+        by an executor disappear on the next process start.
+        """
+        try:
+            item = self.memory.get(mechanism.id)
+        except KeyError:
+            self.memory.put_mechanism(mechanism, tier=3, salience=1.0,
+                                      provenance=mechanism.domain)
+            return
+        if item.kind != "mechanism":
+            raise TypeError(
+                f"memory item {mechanism.id!r} is {item.kind!r}, not a mechanism")
+        self.memory.put(mechanism.id, item.tier, item.kind, item.name,
+                        mechanism.to_dict(), item.salience, item.provenance)
 
     def _record_evidence(self, mechanism: Mechanism, description: str,
                          data: dict[str, float], context: dict[str, Any]) -> str:
@@ -122,6 +153,7 @@ class ResearchExecutor:
                 f"prediction refuted at {prediction.inputs}: {prediction.statement}")
             status = "refuted"
             summary = f"prediction refuted: {prediction.statement}"
+        self._persist_mechanism(mechanism)
         return ResearchOutcome(question, status, summary, evidence_id,
                                {"observed": observed,
                                 "interval": prediction.interval,
@@ -145,6 +177,7 @@ class ResearchExecutor:
             context={"mechanism": mechanism.id, "rows": len(next(iter(observed.values())))})
         self.memory.put_evidence(evidence)
         mechanism.evidence_ids.append(evidence_id)
+        self._persist_mechanism(mechanism)
         return ResearchOutcome(
             question, "completed",
             f"gathered {len(next(iter(observed.values())))} observations for {mechanism.id}",
@@ -202,17 +235,28 @@ class ResearchExecutor:
             return ResearchOutcome(question, "blocked",
                                    "mechanism produced no algebraic predictions")
         mechanism.predictions.extend(generated)
+        self._persist_mechanism(mechanism)
         return ResearchOutcome(
             question, "completed",
             f"derived {len(generated)} falsifiable predictions for {mechanism.id}",
             details={"predictions": [prediction.to_dict() for prediction in generated]})
 
+    def _reduce_uncertainty(self, question: ResearchQuestion) -> ResearchOutcome:
+        """Reduce parameter uncertainty by refitting from fresh observations.
+
+        Merely collecting more rows does not change a stored parameter
+        posterior.  A refit from new measurements does, and it keeps the same
+        honest revision semantics as a repair.
+        """
+        return self._repair(question)
+
     def _repair(self, question: ResearchQuestion) -> ResearchOutcome:
         """Refit a mechanism from fresh observations and replace its revision."""
         mechanism = self.network.get(question.target)
-        if self.adapter is None:
-            return ResearchOutcome(question, "blocked",
-                                   "repair requires an experiment adapter")
+        if self.adapter is None or not self.adapter.can_intervene:
+            return ResearchOutcome(
+                question, "blocked",
+                "repair requires an adapter that can generate new experiments")
         observed = self.adapter.observe(300, self.rng)
         if not observed:
             return ResearchOutcome(question, "blocked",
@@ -229,12 +273,42 @@ class ResearchExecutor:
         from ..discovery.parametric import select_parametric
         from ..discovery.symbolic import classify_form
 
+        laws_by_output: dict[str, Law] = {}
+        for law in mechanism.laws:
+            for output in law.outputs:
+                laws_by_output[output] = law
+
+        ordered_outputs: list[str] = []
+        available = set(external)
+        pending = list(mechanism.laws)
+        while pending:
+            progressed = False
+            for law in list(pending):
+                if all(name in available for name in law.inputs):
+                    for output in law.outputs:
+                        ordered_outputs.append(output)
+                        available.add(output)
+                    pending.remove(law)
+                    progressed = True
+            if not progressed:
+                return ResearchOutcome(
+                    question, "blocked",
+                    f"repair cannot order laws with unresolved inputs: "
+                    f"{sorted({name for law in pending for name in law.inputs} - available)}")
+
         laws: list[Law] = []
         fitted: dict[str, float] = {}
         parameters: dict[str, Any] = {}
-        for output in outputs:
+        for output in ordered_outputs:
+            source_law = laws_by_output[output]
+            predictors = list(dict.fromkeys(source_law.inputs))
+            missing_predictors = [name for name in predictors if name not in observed]
+            if missing_predictors:
+                return ResearchOutcome(
+                    question, "blocked",
+                    f"repair observations lack {missing_predictors}")
             variables = {name: np.asarray(observed[name], dtype=float)
-                         for name in external}
+                         for name in predictors}
             target = np.asarray(observed[output], dtype=float)
             try:
                 model = select_parametric(variables, target, max_params=3)
@@ -242,29 +316,46 @@ class ResearchExecutor:
                 return ResearchOutcome(
                     question, "blocked",
                     f"repair could not fit {output!r}: {exc}")
+            used = [name for name in predictors if name in model.expr.variables()]
             law = model.to_law(
-                f"{mechanism.id}_{output}_repair", external, output,
+                f"{mechanism.id}_{output}_repair", used, output,
                 form=classify_form(model.expr))
             laws.append(law)
             fitted[output] = model.r2
             parameters.update(model.params)
         old_params = sorted({name for law in mechanism.laws for name in law.params})
         new_params = sorted({name for law in laws for name in law.params})
+        surviving = set(external) | set(outputs) | set(new_params)
         unit_map = {name: unit for name, unit in mechanism.unit_map.items()
-                    if name in set(external) | set(outputs)}
+                    if name in surviving}
         if len(old_params) == 1 and len(new_params) == 1:
             old_unit = mechanism.unit_map.get(old_params[0])
             if old_unit is not None:
                 unit_map[new_params[0]] = old_unit
+        causal_edges = [(name, output) for law in laws for output in law.outputs
+                        for name in law.inputs]
+        entity_names = set(external) | set(outputs)
+        relations = [relation for relation in mechanism.relations
+                     if relation.source in entity_names and relation.target in entity_names]
+        initial_conditions = {name: value for name, value in mechanism.initial_conditions.items()
+                              if name in entity_names}
+        boundary_conditions = {name: value for name, value in mechanism.boundary_conditions.items()
+                               if name in entity_names}
+        validity = [condition for condition in mechanism.validity_conditions
+                    if condition.variable is None or condition.variable in surviving]
         repaired = Mechanism(
             id=mechanism.id,
             name=mechanism.name,
             domain=mechanism.domain,
             description=f"Repaired {mechanism.id} from 300 fresh observations",
             entities=[Entity(name) for name in dict.fromkeys(external + outputs)],
+            relations=relations,
             laws=laws,
-            causal_edges=[(name, output) for output in outputs for name in external],
-            validity_conditions=list(mechanism.validity_conditions),
+            causal_edges=causal_edges,
+            math_description="; ".join(law.description for law in laws),
+            initial_conditions=initial_conditions,
+            boundary_conditions=boundary_conditions,
+            validity_conditions=validity,
             predictions=[],
             evidence_ids=list(mechanism.evidence_ids),
             limitations=list(mechanism.limitations) + [
@@ -288,6 +379,7 @@ class ResearchExecutor:
         repaired.evidence_ids.append(evidence_id)
         affected = self.network.replace(
             mechanism.id, repaired, reason="refit from fresh evidence")
+        self._persist_mechanism(repaired)
         return ResearchOutcome(
             question, "completed",
             f"repaired {mechanism.id} to revision {repaired.revision}",
@@ -319,7 +411,9 @@ class ResearchExecutor:
         self.memory.put_evidence(evidence)
         for mechanism_id in (first, second):
             if mechanism_id in self.network:
-                self.network.get(mechanism_id).evidence_ids.append(evidence_id)
+                mechanism = self.network.get(mechanism_id)
+                mechanism.evidence_ids.append(evidence_id)
+                self._persist_mechanism(mechanism)
         return ResearchOutcome(
             question, "completed",
             f"shared structure confirmed between {first} and {second}",

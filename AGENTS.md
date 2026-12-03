@@ -37,8 +37,9 @@ python -m nia --domain ideal_gas --execute-next
 python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
 python -m benchmarks.run            # baseline JSON
+python -m benchmarks.run --check    # compare functional metrics with baseline.json
 python -m benchmarks.profile        # profiling report
-python -m benchmarks.nia_bench      # 8-task NIA-Bench skeleton
+python -m benchmarks.nia_bench      # 9-task NIA-Bench suite
 python -m benchmarks.law_bench      # 5 reference-law tasks
 python -m benchmarks.causal_bench   # 7 Phase 3 causal tasks
 ```
@@ -70,17 +71,19 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/research/` — falsification, the closed research loop, the deterministic
   `agenda.py` that chooses the next research question, and `execution.py`
   that executes prediction tests, evidence gathering, prediction derivation,
-  shared-structure checks and model repair by refitting.
+  shared-structure checks, uncertainty reduction by refitting and model repair
+  by refitting.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
   SQLite registry, leakage checks, experiment adapters and the data-only
   research pipeline; bundled real data lives in `nia/data/files/`.
 - `benchmarks/run.py` — deterministic baseline harness; `benchmarks/baseline.json`
-  is the committed baseline artefact.
+  is the committed baseline artefact; `--check` compares functional metrics
+  against it and fails on drift.
 - `benchmarks/profile.py` — cProfile harness; `benchmarks/PROFILING.md` is the
   committed profiling artefact.
-- `benchmarks/nia_bench.py` — 8-task NIA-Bench skeleton;
+- `benchmarks/nia_bench.py` — 9-task NIA-Bench suite;
   `benchmarks/nia_bench.json` is the committed result artefact.
 - `benchmarks/law_bench.py` — five reference-law tasks;
   `benchmarks/law_bench.json` is the committed result artefact.
@@ -273,8 +276,47 @@ harder dataset where the simple grammar honestly fails the tolerance.
   library.  Validate discovered ODEs by independent simulation; do not treat a
   low STLSQ residual as proof of the true ODE.
 - `MechanismNetwork.replace()` keeps the same id, increments `revision`, archives
-  the old model and invalidates dependents.  Do not mutate a mechanism in place
-  to pretend a correction happened.
+  the old model and invalidates dependents.  The replacement itself stays
+  `active`; invalidating it would silently destroy the correction.  Do not
+  mutate a mechanism in place to pretend a correction happened.
+- `MechanismNetwork.compose` merges unit maps and rejects conflicting units for
+  the same symbol.  A composite must not silently lose the dimensional
+  semantics of its parts.  `add()` and `replace()` reject a mechanism whose
+  declared unit map is incomplete or dimensionally inconsistent.
+- `Mechanism.validate()` checks that every law expression uses only its
+  declared inputs and parameters, and rejects duplicate entity names.  A
+  malformed law must not survive as an executable mechanism.
+- `Law` requires exactly one expression per output and scalar parameter
+  distributions; `Mechanism.validate()` also rejects declared-but-unused
+  parameters.  Do not hide a dead parameter in a law.
+- `LinearGaussianSCM` requires an explicit weight for every edge and an
+  explicit `noise_sd` for every node; missing values raise instead of silently
+  becoming 1.0.  Zero intercepts remain the canonical default.
+- `collect_claims` keys parameters by their fully qualified `law.parameter`
+  name unless a canonical map overrides it.  Two laws may both call a
+  parameter `p0` without being treated as the same quantity.
+- `ODEModel.simulate()` and `ODEModel.fit()` reject `substeps < 1`.
+- `ResearchLoop.analyze()` stores the candidate parent set and
+  `hypothesize()` fits only those predictors.  `_build_mechanism()` derives law
+  inputs and causal edges from the expression's actual variables, never from
+  every declared domain input.
+- `ResearchExecutor` persists mechanism mutations (evidence, predictions,
+  repairs) back to memory and allocates collision-free evidence ids.  Do not
+  mutate the network object without writing it back.
+- `ResearchExecutor` executes `reduce_uncertainty` as a refit from fresh
+  observations, because collecting rows alone does not change a stored
+  posterior.  Repair and uncertainty reduction require an adapter with
+  `can_intervene`; a historical table cannot supply fresh experiments.
+- `NonlinearSCM.do` removes all incoming edges of an intervened node; keeping
+  them would leave a mutilated graph that still claims the parents influence a
+  fixed quantity.
+- `ODEModel.fit` raises when the optimizer fails or returns non-finite values;
+  a silent bad fit is not a mechanism.
+- `NoveltyDetector.fit` handles one-dimensional inputs by keeping the
+  covariance two-dimensional.
+- `mechanism_intervention_error` normalises a deterministic interventional
+  outcome by its magnitude, not by an artificial epsilon; otherwise the NIA*
+  intervention term explodes when the true outcome has zero variance.
 - `MechanismNetwork.abstract()` resolves producing laws and eliminates internal
   variables.  Use it to expose an interface, not to hide a copy of the model.
 - `law_dimensionless_groups()` ignores single-symbol trivial invariants; the

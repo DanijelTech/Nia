@@ -34,7 +34,7 @@ class NoveltyDetector:
         if x.shape[0] < 2:
             raise ValueError("need at least two reference points")
         self._mean = x.mean(axis=0)
-        self._cov = nearest_psd(np.cov(x, rowvar=False))
+        self._cov = nearest_psd(np.atleast_2d(np.cov(x, rowvar=False)))
         self._inv = safe_inv(self._cov)
         return self
 

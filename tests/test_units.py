@@ -56,6 +56,16 @@ def test_assert_unit_and_law_consistency():
         {"I": VOLT / OHM})
 
 
+def test_network_rejects_unit_inconsistent_mechanism():
+    from nia.core.network import MechanismNetwork
+    from nia.domains import IdealGasDomain
+
+    mechanism = IdealGasDomain().ground_truth_mechanism()
+    mechanism.unit_map["V"] = "m"
+    with pytest.raises(ValueError):
+        MechanismNetwork().add(mechanism)
+
+
 def test_dimensionless_groups_and_signatures():
     from nia.discovery.units import (
         law_dimensionless_groups, law_dimensionless_signature,

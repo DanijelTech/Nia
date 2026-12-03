@@ -40,6 +40,23 @@ def test_shared_structure_across_mechanisms():
     assert shared.score > 0.9
 
 
+def test_cross_domain_links_lists_only_different_domains():
+    a = _collider(product=True)
+    b = _collider(product=True)
+    b.id = "other"
+    b.domain = "other"
+    same = _collider(product=True)
+    same.id = "same"
+    net = MechanismNetwork()
+    net.add(a)
+    net.add(b)
+    net.add(same)
+    links = net.cross_domain_links(threshold=0.5)
+    pairs = {(left, right) for left, right, _ in links}
+    assert (a.id, b.id) in pairs
+    assert (a.id, same.id) not in pairs
+
+
 def test_compose_and_dependency_closure():
     a = _collider(product=True)
     b = _collider(product=False, out="D")
@@ -145,7 +162,8 @@ def test_replace_versions_and_invalidates_dependents():
     net.add(dependent)
     replacement = _chain_mechanism("base", "x", "y")
     affected = net.replace("base", replacement, reason="corrected coefficient")
-    assert affected == ["base", "dependent"]
+    assert affected == ["dependent"]
+    assert net.get("base").status == "active"
     assert replacement.revision == 2
     assert replacement.supersedes == "base"
     assert net.get("dependent").status == "invalidated"
@@ -153,6 +171,62 @@ def test_replace_versions_and_invalidates_dependents():
     assert len(history) == 2
     assert history[0].status == "superseded"
     assert history[1].revision == 2
+
+
+def test_compose_merges_unit_maps_and_rejects_conflicts():
+    a = Mechanism(
+        id="a", name="a", domain="d",
+        entities=[Entity("x"), Entity("y")],
+        laws=[Law("la", ["x"], ["y"], {"y": Var("x")})],
+        causal_edges=[("x", "y")],
+        unit_map={"x": "m", "y": "m"})
+    b = Mechanism(
+        id="b", name="b", domain="d",
+        entities=[Entity("x"), Entity("z")],
+        laws=[Law("lb", ["x"], ["z"], {"z": Var("x")})],
+        causal_edges=[("x", "z")],
+        unit_map={"x": "m", "z": "m"})
+    net = MechanismNetwork()
+    net.add(a)
+    net.add(b)
+    composite = net.compose("both", "both", [a.id, b.id])
+    assert composite.unit_map == {"x": "m", "y": "m", "z": "m"}
+
+    b.unit_map = {"x": "s", "z": "s"}
+    net.remove("both")
+    net.remove("b")
+    net.add(b)
+    with pytest.raises(ValueError):
+        net.compose("bad", "bad", [a.id, b.id])
+
+
+def test_validate_rejects_unbound_law_symbols():
+    law = Law("bad", ["x"], ["y"], {"y": Var("z")})
+    mechanism = Mechanism(
+        id="bad", name="bad", domain="d",
+        entities=[Entity("x"), Entity("y")], laws=[law])
+    problems = mechanism.validate()
+    assert any("undeclared inputs" in problem for problem in problems)
+
+    unbound = Law("bad2", ["x"], ["y"],
+                  {"y": Binary("mul", Param("a"), Var("x"))})
+    mechanism2 = Mechanism(
+        id="bad2", name="bad2", domain="d",
+        entities=[Entity("x"), Entity("y")], laws=[unbound])
+    assert any("unbound parameters" in problem for problem in mechanism2.validate())
+
+
+def test_replace_invalidates_dependents_of_the_old_output_set():
+    net = MechanismNetwork()
+    base = _chain_mechanism("base", "x", "y")
+    dependent = _chain_mechanism("dependent", "y", "z")
+    net.add(base)
+    net.add(dependent)
+    replacement = _chain_mechanism("base", "x", "w")
+    affected = net.replace("base", replacement, reason="output corrected")
+    assert affected == ["dependent"]
+    assert net.get("base").status == "active"
+    assert net.get("dependent").status == "invalidated"
 
 
 def test_explain_and_hierarchy():

@@ -57,6 +57,14 @@ def test_novelty_detector_flags_out_of_distribution():
     assert detector.is_novel(np.array([[20.0, 20.0]]))[0]
 
 
+def test_novelty_detector_supports_one_dimension():
+    reference = np.arange(20.0).reshape(-1, 1)
+    detector = NoveltyDetector(0.01).fit(reference)
+    assert detector.score(np.array([[10.0]])).shape == (1,)
+    assert detector.p_value(np.array([[10.0]])).shape == (1,)
+    assert detector.is_novel(np.array([[1000.0]]))[0]
+
+
 def test_assess_statuses():
     rng = np.random.default_rng(0)
     x = np.column_stack([np.ones(200), rng.normal(size=200)])

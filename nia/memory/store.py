@@ -253,7 +253,7 @@ class MemoryStore:
         return float(row["salience"] + 0.1 * recency + 0.05 * math.log1p(row["access_count"]))
 
     def enforce_working_capacity(self, capacity: int = 50, retain: bool = True) -> list[str]:
-        """Evict lowest-priority working items; optionally demote to tier 2."""
+        """Evict lowest-priority working items; optionally move them to tier 2."""
         if capacity < 0:
             raise ValueError("capacity must be non-negative")
         rows = list(self._conn.execute("SELECT * FROM items WHERE tier = 3"))
@@ -272,22 +272,40 @@ class MemoryStore:
         return ids
 
     def promote_supported(self, min_evidence: int = 1) -> list[str]:
-        """Promote working mechanisms whose evidence count meets a threshold."""
+        """Promote working mechanisms whose evidence count meets a threshold.
+
+        Evidence alone is not support: a refuted prediction, counter-evidence
+        or a non-active status keeps the mechanism in working memory.
+        """
         promoted = []
         for item in self.items_in_tier(3):
             if item.kind != "mechanism":
                 continue
-            if len(item.payload.get("evidence_ids", [])) >= min_evidence:
+            payload = item.payload
+            if payload.get("status", "active") != "active":
+                continue
+            if payload.get("counter_evidence"):
+                continue
+            if any(prediction.get("status") == "refuted"
+                   for prediction in payload.get("predictions", [])):
+                continue
+            if len(payload.get("evidence_ids", [])) >= min_evidence:
                 self.promote(item.id, 2)
                 promoted.append(item.id)
         return promoted
 
     def promote_to_core(self, item_id: str, min_salience: float = 2.0) -> MemoryItem:
         item = self.get(item_id)
+        if item.kind != "mechanism":
+            raise ValueError("only mechanisms can be promoted to core")
         if item.tier != 2:
             raise ValueError("only specialised (tier 2) items can be promoted to core")
         if item.salience < min_salience:
             raise ValueError(f"salience {item.salience:.2f} below core threshold {min_salience:g}")
+        if not item.payload.get("evidence_ids"):
+            raise ValueError("core promotion requires recorded evidence")
+        if item.payload.get("counter_evidence"):
+            raise ValueError("core promotion requires no counter-evidence")
         return self.promote(item_id, 1)
 
     def deduplicate(self, tier: int | None = None) -> list[str]:

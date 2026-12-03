@@ -40,6 +40,21 @@ def test_check_mechanisms_uses_canonical_names():
     assert report.is_consistent
 
 
+def test_check_mechanisms_does_not_conflate_same_named_parameters_across_laws():
+    law_a = Law("law_a", ["x"], ["y"],
+                {"y": Binary("mul", Param("p0"), Var("x"))},
+                {"p0": Gaussian([2.0], [[0.01]])})
+    law_b = Law("law_b", ["x"], ["z"],
+                {"z": Binary("mul", Param("p0"), Var("x"))},
+                {"p0": Gaussian([50.0], [[0.01]])})
+    mechanism = Mechanism(
+        id="m", name="m", domain="d",
+        entities=[Entity("x"), Entity("y"), Entity("z")],
+        laws=[law_a, law_b], causal_edges=[("x", "y"), ("x", "z")])
+    report = check_mechanisms([mechanism])
+    assert report.is_consistent
+
+
 def test_prediction_agreement():
     a = _law_mechanism("a", 2.0)
     b = _law_mechanism("b", 2.0)

@@ -30,6 +30,11 @@ def test_put_get_and_persistence(tmp_path):
     reopened.close()
 
 
+def test_evidence_rejects_two_dimensional_columns():
+    with pytest.raises(ValueError):
+        Evidence("bad", "lab", "bad", {"x": np.ones((2, 2))})
+
+
 def test_search_prefers_matching_name():
     store = MemoryStore()
     store.put("a", 3, "mechanism", "ideal gas pressure", {"text": "thermodynamics"})
@@ -50,6 +55,21 @@ def test_promotion_and_capacity():
     assert len(store.items_in_tier(2)) == 2
     promoted = store.promote_supported(min_evidence=1)
     assert promoted
+
+
+def test_promote_supported_rejects_refuted_or_counter_evidenced_mechanisms():
+    store = MemoryStore()
+    base = {"evidence_ids": ["e"], "status": "active", "counter_evidence": []}
+    store.put("ok", 3, "mechanism", "ok", {**base, "predictions": []})
+    store.put("refuted", 3, "mechanism", "refuted", {
+        **base, "predictions": [{"status": "refuted"}]})
+    store.put("counter", 3, "mechanism", "counter", {
+        **base, "counter_evidence": ["e2"], "predictions": []})
+    promoted = store.promote_supported(min_evidence=1)
+    assert promoted == ["ok"]
+    assert store.get("ok").tier == 2
+    assert store.get("refuted").tier == 3
+    assert store.get("counter").tier == 3
 
 
 def test_links_and_provenance_closure():
@@ -78,13 +98,20 @@ def test_deduplicate_keeps_highest_salience():
 
 def test_promote_to_core_requires_salience_and_tier():
     store = MemoryStore()
-    store.put("low", 2, "mechanism", "low", {}, salience=1.0)
-    store.put("high", 2, "mechanism", "high", {}, salience=3.0)
-    store.put("working", 3, "mechanism", "working", {}, salience=5.0)
+    store.put("low", 2, "mechanism", "low", {"evidence_ids": ["e"]}, salience=1.0)
+    store.put("high", 2, "mechanism", "high", {"evidence_ids": ["e"]}, salience=3.0)
+    store.put("working", 3, "mechanism", "working", {"evidence_ids": ["e"]}, salience=5.0)
+    store.put("unevidenced", 2, "mechanism", "unevidenced", {}, salience=5.0)
+    store.put("counter", 2, "mechanism", "counter",
+              {"evidence_ids": ["e"], "counter_evidence": ["e2"]}, salience=5.0)
     with pytest.raises(ValueError):
         store.promote_to_core("low")
     with pytest.raises(ValueError):
         store.promote_to_core("working")
+    with pytest.raises(ValueError):
+        store.promote_to_core("unevidenced")
+    with pytest.raises(ValueError):
+        store.promote_to_core("counter")
     assert store.promote_to_core("high").tier == 1
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import platform
 import statistics
 import time
@@ -169,6 +170,53 @@ def build_report(seed: int, repeats: int) -> dict[str, Any]:
     }
 
 
+def compare_reports(reference: dict[str, Any], current: dict[str, Any],
+                    rtol: float = 1e-4, atol: float = 1e-9) -> list[str]:
+    """Return functional differences between a baseline and a fresh report.
+
+    Timing samples are deliberately ignored: they are machine dependent.
+    Everything else is a deterministic contract for a fixed seed.
+    """
+    problems: list[str] = []
+
+    def walk(expected: Any, actual: Any, path: str) -> None:
+        if isinstance(expected, dict):
+            if not isinstance(actual, dict):
+                problems.append(f"{path}: expected an object, got {type(actual).__name__}")
+                return
+            for key in expected:
+                if key == "timing":
+                    continue
+                if key not in actual:
+                    problems.append(f"{path}.{key}: missing from current report")
+                else:
+                    walk(expected[key], actual[key], f"{path}.{key}")
+            for key in actual:
+                if key not in expected and key != "timing":
+                    problems.append(f"{path}.{key}: unexpected in current report")
+            return
+        if isinstance(expected, list):
+            if not isinstance(actual, list) or len(expected) != len(actual):
+                problems.append(f"{path}: list shape differs")
+                return
+            for index, (left, right) in enumerate(zip(expected, actual)):
+                walk(left, right, f"{path}[{index}]")
+            return
+        if isinstance(expected, bool) or isinstance(actual, bool):
+            if expected != actual:
+                problems.append(f"{path}: {expected!r} != {actual!r}")
+            return
+        if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
+            if not math.isclose(float(expected), float(actual), rel_tol=rtol, abs_tol=atol):
+                problems.append(f"{path}: {expected!r} != {actual!r}")
+            return
+        if expected != actual:
+            problems.append(f"{path}: {expected!r} != {actual!r}")
+
+    walk(reference.get("benchmarks", {}), current.get("benchmarks", {}), "benchmarks")
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="benchmarks.run",
                                      description="Run the NIA baseline benchmarks.")
@@ -176,9 +224,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--output", type=Path,
                         default=Path(__file__).with_name("baseline.json"))
+    parser.add_argument("--check", action="store_true",
+                        help="compare functional metrics with the committed baseline")
+    parser.add_argument("--baseline", type=Path,
+                        default=Path(__file__).with_name("baseline.json"),
+                        help="reference report used by --check")
     args = parser.parse_args(argv)
 
     report = build_report(args.seed, args.repeats)
+    if args.check:
+        if not args.baseline.exists():
+            print(f"missing baseline report {args.baseline}")
+            return 1
+        reference = json.loads(args.baseline.read_text(encoding="utf-8"))
+        problems = compare_reports(reference, report)
+        if problems:
+            print(f"baseline check failed ({len(problems)} difference(s)):")
+            for problem in problems:
+                print(f"  {problem}")
+            return 1
+        print(f"baseline check passed against {args.baseline}")
+        return 0
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)

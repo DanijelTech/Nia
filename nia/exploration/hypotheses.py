@@ -73,8 +73,12 @@ class HypothesisSet:
         return float(m + np.log(np.sum(np.exp(log_terms - m))))
 
     def bayes_factor(self, i: int, j: int, x: np.ndarray, y: np.ndarray) -> float:
+        """Marginal-likelihood ratio p(y|H_i) / p(y|H_j), priors included."""
         ll = self.log_likelihoods(x, y)
-        return float(np.exp(ll[i] - ll[j]))
+        priors = self.priors()
+        if priors[i] <= 0.0 or priors[j] <= 0.0:
+            raise ValueError("Bayes factors are undefined for a zero-prior hypothesis")
+        return float(np.exp(ll[i] - ll[j]) * priors[i] / priors[j])
 
     def best(self, x: np.ndarray, y: np.ndarray) -> tuple[str, float]:
         post = self.posterior(x, y)

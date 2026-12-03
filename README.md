@@ -110,8 +110,8 @@ nia/
   consistency/         preverjanje trditev in napovedi med mehanizmi
   memory/              štiristopenjska shramba SQLite z iskanjem in promocijo
   optimize/            ciljna funkcija NIA* in vseh osem členov napake
-  research/            falsifikacija, zaprti raziskovalni krog in agenda
-                       naslednjega raziskovalnega vprašanja
+  research/            falsifikacija, zaprti raziskovalni krog, agenda
+                       naslednjega vprašanja in izvrševalnik
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
   data/                resnični podatki: shema/enote, CSV/Parquet/Arrow, registry,
                        leakage, adapterji in podatkovni raziskovalni krog
@@ -120,7 +120,8 @@ nia/
 
 benchmarks/            baseline (run.py), profiling (profile.py), NIA-Bench
                        (nia_bench.py), law bench in causal bench
-.github/workflows/     CI za Python 3.11–3.13: pytest, pyflakes, mypy
+.github/workflows/     CI za Python 3.11–3.13: pytest, pyflakes, mypy,
+                       NIA-Bench in baseline drift check
 docs/VISION.md         vrhovna vizija in smer projekta
 docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003)
 ```
@@ -130,7 +131,7 @@ docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003)
 `MechanismNetwork` ni le seznam modelov:
 
 - `replace()` ustvari novo revizijo, arhivira staro in rekurzivno invalidira
-  odvisnike;
+  odvisnike; nova revizija ostane aktivna;
 - `invalidate()` označi model in vse, kar je od njega odvisno;
 - `history()` razkrije arhiv revizij;
 - `explain(quantity)` pove, kateri mehanizmi proizvajajo količino, od česa so
@@ -139,8 +140,9 @@ docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003)
 - `abstract()` simbolično eliminira notranje spremenljivke in ustvari
   eksplicitni vmesnik (npr. `x -> y -> z` v eno zakonito zvezo `z = f(x)`);
 - `ResearchExecutor` izvede naslednje vprašanje: testira napoved, zbere dokaze,
-  izpelje nove napovedi, preveri skupno strukturo ali popravi model z refitom in
-  novo revizijo. Za razrešitev konflikta brez neodvisnega dokaza vrne `blocked`
+  izpelje nove napovedi, preveri skupno strukturo, zmanjša negotovost z refitom
+  ali popravi model z refitom in novo revizijo. Vsako spremembo zapiše nazaj v
+  pomnilnik. Za razrešitev konflikta brez neodvisnega dokaza vrne `blocked`
   z razlogom, ne ponaredka.
 
 Medpodročna podobnost ne primerja le oznak zakonov, ampak tudi kanonično obliko
@@ -321,7 +323,7 @@ Priložena sta dva resnična dataseta z virom in citatom:
 
 ## NIA-Bench
 
-`benchmarks/nia_bench.py` je reproducibilni skeleton z **9 nalogami**:
+`benchmarks/nia_bench.py` je reproducibilni NIA-Bench z **9 nalogami**:
 prediction, causality, intervention, calibration, transfer, exploration,
 real_data_trees, laws (5 referenčnih zakonov) in causal_phase3. Poročilo
 ločuje `measurement` in `understanding` ter objavi `understanding_pass_rate`,
@@ -340,8 +342,8 @@ Faza 3 doda:
 
 - `nia/causal/nonlinear.py` — aditivno-šumni nelinearni SCM z `Expr`
   strukturnimi enačbami, `do`, interventnimi porazdelitvami,
-  multi-start MAP abdukcijo, importance-sampling posteriorjem in
-  kontrafaktuali z ESS guardom.
+  multi-start penalizirano najmanjšo-kvadratno abdukcijo,
+  importance-sampling posteriorjem in kontrafaktuali z ESS guardom.
 - `nia/causal/identification.py` — front-door množice, instrumentalne
   spremenljivke, linearni front-door/Wald IV estimatorja in meje
   občutljivosti za linearni model.
@@ -384,10 +386,11 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 168 testov, vključno s Hypothesis
+python -m pytest -q                  # 191 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
+python -m benchmarks.run --check     # primerja funkcionalne metrike z baseline
 python -m benchmarks.profile         # zapiše benchmarks/PROFILING.md
 python -m benchmarks.nia_bench       # zapiše benchmarks/nia_bench.json
 python -m benchmarks.law_bench       # zapiše benchmarks/law_bench.json
@@ -457,7 +460,7 @@ gotovost:
 - **Preprosta gramatika na resničnih podatkih.** Ista omejena simbolična
   gramatika se uporablja tudi na resničnih meritvah; na kompleksnih datasetih
   (npr. airfoil) lahko pošteno odpove. To je rezultat, ne skriti fallback.
-- **NIA-Bench.** To je skeleton z 9 nalogami, ne še javni benchmark z
+- **NIA-Bench.** To je 9-nalogni NIA-Bench, ne še javni benchmark z
   neodvisnimi zunanjimi datasetti in zgodovinskimi regresijskimi pragovi.
 - **Parametrična indukcija.** Faza 2 išče po omejeni knjižnici šablonov
   (potence, produkti potenc, eksponentne, sinusoidne, afine/kvadratne in
@@ -503,7 +506,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 168 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 191 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -511,16 +514,16 @@ GitHubu potrdi celotno matriko.
 Faza 1 je izvedena kot prvi vertikalni rez na resničnih podatkih: shema/enote,
 CSV/Parquet/Arrow, register s provenance, leakage preverjanja, adapterji in
 podatkovni krog. Na `trees` krog odkrije `Volume ≈ a · Girth²`; na `airfoil`
-preprosta gramatika pošteno odpove. NIA-Bench skeleton pokriva 9 nalog in je
+preprosta gramatika pošteno odpove. NIA-Bench pokriva 9 nalog in je
 del CI/preverjanja.
 
 Faza 2 je izvedena: večparametrska indukcija, dimenzijska analiza, SINDy ODE
 in pet referenčnih zakonov (ideal gas, Ohm, Kepler, eksponentni razpad,
 nihalo).
 
-Faza 3 je izvedena: aditivno-šumni nelinearni SCM, multi-start abdukcija,
-importance-sampling kontrafaktuali, front-door/IV identifikacija in meje
-občutljivosti.
+Faza 3 je izvedena: aditivno-šumni nelinearni SCM, multi-start penalizirana
+abdukcija, importance-sampling kontrafaktuali, front-door/IV identifikacija in
+meje občutljivosti.
 
 Sledi uskladitev z vrhovno vizijo: `docs/VISION.md` je zakon; mreža mehanizmov
 ima revizije, arhiv, propagacijo invalidacije in simbolično abstrakcijo;

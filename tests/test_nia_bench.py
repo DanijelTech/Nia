@@ -1,6 +1,7 @@
 import json
 
 from benchmarks.nia_bench import main, run_benchmark
+from benchmarks.run import compare_reports
 
 
 def test_nia_bench_has_required_tasks_and_passes():
@@ -17,6 +18,20 @@ def test_nia_bench_has_required_tasks_and_passes():
     assert summary["understanding_pass_rate"] == 1.0
     assert "measurement" in summary["by_category"]
     assert summary["by_category"]["understanding"]["passed"] >= 5
+
+
+def test_baseline_comparison_ignores_timing_and_detects_regressions():
+    reference = {"benchmarks": {"task": {
+        "metrics": {"value": 1.0, "passed": True},
+        "timing": {"median_seconds": 0.1}}}}
+    current = {"benchmarks": {"task": {
+        "metrics": {"value": 1.0, "passed": True},
+        "timing": {"median_seconds": 99.0}}}}
+    assert compare_reports(reference, current) == []
+    current["benchmarks"]["task"]["metrics"]["value"] = 1.5
+    assert compare_reports(reference, current)
+    current = {"benchmarks": {"task": {"metrics": {"value": 1.0}}}}
+    assert any("missing" in problem for problem in compare_reports(reference, current))
 
 
 def test_nia_bench_is_deterministic_and_json_safe():

@@ -1,13 +1,14 @@
-"""NIA-Bench skeleton: reproducible tasks across the core capabilities.
+"""NIA-Bench: reproducible tasks across the core capabilities.
 
 Run from the repository root:
 
     python -m benchmarks.nia_bench
     python -m benchmarks.nia_bench --seed 0 --output benchmarks/nia_bench.json
 
-The skeleton covers prediction, causal adjustment, intervention, calibration,
-transfer, exploration and a real-data vertical slice.  Each task has a fixed
-seed, a declared metric, a threshold and a machine-readable pass/fail result.
+The suite covers prediction, causal adjustment, intervention, calibration,
+transfer, exploration, a real-data vertical slice, the five reference laws and
+the Phase 3 causal suite.  Each task has a fixed seed, a declared metric, a
+threshold and a machine-readable pass/fail result.
 """
 from __future__ import annotations
 
@@ -91,24 +92,25 @@ class BenchResult:
 
 
 def _mechanism_from_model(model: SymbolicModel, domain: TabularDomain) -> Mechanism:
+    used = [name for name in domain.inputs if name in model.expr.variables()]
     params: dict[str, Distribution] = {}
     if model.param_name in model.expr.parameters():
         params[model.param_name] = model.parameter_distribution()
     law = Law(
-        "nia_bench_law", list(domain.inputs), [domain.output],
+        "nia_bench_law", used, [domain.output],
         {domain.output: model.expr}, params, form=classify_form(model.expr),
         description=str(model.expr),
     )
     validity = [ValidityCondition.in_range(name, low, high)
-                for name, (low, high) in domain.bounds.items()]
+                for name, (low, high) in domain.bounds.items() if name in used]
     return Mechanism(
         id="nia_bench_mechanism",
         name="NIA-Bench induced mechanism",
         domain=domain.name,
         description=f"NIA-Bench induced law: {model.expr}",
-        entities=[Entity(name) for name in domain.inputs] + [Entity(domain.output)],
+        entities=[Entity(name) for name in used] + [Entity(domain.output)],
         laws=[law],
-        causal_edges=[(name, domain.output) for name in domain.inputs],
+        causal_edges=[(name, domain.output) for name in used],
         validity_conditions=validity,
     )
 
@@ -282,7 +284,7 @@ def run_benchmark(seed: int = 0) -> BenchResult:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="benchmarks.nia_bench", description="Run the NIA-Bench skeleton.")
+        prog="benchmarks.nia_bench", description="Run the NIA-Bench suite.")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--output", type=Path,
                         default=Path(__file__).with_name("nia_bench.json"))

@@ -15,6 +15,26 @@ def _chained():
                      laws=[law1, law2], causal_edges=[("x", "y"), ("y", "z")])
 
 
+def test_law_rejects_mismatched_expressions_and_non_scalar_parameters():
+    with pytest.raises(ValueError):
+        Law("bad", ["x"], ["y"], {"z": Var("x")})
+    with pytest.raises(ValueError):
+        Law("bad", ["x"], ["y"], {"y": Var("x"), "z": Var("x")})
+    with pytest.raises(ValueError):
+        Law("bad", ["x"], ["y"],
+            {"y": Binary("mul", Param("a"), Var("x"))},
+            {"a": Gaussian([1.0, 2.0], [[1.0, 0.0], [0.0, 1.0]])})
+
+
+def test_validate_rejects_unused_parameter():
+    law = Law("l", ["x"], ["y"], {"y": Var("x")},
+              {"a": Gaussian([1.0], [[0.01]])})
+    mechanism = Mechanism(
+        id="m", name="m", domain="d",
+        entities=[Entity("x"), Entity("y")], laws=[law])
+    assert any("unused parameters" in problem for problem in mechanism.validate())
+
+
 def test_predict_resolves_dependency_order():
     m = _chained()
     result = m.predict({"x": 3.0})

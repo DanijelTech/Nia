@@ -42,6 +42,15 @@ def test_counterfactual_intervention_is_exact():
     assert result.distribution.samples().shape[1] == 2
 
 
+def test_do_removes_incoming_edges_and_keeps_noise_free_target():
+    scm = _true_scm()
+    mutilated = scm.do({"X": 0.7})
+    assert mutilated.graph.parents("X") == set()
+    assert mutilated.noise_sd["X"] == 0.0
+    assert mutilated.graph.parents("Y") == {"X"}
+    assert scm.graph.parents("X") == set()
+
+
 def test_abduction_modes_and_serialisation():
     scm = _true_scm()
     modes = scm.abduction({"X": 0.5}, n_starts=8,

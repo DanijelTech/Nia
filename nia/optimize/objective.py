@@ -219,6 +219,11 @@ def mechanism_intervention_error(
             cand_vals[q][i] = rc.values[q]
     errors = []
     for q in query_vars:
-        scale = float(np.std(true_vals[q])) + 1e-12
+        scale = float(np.std(true_vals[q]))
+        if scale <= 1e-12:
+            # A deterministic interventional outcome has no spread to
+            # normalise by; use its magnitude (with a unit floor) instead of
+            # dividing by an artificial epsilon and exploding the objective.
+            scale = max(abs(float(np.mean(true_vals[q]))), 1.0)
         errors.append(abs(float(np.mean(true_vals[q])) - float(np.mean(cand_vals[q]))) / scale)
     return float(np.mean(errors))

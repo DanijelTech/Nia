@@ -11,7 +11,7 @@ artefakte**, vsaka odločitev pa mora biti skladna z vizijo in z
 Pravilo dokumenta: **če koda in ta načrt nista skladna, je treba popraviti
 oba v istem commitu.** Načrt se posodablja ob vsakem zaključenem milestone.
 
-Izhodiščni commit: `1c0bd24` (politika dodeljevanja jezikov v `AGENTS.md`).
+Izhodiščni commit: `3ce2042` (stanje pred popravki revizij in sinhronizacije).
 Meritve v §1.3 so iz trenutnega delovnega drevesa, ne iz tega zgodovinskega
 commita.
 
@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 160 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 191 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -46,7 +46,7 @@ commita.
 - profiling harness in poročilo (`benchmarks/profile.py`,
   `benchmarks/PROFILING.md`),
 - ADR-0001 (`docs/adr/ADR-0001-baseline.md`),
-- NIA-Bench skeleton z 9 nalogami (`benchmarks/nia_bench.py`,
+- NIA-Bench z 9 nalogami (`benchmarks/nia_bench.py`,
   `benchmarks/nia_bench.json`), 5 referenčnih zakonov
   (`benchmarks/law_bench.py`, `benchmarks/law_bench.json`) in 7 vzročnih nalog
   (`benchmarks/causal_bench.py`, `benchmarks/causal_bench.json`),
@@ -71,11 +71,11 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 168 passed |
+| Testi | 191 passed |
 | Čas testov | ~44 s |
-| Koda `nia/` | ~8.595 vrstic |
-| Testi `tests/` | ~2.413 vrstic |
-| Benchmarki `benchmarks/` | ~1.063 vrstic |
+| Koda `nia/` | ~8.871 vrstic |
+| Testi `tests/` | ~2.779 vrstic |
+| Benchmarki `benchmarks/` | ~1.131 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
 | Krog `ideal_gas` | NIA* = 0.2542 |
@@ -174,9 +174,9 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** CSV/Parquet/Arrow, shema, enote, manjkajoči podatki,
   provenance, adapterji za simulacije in resnične poskuse.
-- **Zdaj:** sintetične referenčne domene.
-- **Naprej:** register datasetov, validacija, preverjanje uhajanja
-  referenčne resnice, adapterji.
+- **Zdaj:** resnični dataseta `trees` in `airfoil`, register datasetov,
+  validacija, preverjanje uhajanja referenčne resnice in adapterji.
+- **Naprej:** večji korpusi in fizični instrumenti.
 - **Izhod:** en resničen dataset od začetka do konca z reproduktivnim
   poročilom.
 
@@ -220,7 +220,7 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 - **Obseg:** benchmark suite, referenčne resnice, metrike, regresijski
   testi, zunanji dataseti.
 - **Zdaj:** testi po slojih, dve sintetični domeni, real-data slice in
-  NIA-Bench skeleton (9 nalog).
+  NIA-Bench (9 nalog).
 - **Naprej:** razširitev NIA-Bench v1 (več domen, zunanji dataseti,
   regresijski pragovi, javno reproducibilno poročilo).
 - **Izhod:** javno ponovljiv benchmark; brez izbiranja ugodnih primerov.
@@ -229,9 +229,8 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** README, ARCHITECTURE, DEVELOPMENT_PLAN, AGENTS, ADR,
   izdajni postopek, varnostna politika.
-- **Zdaj:** README, ARCHITECTURE, AGENTS.
-- **Naprej:** ADR dnevnik, release checklist, security policy,
-  contribution guide.
+- **Zdaj:** README, ARCHITECTURE, DEVELOPMENT_PLAN, AGENTS in ADR-0001–0003.
+- **Naprej:** release checklist, security policy in contribution guide.
 - **Izhod:** dokumentacija se ujema s kodo; vsaka izdaja ima checklist.
 
 ## 5. Faze in milestoni
@@ -274,7 +273,7 @@ merljivo izhodišče.
 
 ### Faza 1 — Vertikalni rez na resničnih podatkih (5 tednov)
 
-**Status:** izvedeno v celoti, vključno z NIA-Bench skeletonom (P0-10).
+**Status:** izvedeno v celoti, vključno z NIA-Benchom (P0-10).
 
 **Cilj:** dokazati, da jedro deluje na resničnem datasetu, ne le na
 sintetičnih domenah.
@@ -289,7 +288,7 @@ sintetičnih domenah.
 - [x] Dva resnična dataseta od začetka do konca: `trees` (uspeh) in `airfoil`
   (pošten neuspeh preproste gramatike); indukcija, falsifikacija, kalibracija,
   poročilo.
-- [x] NIA-Bench skeleton (razširjen v kasnejših fazah na 9 nalog:
+- [x] NIA-Bench (razširjen v kasnejših fazah na 9 nalog:
   prediction, causality, intervention, calibration, transfer, exploration,
   real_data_trees, laws, causal_phase3).
 - [x] Posodobljeni README/ARCHITECTURE/DEVELOPMENT_PLAN/AGENTS.
@@ -329,7 +328,7 @@ sintetičnih domenah.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah — *permutacijski
   test na šumu vrne guard=False.*
 - Negotovost parametrov kalibrirana — *3σ test pokrije resnične parametre.*
-- Brez regresije na obstoječih 117 testih — *zdaj 160 testov, vsi zeleni.*
+- Brez regresije na obstoječih 117 testih — *zdaj 191 testov, vsi zeleni.*
 
 **Odvisnosti:** Faza 1, W3, W9.
 
@@ -545,7 +544,7 @@ infrastruktura, podrejena jedru razumevanja.
 | P0-07 | Register datasetov in provenance | W4 | P0 | metapodatki |
 | P0-08 | Preverjanje uhajanja referenčne resnice | W4 | P0 | testi uhajanja |
 | P0-09 | En resničen dataset od začetka do konca | W4/W9 | P0 | reproducibilno poročilo |
-| P0-10 | NIA-Bench skeleton | W9 | P0 | vsaj 3 naloge |
+| P0-10 | NIA-Bench | W9 | P0 | vsaj 3 naloge |
 | P1-01 | Večparametrska simbolična regresija | W3 | P1 | benchmark zakoni |
 | P1-02 | Dimenzijska analiza in omejitve enot | W3 | P1 | veljavne enote |
 | P1-03 | SINDy-style odkrivanje ODE | W3 | P1 | obnovljene ODE |
@@ -621,7 +620,7 @@ preostala zunanja potrditev.
 - Property testi zeleni — *izpolnjeno.*
 - Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
 - ADR-0001 je zaključen — *izpolnjeno.*
-- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 160 testov.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 191 testov.*
 
 ## 12. Povezave
 

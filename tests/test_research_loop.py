@@ -2,9 +2,10 @@ import numpy as np
 import pytest
 
 from nia.core import Entity, Law, Mechanism, ValidityCondition
-from nia.domains import IdealGasDomain, OhmDomain
-from nia.expression import Var
+from nia.domains import IdealGasDomain, OhmDomain, TabularDomain
+from nia.expression import Binary, Param, Var
 from nia.research import ResearchLoop, falsify, falsify_against_data
+from nia.uncertainty import Gaussian
 
 
 def test_full_loop_on_ideal_gas():
@@ -47,6 +48,40 @@ def test_full_loop_on_ideal_gas():
     assert generalize.details["reference_mechanism"] == "gt_ohm"
     assert result.next_question is not None
     assert "kind" in result.next_question
+
+
+class _IrrelevantInputDomain(TabularDomain):
+    """y depends only on x; z is an independent distractor input."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            name="irrelevant_input", inputs=["x", "z"], output="y",
+            bounds={"x": (1.0, 2.0), "z": (0.0, 1.0)}, noise_sd=0.01)
+
+    def _true(self, inputs: dict[str, np.ndarray]) -> np.ndarray:
+        return np.asarray(2.0 * inputs["x"], dtype=float)
+
+    def ground_truth_mechanism(self) -> Mechanism:
+        law = Law("true_law", ["x"], ["y"],
+                  {"y": Binary("mul", Param("a"), Var("x"))},
+                  {"a": Gaussian([2.0], [[1e-6]])}, form="product_law")
+        return Mechanism(
+            id="gt_irrelevant", name="true law", domain="test",
+            entities=[Entity("x"), Entity("y")], laws=[law],
+            causal_edges=[("x", "y")],
+            validity_conditions=[ValidityCondition.positive("x")])
+
+
+def test_analyze_parents_are_used_by_hypothesis_generation():
+    loop = ResearchLoop(_IrrelevantInputDomain(), rng=np.random.default_rng(0))
+    loop.observe()
+    loop.analyze()
+    analysis = loop._steps[-1].details
+    assert analysis["used_parents"] == ["x"]
+    loop.hypothesize()
+    hypothesis_step = loop._steps[-1].details
+    assert hypothesis_step["predictors"] == ["x"]
+    assert all(model.expr.variables() <= {"x"} for model in loop._models)
 
 
 def test_loop_on_ohm_law():

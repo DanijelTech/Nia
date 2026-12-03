@@ -26,11 +26,13 @@ nelinearno vzročnost, hkrati pa mora ohraniti:
    `U ~ N(0, σ²)` neodvisen šum.  To je najmanjša predstavitev, ki omogoča
    nelinearne mehanizme in eksaktno abdukcijo pogojno na starše.
 2. **Abdukcija z več rešitvami.** `abduction()` izvede multi-start
-   optimizacijo (`scipy.optimize.least_squares`) po vektorju šuma in vrne
-   več MAP rešitev z utežmi.  `posterior_noise_samples()` uporabi importance
-   sampling iz priorja z verjetjem evidence; to je približek posteriorja, ki
-   pravilno obravnava latentne spremenljivke in poroča efektivno velikost
-   vzorca (ESS).
+   optimizacijo (`scipy.optimize.least_squares`) po vektorju šuma z zelo
+   šibkim priorjem in vrne več penaliziranih rešitev z utežmi.  Rešitve niso
+   polni Bayesov MAP; prior služi le za razreševanje nerazločljivih smeri.
+   `posterior_noise_samples()` uporabi importance sampling iz priorja z
+   Gaussovim mehkim jedrom evidence (širina = strukturni šum); to je
+   eksplicitni približek posteriorja, ki poroča efektivno velikost vzorca
+   (ESS).
 3. **Kontrafaktuali.** Abducirani šum se potisne skozi mutiliran model
    (`do`).  Šum interveniranih spremenljivk se pred napovedjo odstrani, zato
    je intervenirana vrednost eksaktna tudi pri nelinearnem SCM.
@@ -50,10 +52,10 @@ nelinearno vzročnost, hkrati pa mora ohraniti:
 - **Serializabilnost.** `Expr` + `noise_sd` se v celoti shranita v
   `to_dict()`/`from_dict()`; ni skritih callable-ov.
 - **Eksaktna abdukcija, kjer je mogoča.** Pri aditivnem šumu in znanih starših
-  je `U = X − f(parents)` eksakten; importance sampling to posploši na
-  latentne starše.
-- **Poštena negotovost.** Multi-start MAP in ESS razkrijeta, kdaj je posterior
-  slabo določen, namesto da bi vrnila eno samozavestno točko.
+  je `U = X − f(parents)` eksakten; importance sampling z mehkim jedrom to
+  približno posploši na latentne starše.
+- **Poštena negotovost.** Multi-start penalizirane rešitve in ESS razkrijejo,
+  kdaj je posterior slabo določen, namesto da bi vrnili eno samozavestno točko.
 - **Identifikacija pred oceno.** Front-door in IV se preverita na grafu, preden
   se estimator sploh uporabi.
 - **Brez skritih aproksimacij.** Linearne estimatorje in meje občutljivosti

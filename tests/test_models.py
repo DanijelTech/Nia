@@ -102,6 +102,20 @@ def test_bayesian_rejects_wrong_design_shape():
         BayesianLinearRegression(2, prior_mean=np.zeros(3))
 
 
+def test_ode_rejects_zero_substeps():
+    derivs = _pendulum_derivatives()
+    model = ODEModel(["theta", "omega"], derivs, ["g_over_L", "damping"],
+                     {"g_over_L": 9.81, "damping": 0.2})
+    times = np.linspace(0, 1, 5)
+    with pytest.raises(ValueError):
+        model.simulate({"theta": 0.5, "omega": 0.0}, times, substeps=0)
+    observed = model.simulate({"theta": 0.5, "omega": 0.0}, times)
+    with pytest.raises(ValueError):
+        ODEModel.fit(["theta", "omega"], derivs, ["g_over_L", "damping"],
+                     times, observed, {"theta": 0.5, "omega": 0.0},
+                     {"g_over_L": 9.0, "damping": 0.3}, substeps=0)
+
+
 def test_ode_serialisation_roundtrip():
     derivs = _pendulum_derivatives()
     model = ODEModel(["theta", "omega"], derivs, ["g_over_L", "damping"],

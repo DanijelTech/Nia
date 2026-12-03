@@ -58,6 +58,12 @@ def test_schema_validation_and_units():
         DatasetSchema("bad", [ColumnSpec("x", "m", "input")], target="x")
 
 
+def test_dataset_rejects_two_dimensional_columns():
+    with pytest.raises(ValueError):
+        Dataset("bad", _toy_schema(),
+                {"x": np.ones((2, 2)), "y": np.ones((2, 2))})
+
+
 def test_csv_and_whitespace_readers(tmp_path):
     schema = _toy_schema()
     csv_path = tmp_path / "toy.csv"

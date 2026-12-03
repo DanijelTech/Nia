@@ -127,7 +127,10 @@ class DataResearchPipeline:
     def _build_mechanism(self, model: SymbolicModel, dataset: Dataset,
                          evidence_ids: list[str]) -> Mechanism:
         target = dataset.schema.target
-        inputs = dataset.inputs()
+        # Only variables that appear in the selected expression become law
+        # inputs and structural predictor edges.  Unused schema columns remain
+        # available in the data but are not claimed as causes.
+        inputs = [name for name in dataset.inputs() if name in model.expr.variables()]
         params: dict[str, Distribution] = {}
         if model.param_name in model.expr.parameters():
             params[model.param_name] = model.parameter_distribution()

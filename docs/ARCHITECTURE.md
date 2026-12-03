@@ -169,6 +169,11 @@ BIC = n ln(RSS / n) + k ln(n)
 
 where `k` is the expression complexity plus the free constant.
 
+The research loop fits the grammar only over the candidate parents produced by
+the analysis stage.  The induced law's inputs and causal edges are then derived
+from the variables the selected expression actually uses, never from every
+input the domain exposes.
+
 ### 3.7 NIA* objective
 
 ```
@@ -253,8 +258,9 @@ Phase 2 adds three discovery layers:
 - `discovery/parametric.py` fits a bounded library of interpretable templates
   (power law, product of powers, exponential growth/decay, sinusoid,
   affine/quadratic, ratio) with nonlinear least squares.  Each model carries a
-  full parameter covariance, a BIC score and a permutation-test false-discovery
-  guard.  The library is explicit; this is not an unbounded expression search.
+  full parameter covariance and a BIC score; `false_discovery_guard` provides
+  a permutation-test false-discovery guard on demand.  The library is explicit;
+  this is not an unbounded expression search.
 - `discovery/units.py` represents units as exponents over seven base
   dimensions.  Addition/subtraction require equal dimensions, multiplication
   and division combine them, powers require a numeric constant exponent, and
@@ -276,9 +282,11 @@ Phase 3 extends causal reasoning beyond the linear-Gaussian case:
 - `causal/nonlinear.py` defines `X = f(parents) + U` with serialisable `Expr`
   mechanisms and independent Gaussian noise.  `do` replaces the structural
   equation of an intervened node with a constant.  Abduction uses multi-start
-  MAP optimization (`abduction`) and importance sampling (`posterior_noise_samples`);
-  counterfactuals push the posterior noise through the mutilated model, zeroing
-  the noise of intervened nodes so the intervention value is exact.
+  penalised least-squares optimization (`abduction`) and importance sampling
+  with a Gaussian soft-evidence kernel (`posterior_noise_samples`);
+  counterfactuals push the posterior noise through the mutilated model, which
+  removes incoming edges and zeroes the noise of intervened nodes so the
+  intervention value is exact.
 - `causal/identification.py` implements front-door sets, the graphical
   single-instrument criterion, linear front-door and Wald IV estimators, and
   linear omitted-variable sensitivity bounds.
@@ -296,7 +304,8 @@ understanding.  The implementation adds:
 - **Revision and invalidation.** `Mechanism` carries `revision`, `status`,
   `supersedes`, `invalidated_by` and `unit_map`.  `MechanismNetwork.replace()`
   keeps the id, increments the revision, archives the old model and recursively
-  invalidates dependent mechanisms.  `history()` exposes the archive.
+  invalidates dependent mechanisms.  The replacement itself stays active; only
+  its dependents are invalidated.  `history()` exposes the archive.
 - **Queries, hierarchy and abstraction.** `producers_of()`, `explain()` and
   `hierarchy()` answer which mechanisms produce a quantity, what they depend on,
   and which composites contain which parts.  `abstract()` substitutes the
@@ -309,15 +318,19 @@ understanding.  The implementation adds:
   when both use the same number of symbols.
 - **Unit-aware consistency.** `check_mechanism_units()` validates every law of a
   mechanism with a declared `unit_map`; missing or mismatched units are
-  reported, not ignored.
+  reported, not ignored.  `MechanismNetwork.add()` and `replace()` reject a
+  mechanism that fails this check, so an inconsistent model cannot enter the
+  network.
 - **Research agenda and execution.** `ResearchAgenda` ranks the next repair,
   evidence, prediction, uncertainty, conflict or shared-structure question from
   the network.  `ResearchExecutor` tests predictions, gathers evidence, derives
-  new falsifiable predictions, checks shared structure and repairs a mechanism
-  by refitting it from fresh observations and replacing its revision.  It
-  returns `blocked` when it lacks an adapter or a candidate model; it never
-  fabricates an experiment.  The loop reports `next_question` and can execute it with
-  `run_next()` / `--execute-next`.
+  new falsifiable predictions, checks shared structure, reduces uncertainty by
+  refitting and repairs a mechanism by refitting it from fresh observations and
+  replacing its revision.  Repair and uncertainty reduction require an adapter
+  that can generate new experiments.  It persists every mutation back to memory
+  and returns `blocked` when it lacks an adapter or a candidate model; it never
+  fabricates an experiment.  The loop reports `next_question` and can execute
+  it with `run_next()` / `--execute-next`.
 - **Resource governor.** `ResourceGovernor` enforces the 32 GB RAM / 5 TB disk /
   4 GB VRAM envelope; `MemoryStore.enforce_budget()` checks its footprint and
   the research loop uses the default governor.
@@ -330,7 +343,7 @@ understanding.  The implementation adds:
 Phase 0 locks the core with executable gates, not declarations:
 
 - **CI** (`.github/workflows/ci.yml`) runs pytest, pyflakes and mypy on Python
-  3.11, 3.12 and 3.13.
+  3.11, 3.12 and 3.13, then NIA-Bench and the baseline drift check.
 - **Typing** is `mypy --strict` for `nia/` and `benchmarks/`; the configuration
   lives in `pyproject.toml`.
 - **Property tests** (`tests/test_properties.py`) cover mechanism round-trips,
@@ -339,7 +352,8 @@ Phase 0 locks the core with executable gates, not declarations:
 - **Baseline** (`benchmarks/run.py` → `benchmarks/baseline.json`) records
   deterministic functional metrics plus timing samples for the research loop,
   symbolic regression, memory search, pendulum fitting and both real-data
-  pipelines.
+  pipelines.  `python -m benchmarks.run --check` compares the functional
+  metrics with the committed baseline and fails on drift.
 - **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
   the current hot paths.
 - **NIA-Bench** (`benchmarks/nia_bench.py` → `benchmarks/nia_bench.json`) runs

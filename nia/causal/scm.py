@@ -28,10 +28,20 @@ class LinearGaussianSCM:
     def __post_init__(self) -> None:
         for a, b in self.graph.edges:
             if (a, b) not in self.weights:
-                self.weights[(a, b)] = 1.0
+                raise ValueError(f"missing weight for edge {(a, b)!r}")
+        for edge in self.weights:
+            if edge not in self.graph.edges:
+                raise ValueError(f"weight supplied for non-edge {edge!r}")
         for n in self.graph.nodes:
-            self.noise_sd.setdefault(n, 1.0)
+            if n not in self.noise_sd:
+                raise ValueError(f"missing noise_sd for node {n!r}")
             self.intercepts.setdefault(n, 0.0)
+        for n in self.noise_sd:
+            if n not in self.graph.nodes:
+                raise ValueError(f"noise_sd supplied for unknown node {n!r}")
+        for n in self.intercepts:
+            if n not in self.graph.nodes:
+                raise ValueError(f"intercept supplied for unknown node {n!r}")
 
     # -- linear algebra ------------------------------------------------------
     def topological_order(self) -> list[str]:

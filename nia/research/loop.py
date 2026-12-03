@@ -135,6 +135,7 @@ class ResearchLoop:
         self._holdout: dict[str, np.ndarray] | None = None
         self._envs: list[dict[str, np.ndarray]] = []
         self._models: list[SymbolicModel] = []
+        self._candidate_parents: list[str] | None = None
         self._hypotheses: list[GaussianHypothesis] = []
         self._hypothesis_set: HypothesisSet | None = None
         self._posterior: np.ndarray | None = None
@@ -191,6 +192,20 @@ class ResearchLoop:
         pc_parents = set(pdag.neighbors(out)) if out in pdag.nodes else set()
         source = "ICP (invariant causal prediction)" if icp_parents else "PC skeleton (ICP inconclusive)"
         parents = icp_parents or pc_parents
+        if parents:
+            # Preserve the domain's declared input order.  The symbolic grammar
+            # is order-sensitive at its enumeration cap, so re-sorting would
+            # make an otherwise identical analysis choose a different law.
+            self._candidate_parents = [name for name in self.domain.inputs
+                                       if name in parents]
+            used_parents = self._candidate_parents
+            parent_source = source
+        else:
+            # A domain with no identifiable parent still has to be modelled;
+            # fall back to every declared input and say so explicitly.
+            self._candidate_parents = list(self.domain.inputs)
+            used_parents = self._candidate_parents
+            parent_source = "all declared inputs (no parent set identified)"
         output_variance = float(np.var(self._train[out]))
         note = ("log-linear invariance test used because all quantities are positive; "
                 "a linear test cannot represent multiplicative laws. "
@@ -199,9 +214,11 @@ class ResearchLoop:
                 if log_icp is not None else
                 "linear invariance test only; absence of an invariant set is inconclusive")
         self._step("analyze",
-                   f"candidate predictors = {sorted(parents)} from {source}; "
+                   f"candidate predictors = {sorted(used_parents)} from {parent_source}; "
                    f"output variance = {output_variance:.4g}",
                    {"estimated_parents": sorted(parents), "source": source,
+                    "used_parents": sorted(used_parents),
+                    "used_parent_source": parent_source,
                     "linear_icp_parents": sorted(icp.estimated_parents),
                     "log_linear_icp_parents": sorted(log_icp.estimated_parents) if log_icp else None,
                     "pc_parents": sorted(pc_parents),
@@ -217,7 +234,10 @@ class ResearchLoop:
         out = self.domain.output
         n_init = min(self.n_init, self.n_train)
         self._initial = {k: v[:n_init] for k, v in self._train.items()}
-        variables = {k: self._initial[k] for k in self.domain.inputs}
+        predictors = self._candidate_parents or list(self.domain.inputs)
+        if not predictors:
+            raise RuntimeError("hypothesis generation needs at least one candidate predictor")
+        variables = {k: self._initial[k] for k in predictors}
         ranked = symbolic_regression_candidates(variables, self._initial[out],
                                                 max_nodes=4, cap=800)
         seen: set[str] = set()
@@ -238,7 +258,8 @@ class ResearchLoop:
         self._posterior = self._hypothesis_set.posterior(self._matrix(self._initial), self._initial[out])
         self._step("hypothesize",
                    f"generated {len(top)} competing mechanisms and scored them by BIC",
-                   {"hypotheses": [
+                   {"predictors": predictors,
+                    "hypotheses": [
                        {"expression": str(m.expr), "parameter": m.param_value,
                         "r2": m.r2, "bic": m.bic,
                         "posterior": float(self._posterior[i])}
@@ -376,22 +397,26 @@ class ResearchLoop:
 
     def _build_mechanism(self, model: SymbolicModel, evidence_ids: list[str]) -> Mechanism:
         out = self.domain.output
+        # The law and its causal edges must describe what the induced
+        # expression actually uses, not every input the domain happens to
+        # expose.  Otherwise the mechanism overclaims causes it never fitted.
+        used = [name for name in self.domain.inputs if name in model.expr.variables()]
         has_param = model.param_name in model.expr.parameters()
         params: dict[str, Distribution] = {}
         if has_param:
             params[model.param_name] = model.parameter_distribution()
-        law = Law("discovered_law", list(self.domain.inputs), [out], {out: model.expr},
+        law = Law("discovered_law", used, [out], {out: model.expr},
                   params, form=classify_form(model.expr), description=str(model.expr))
-        entities = [Entity(k) for k in self.domain.inputs] + [Entity(out)]
+        entities = [Entity(k) for k in used] + [Entity(out)]
         validity = [ValidityCondition.in_range(k, lo, hi)
-                    for k, (lo, hi) in self.domain.bounds.items()]
+                    for k, (lo, hi) in self.domain.bounds.items() if k in used]
         return Mechanism(
             id=f"discovered_{self.domain.name}",
             name=f"Induced law for {self.domain.name}",
             domain=self.domain.name,
             description=f"Symbolically induced law: {model.expr}",
             entities=entities, laws=[law],
-            causal_edges=[(k, out) for k in self.domain.inputs],
+            causal_edges=[(k, out) for k in used],
             validity_conditions=validity, evidence_ids=list(evidence_ids),
             limitations=["empirically induced; functional form not derived from first principles"])
 
@@ -417,11 +442,16 @@ class ResearchLoop:
         promoted = self.memory.promote_supported(min_evidence=1)
         self.memory.enforce_budget(self.governor)
         gt_claims = self._gt.parameter_distributions()
-        canonical = {}
-        for key in self._mechanism.parameter_distributions():
-            canonical[(self._mechanism.id, key.split(".")[-1])] = "proportionality_constant"
-        for key in gt_claims:
-            canonical[(self._gt.id, key.split(".")[-1])] = "proportionality_constant"
+        discovered_params = list(self._mechanism.parameter_distributions())
+        reference_params = list(gt_claims)
+        canonical: dict[tuple[str, str], str] = {}
+        if len(discovered_params) == 1 and len(reference_params) == 1:
+            # Both sides expose one free constant; compare it under a shared
+            # canonical quantity name.
+            canonical[(self._mechanism.id, discovered_params[0].split(".")[-1])] = \
+                "proportionality_constant"
+            canonical[(self._gt.id, reference_params[0].split(".")[-1])] = \
+                "proportionality_constant"
         claim_report = check_mechanisms([self._mechanism, self._gt], canonical_map=canonical)
 
         # Parameter claims alone are vacuous when the discovered law has no free

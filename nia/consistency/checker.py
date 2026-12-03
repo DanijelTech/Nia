@@ -183,7 +183,11 @@ def collect_claims(
     for m in mechanisms:
         for param_key, dist in m.parameter_distributions().items():
             short = param_key.split(".")[-1]
-            quantity = canonical_map.get((m.id, short), canonical_map.get((m.id, param_key), short))
+            # Default to the fully qualified law.parameter key.  Shortening it
+            # would conflate two different laws that both happen to call a
+            # parameter "a" or "p0".
+            quantity = canonical_map.get((m.id, short),
+                                         canonical_map.get((m.id, param_key), param_key))
             claims.append(QuantityClaim(m.id, quantity, dist, f"{m.id}:{param_key}"))
         for ent in m.entities:
             for prop in ent.properties.values():

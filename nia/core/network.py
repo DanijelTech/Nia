@@ -78,6 +78,14 @@ class MechanismNetwork:
             problems = mechanism.validate()
             if problems:
                 raise ValueError(f"invalid mechanism {mechanism.id!r}: {problems}")
+            if mechanism.unit_map:
+                from ..consistency.checker import check_mechanism_units
+
+                unit_report = check_mechanism_units([mechanism])
+                if not unit_report.is_consistent:
+                    raise ValueError(
+                        f"invalid mechanism {mechanism.id!r}: unit consistency failed: "
+                        f"{[finding.message for finding in unit_report.findings]}")
         self._mechanisms[mechanism.id] = mechanism
 
     def remove(self, mechanism_id: str) -> Mechanism:
@@ -142,6 +150,7 @@ class MechanismNetwork:
         predictions = []
         initial_conditions: dict[str, float] = {}
         boundary_conditions: dict[str, float] = {}
+        unit_map: dict[str, str] = {}
         math_parts: list[str] = []
         part_descriptions: list[str] = []
 
@@ -183,6 +192,11 @@ class MechanismNetwork:
                     predictions.append(prediction)
             merge_conditioned(initial_conditions, part.initial_conditions, "initial condition")
             merge_conditioned(boundary_conditions, part.boundary_conditions, "boundary condition")
+            for name, unit in part.unit_map.items():
+                if name in unit_map and unit_map[name] != unit:
+                    raise ValueError(
+                        f"conflicting units for {name!r}: {unit_map[name]!r} vs {unit!r}")
+                unit_map[name] = unit
             if part.math_description and part.math_description not in math_parts:
                 math_parts.append(part.math_description)
             if part.description and part.description not in part_descriptions:
@@ -205,6 +219,7 @@ class MechanismNetwork:
             evidence_ids=sorted(set(evidence)),
             limitations=sorted(set(limitations)),
             counter_evidence=sorted(set(counter_evidence)),
+            unit_map=unit_map,
         )
         self.add(composite)
         for p in part_ids:
@@ -264,15 +279,18 @@ class MechanismNetwork:
                 dependents.add(other_id)
         return dependents
 
-    def invalidate(self, mechanism_id: str, reason: str = "") -> list[str]:
-        """Invalidate a mechanism and recursively every dependent mechanism."""
-        target = self.get(mechanism_id)
-        target.status = "invalidated"
-        target.invalidated_by = target.invalidated_by or mechanism_id
-        if reason and reason not in target.limitations:
-            target.limitations.append(f"invalidated: {reason}")
-        affected = [mechanism_id]
-        stack = list(self._direct_dependents(mechanism_id))
+    def _invalidate_dependents(self, mechanism_id: str, reason: str = "",
+                               initial: set[str] | None = None) -> list[str]:
+        """Invalidate every mechanism that transitively depends on ``mechanism_id``.
+
+        The mechanism itself is never included: :meth:`invalidate` marks the
+        named mechanism, while :meth:`replace` must keep the newly installed
+        revision active and invalidate only its dependents.  ``initial`` lets
+        :meth:`replace` include dependents of the *old* output set even when
+        the new revision produces different quantities.
+        """
+        affected: list[str] = []
+        stack = list(self._direct_dependents(mechanism_id) if initial is None else initial)
         while stack:
             current = stack.pop()
             if current in affected:
@@ -286,9 +304,23 @@ class MechanismNetwork:
             stack.extend(self._direct_dependents(current))
         return affected
 
+    def invalidate(self, mechanism_id: str, reason: str = "") -> list[str]:
+        """Invalidate a mechanism and recursively every dependent mechanism."""
+        target = self.get(mechanism_id)
+        target.status = "invalidated"
+        target.invalidated_by = target.invalidated_by or mechanism_id
+        if reason and reason not in target.limitations:
+            target.limitations.append(f"invalidated: {reason}")
+        return [mechanism_id, *self._invalidate_dependents(mechanism_id, reason)]
+
     def replace(self, old_id: str, new_mechanism: Mechanism,
                 reason: str = "", invalidate_dependents: bool = True) -> list[str]:
-        """Replace an active mechanism with a new revision and propagate invalidation."""
+        """Replace an active mechanism with a new revision and propagate invalidation.
+
+        The replacement keeps the id and stays active; only mechanisms that
+        depended on the old revision are invalidated.  Marking the replacement
+        itself invalidated would silently destroy the correction it represents.
+        """
         if new_mechanism.id != old_id:
             raise ValueError("replacement must keep the same mechanism id")
         if new_mechanism.status != "active":
@@ -296,7 +328,16 @@ class MechanismNetwork:
         problems = new_mechanism.validate()
         if problems:
             raise ValueError(f"invalid replacement {old_id!r}: {problems}")
+        if new_mechanism.unit_map:
+            from ..consistency.checker import check_mechanism_units
+
+            unit_report = check_mechanism_units([new_mechanism])
+            if not unit_report.is_consistent:
+                raise ValueError(
+                    f"invalid replacement {old_id!r}: unit consistency failed: "
+                    f"{[finding.message for finding in unit_report.findings]}")
         old = self.get(old_id)
+        old_dependents = self._direct_dependents(old_id)
         old.status = "superseded"
         self._history.setdefault(old_id, []).append(old)
         new_mechanism.revision = old.revision + 1
@@ -304,7 +345,10 @@ class MechanismNetwork:
         self._mechanisms[old_id] = new_mechanism
         if not invalidate_dependents:
             return []
-        return self.invalidate(old_id, reason or f"replaced by revision {new_mechanism.revision}")
+        new_dependents = self._direct_dependents(old_id)
+        return self._invalidate_dependents(
+            old_id, reason or f"replaced by revision {new_mechanism.revision}",
+            initial=old_dependents | new_dependents)
 
     def history(self, mechanism_id: str) -> list[Mechanism]:
         """Archived revisions followed by the current mechanism, if present."""

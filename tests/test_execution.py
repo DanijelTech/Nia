@@ -1,6 +1,8 @@
 
+import numpy as np
 import pytest
 
+from nia.core.evidence import Evidence
 from nia.core.mechanism import Mechanism, Prediction
 from nia.core.network import MechanismNetwork
 from nia.data.adapters import SimulationAdapter
@@ -85,6 +87,116 @@ def test_blocked_and_shared_structure_outcomes():
     assert shared.details["score"] > 0.5
 
 
+def test_executor_persists_mechanism_mutations():
+    mechanism = IdealGasDomain().ground_truth_mechanism()
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    executor = ResearchExecutor(network, memory, SimulationAdapter(IdealGasDomain()))
+
+    gathered = executor.execute(
+        ResearchQuestion("gather_evidence", mechanism.id, 0.8, ""))
+    assert gathered.status == "completed"
+    stored = memory.get_mechanism(mechanism.id)
+    assert gathered.evidence_id in stored.evidence_ids
+
+    derived = executor.execute(
+        ResearchQuestion("derive_predictions", mechanism.id, 0.6, ""))
+    assert derived.status == "completed"
+    assert memory.get_mechanism(mechanism.id).predictions
+
+
+def test_executor_evidence_ids_do_not_overwrite_prior_evidence():
+    mechanism = IdealGasDomain().ground_truth_mechanism()
+    mechanism.id = "m"
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_evidence(Evidence(
+        "exec_0001_m", "prior", "must survive",
+        {"x": np.array([1.0])}))
+    executor = ResearchExecutor(network, memory, SimulationAdapter(IdealGasDomain()))
+    outcome = executor.execute(ResearchQuestion("gather_evidence", "m", 0.8, ""))
+    assert outcome.status == "completed"
+    assert outcome.evidence_id != "exec_0001_m"
+    assert memory.get_evidence("exec_0001_m").description == "must survive"
+
+
+class _ChainAdapter:
+    can_intervene = True
+
+    def run(self, point: object) -> dict[str, float]:
+        mapping = point
+        assert isinstance(mapping, dict)
+        x = float(mapping["x"])
+        return {"x": x, "y": 2.0 * x, "z": 6.0 * x}
+
+    def observe(self, n: int, rng: np.random.Generator | None = None) -> dict[str, np.ndarray]:
+        rng = rng or np.random.default_rng(0)
+        x = rng.uniform(1.0, 2.0, size=n)
+        return {"x": x, "y": 2.0 * x, "z": 6.0 * x}
+
+
+def test_repair_refits_dependent_laws_in_dependency_order():
+    from nia.core.mechanism import Entity, Law
+    from nia.expression import Binary, Param, Var
+    from nia.uncertainty import Gaussian
+
+    y_law = Law("first", ["x"], ["y"],
+                {"y": Binary("mul", Param("a"), Var("x"))},
+                {"a": Gaussian([2.0], [[0.01]])})
+    z_law = Law("second", ["y"], ["z"],
+                {"z": Binary("mul", Param("b"), Var("y"))},
+                {"b": Gaussian([3.0], [[0.01]])})
+    mechanism = Mechanism(
+        id="chain", name="chain", domain="test",
+        entities=[Entity("x"), Entity("y"), Entity("z")],
+        laws=[y_law, z_law], causal_edges=[("x", "y"), ("y", "z")])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory, _ChainAdapter())
+    outcome = executor.execute(ResearchQuestion("repair", "chain", 1.0, ""))
+    assert outcome.status == "completed"
+    repaired = network.get("chain")
+    assert repaired.status == "active"
+    assert repaired.revision == 2
+    assert [law.outputs[0] for law in repaired.laws] == ["y", "z"]
+    assert repaired.laws[1].inputs == ["y"]
+    assert ("y", "z") in repaired.causal_edges
+    assert memory.get_mechanism("chain").revision == 2
+
+
+def test_repair_blocks_when_adapter_cannot_generate_new_evidence():
+    from nia.data.adapters import HistoricalDatasetAdapter
+    from nia.data import load_trees_dataset
+
+    mechanism = IdealGasDomain().ground_truth_mechanism()
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    executor = ResearchExecutor(
+        network, memory, HistoricalDatasetAdapter(load_trees_dataset()))
+    outcome = executor.execute(ResearchQuestion("repair", mechanism.id, 1.0, ""))
+    assert outcome.status == "blocked"
+    assert "new experiments" in outcome.summary
+    assert network.get(mechanism.id).revision == 1
+
+
+def test_reduce_uncertainty_refits_from_fresh_evidence():
+    mechanism = _gas_mechanism()
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory, SimulationAdapter(IdealGasDomain()))
+    outcome = executor.execute(
+        ResearchQuestion("reduce_uncertainty", mechanism.id, 0.5, ""))
+    assert outcome.status == "completed"
+    assert network.get(mechanism.id).revision == 2
+    assert network.get(mechanism.id).status == "active"
+
+
 def test_repair_refits_and_replaces_revision():
     from nia.core.mechanism import Entity, Law
     from nia.expression import Var
@@ -105,6 +217,7 @@ def test_repair_refits_and_replaces_revision():
         ResearchQuestion("repair", mechanism.id, 1.0, ""))
     assert outcome.status == "completed"
     repaired = network.get(mechanism.id)
+    assert repaired.status == "active"
     assert repaired.revision == 2
     assert repaired.laws[0].form == "ratio_law"
     assert float(repaired.laws[0].params["p0"].mean()[0]) == pytest.approx(

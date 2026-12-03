@@ -139,9 +139,17 @@ class Law:
     description: str = ""
 
     def __post_init__(self) -> None:
+        if set(self.expressions) != set(self.outputs):
+            raise ValueError(
+                f"law {self.name!r} expressions {sorted(self.expressions)} "
+                f"do not match outputs {sorted(self.outputs)}")
         for out in self.outputs:
             if out not in self.expressions:
                 raise ValueError(f"law {self.name!r} missing expression for output {out!r}")
+        for name, distribution in self.params.items():
+            if np.atleast_1d(distribution.mean()).size != 1:
+                raise ValueError(
+                    f"law {self.name!r} parameter {name!r} must be scalar")
 
     def param_means(self) -> dict[str, float]:
         return {k: float(np.atleast_1d(v.mean())[0]) for k, v in self.params.items()}
@@ -213,6 +221,10 @@ class Mechanism:
     def validate(self) -> list[str]:
         """Return structural problems (empty means well-formed)."""
         problems: list[str] = []
+        entity_list = [entity.name for entity in self.entities]
+        duplicates = sorted({name for name in entity_list if entity_list.count(name) > 1})
+        if duplicates:
+            problems.append(f"duplicate entity names: {duplicates}")
         names = self.entity_names()
         for rel in self.relations:
             if rel.source not in names:
@@ -235,6 +247,22 @@ class Mechanism:
                 if inp not in names and inp not in produced:
                     problems.append(
                         f"law {law.name!r} input {inp!r} is neither an entity nor a law output")
+            declared_inputs = set(law.inputs)
+            declared_params = set(law.params)
+            for output, expression in law.expressions.items():
+                undeclared = sorted(expression.variables() - declared_inputs)
+                if undeclared:
+                    problems.append(
+                        f"law {law.name!r} output {output!r} uses undeclared inputs {undeclared}")
+                unbound = sorted(expression.parameters() - declared_params)
+                if unbound:
+                    problems.append(
+                        f"law {law.name!r} output {output!r} uses unbound parameters {unbound}")
+            used_params = set().union(*(expr.parameters() for expr in law.expressions.values()))
+            unused_params = sorted(declared_params - used_params)
+            if unused_params:
+                problems.append(
+                    f"law {law.name!r} declares unused parameters {unused_params}")
         if self.revision < 1:
             problems.append("revision must be at least 1")
         if self.status not in {"active", "invalidated", "superseded"}:

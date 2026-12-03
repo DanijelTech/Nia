@@ -1,11 +1,12 @@
 """Additive-noise nonlinear structural causal models.
 
 Each node is ``X = f(parents) + U`` with independent Gaussian noise ``U``.
-Because the noise is additive, abduction can be performed by conditioning on
-the evidence: the posterior over ``U`` is obtained by importance sampling from
-the prior with the evidence likelihood.  Counterfactuals then push that
-posterior through the mutilated model.  A separate multi-start optimization
-reports the MAP modes and their weights.
+Abduction is solved as a multi-start penalised least-squares problem with a
+weak prior: the evidence residuals dominate and the prior only breaks ties.
+The posterior over ``U`` is approximated by importance sampling from the prior
+with a Gaussian soft-evidence kernel whose width is the structural noise scale.
+This is an explicit approximation, not a full Bayesian posterior.  A separate
+multi-start optimisation reports the penalised modes and their weights.
 """
 from __future__ import annotations
 
@@ -125,7 +126,12 @@ class NonlinearSCM:
         for node, value in interventions.items():
             equations[node] = Const(float(value))
             noise[node] = 0.0
-        return NonlinearSCM(self.graph, equations, noise)
+        # An intervention removes every incoming edge of the target node.
+        # Keeping them would leave a mutilated graph that still claims the
+        # parents influence an externally fixed quantity.
+        edges = {(a, b) for a, b in self.graph.edges if b not in interventions}
+        mutilated = CausalGraph(self.graph.nodes, edges)
+        return NonlinearSCM(mutilated, equations, noise)
 
     def interventional_distribution(self, interventions: dict[str, float],
                                     n_samples: int = 4000,
@@ -145,7 +151,13 @@ class NonlinearSCM:
     def abduction(self, evidence: dict[str, float], n_starts: int = 16,
                   max_solutions: int = 8,
                   rng: np.random.Generator | None = None) -> list[AbductionSolution]:
-        """Multi-start MAP abduction over the additive noise vector."""
+        """Multi-start penalised least-squares abduction over the noise vector.
+
+        The evidence residuals are scaled by the structural noise, while the
+        prior term is deliberately weak (``prior_weight`` below).  The returned
+        modes therefore satisfy the evidence approximately and must not be read
+        as a full Bayesian MAP posterior.
+        """
         if not evidence:
             raise ValueError("abduction needs at least one evidence variable")
         for node in evidence:
@@ -196,7 +208,13 @@ class NonlinearSCM:
                                 n_samples: int = 20000, min_ess: float = 10.0,
                                 rng: np.random.Generator | None = None
                                 ) -> tuple[dict[str, np.ndarray], np.ndarray, float]:
-        """Importance-sampling posterior over additive noise given evidence."""
+        """Importance-sampling posterior over additive noise given evidence.
+
+        The evidence is treated as a Gaussian soft observation whose width is
+        the structural noise scale.  This is an approximation used by the
+        counterfactual estimator; ESS is returned so a poor approximation is
+        visible rather than hidden.
+        """
         if n_samples < 100:
             raise ValueError("n_samples must be at least 100")
         rng = rng or np.random.default_rng(0)
