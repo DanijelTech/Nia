@@ -21,6 +21,16 @@ from .reference import (
     load_trees_dataset, trees_schema,
 )
 from .registry import DatasetRecord, DatasetRegistry
+from .remote import (
+    HttpClientTransport,
+    HttpTransport,
+    RemoteDataset,
+    RemoteFetchError,
+    RemotePolicy,
+    RemoteSnapshot,
+    fetch_dataset,
+    validate_url,
+)
 from .schema import ColumnSpec, DatasetSchema
 
 __all__ = [
@@ -32,4 +42,7 @@ __all__ = [
     "DataResearchStep", "airfoil_schema", "available_datasets",
     "load_airfoil_dataset", "load_dataset", "load_trees_dataset", "trees_schema",
     "DatasetRecord", "DatasetRegistry", "ColumnSpec", "DatasetSchema",
+    "HttpClientTransport", "HttpTransport", "RemoteDataset",
+    "RemoteFetchError", "RemotePolicy", "RemoteSnapshot", "fetch_dataset",
+    "validate_url",
 ]

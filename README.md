@@ -366,6 +366,12 @@ uporabljajo referenčne resnice; shema, enote, meje in izvor so eksplicitni.
   `HistoricalDatasetAdapter` (ne more izvajati novih poskusov) in
   `CallableExperimentAdapter` (izvaja uporabniško podano eksperimentno
   funkcijo).
+- **Oddaljeni viri** (`remote.py`): strukturirani viri vstopajo samo prek
+  eksplicitnega allowlista gostiteljev (`RemotePolicy`, brez privzetega vira),
+  privzeto `https`, brez poverilnic, fragmentov, neprivzetih vrat in
+  preusmeritev, z trdo mejo `max_bytes`. Vsak sprejet prevzem ima SHA-256
+  odtis in čas UTC; telo se obdela v pomnilniku in se ne arhivira kot surov
+  podatek.
 - **Podatkovni krog** (`pipeline.py`): observe → validate → split → discover
   → select → falsify → calibrate → evaluate. Ker ni referenčne resnice,
   poroča samo razpoložljive člene (napoved, negotovost, kompleksnost,

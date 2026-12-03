@@ -236,6 +236,12 @@ engine.  It never uses a ground-truth mechanism to fit.
 - **Adapters** (`adapters.py`): simulation can generate and intervene;
   historical data can only be sampled; a callable adapter executes a real
   user-supplied experiment.  Capability is explicit in `can_intervene`.
+- **Remote evidence** (`remote.py`): structured sources enter only through an
+  explicit `RemotePolicy` host allowlist (there is no default), `https` by
+  default, with no credentials, fragments or non-default ports, no redirects,
+  a hard `max_bytes` and a content type that maps to a validated reader.  Each
+  accepted fetch carries a SHA-256 snapshot and a UTC timestamp; the body is
+  parsed in memory and is not archived as raw data.
 - **Pipeline** (`pipeline.py`): observe → validate → split → discover →
   select → falsify → calibrate → evaluate.  Selection uses BIC on the training
   fit; validation RMSE and posterior are reported.  Small cross-sectional

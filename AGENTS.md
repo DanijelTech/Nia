@@ -88,8 +88,9 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
-  SQLite registry, leakage checks, experiment adapters and the data-only
-  research pipeline; bundled real data lives in `nia/data/files/`.
+  bounded remote acquisition (`remote.py`), SQLite registry, leakage checks,
+  experiment adapters and the data-only research pipeline; bundled real data
+  lives in `nia/data/files/`.
 - `benchmarks/run.py` — deterministic baseline harness; `benchmarks/baseline.json`
   is the committed baseline artefact; `--check` compares functional metrics
   against it and fails on drift.  `benchmarks/budgets.json` holds an explicit
@@ -290,6 +291,11 @@ harder dataset where the simple grammar honestly fails the tolerance.
   test, fold 1 validation, rest train) so each split spans the full range.
 - `nia/data/files/` contains bundled real measurements with their source and
   citation in `README.md`; never replace them with synthetic data.
+- `nia.data.remote` has no default host: constructing `RemotePolicy` without an
+  explicit `allowed_hosts` set raises.  It rejects non-https schemes,
+  credentials, fragments, non-default ports, redirects, oversized bodies and
+  unknown content types.  A fetch is evidence with a SHA-256 snapshot, not a
+  licence to archive raw data; do not add a crawler or a default allowlist.
 - NIA-Bench thresholds are part of the contract. Do not loosen a threshold to
   hide a regression; change it only with a documented measurement reason.
 - Every NIA-Bench `TaskResult` must declare `category` explicitly
@@ -476,6 +482,7 @@ ODE fitting path stays wired and testable.
 | domains | `tests/test_domains.py` |
 | property invariants | `tests/test_properties.py` |
 | real data layer | `tests/test_data.py` |
+| remote evidence acquisition | `tests/test_remote.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |
