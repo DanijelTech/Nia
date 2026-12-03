@@ -11,12 +11,15 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from itertools import combinations
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..expression import Binary, Const, Expr, Param, Unary, Var, substitute
 from ..serialization import dist_to_dict
 from ..uncertainty import Distribution
 from .mechanism import Entity, Law, Mechanism, Relation, ValidityCondition
+
+if TYPE_CHECKING:
+    from .compression import CompressionResult
 
 
 def _entity_signature(entity: Entity) -> dict[str, Any]:
@@ -356,6 +359,30 @@ class MechanismNetwork:
         if mechanism_id in self._mechanisms:
             archived.append(self._mechanisms[mechanism_id])
         return archived
+
+    def compress(self, mechanism_id: str,
+                 design: list[dict[str, float]] | None = None,
+                 rtol: float = 1e-2, atol: float = 1e-9,
+                 invalidate_dependents: bool = True) -> "CompressionResult":
+        """Compress an active mechanism and install it as a new revision.
+
+        The candidate must be smaller and must reproduce the original
+        predictions on the design grid.  A rejected attempt leaves the network
+        unchanged.
+        """
+        from .compression import compress_mechanism
+
+        target = self.get(mechanism_id)
+        if target.status != "active":
+            raise ValueError("only active mechanisms can be compressed")
+        result = compress_mechanism(target, design, rtol, atol)
+        if not result.accepted:
+            return result
+        self.replace(mechanism_id, result.mechanism,
+                     reason="compressed by removing neutral parameters",
+                     invalidate_dependents=invalidate_dependents)
+        result.mechanism = self.get(mechanism_id)
+        return result
 
     def abstract(self, mechanism_id: str, inputs: list[str], outputs: list[str],
                  new_id: str | None = None,

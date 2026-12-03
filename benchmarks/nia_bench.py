@@ -6,9 +6,9 @@ Run from the repository root:
     python -m benchmarks.nia_bench --seed 0 --output benchmarks/nia_bench.json
 
 The suite covers prediction, causal adjustment, intervention, calibration,
-transfer, exploration, a real-data vertical slice, the five reference laws and
-the Phase 3 causal suite.  Each task has a fixed seed, a declared metric, a
-threshold and a machine-readable pass/fail result.
+transfer, exploration, mechanism compression, a real-data vertical slice, the
+five reference laws and the Phase 3 causal suite.  Each task has a fixed seed,
+a declared metric, a threshold and a machine-readable pass/fail result.
 """
 from __future__ import annotations
 
@@ -27,11 +27,12 @@ from nia.data.pipeline import DataResearchPipeline
 from nia.discovery import SymbolicModel, symbolic_regression
 from nia.discovery.symbolic import classify_form
 from nia.domains import IdealGasDomain, TabularDomain
+from nia.expression import Binary, Param, Var
 from nia.exploration import GaussianHypothesis, select_experiment
 from nia.metacognition import gaussian_calibration_report
 from nia.models import BayesianLinearRegression
 from nia.optimize import mechanism_intervention_error, normalized_rmse
-from nia.uncertainty import Distribution
+from nia.uncertainty import Distribution, Gaussian
 from benchmarks.causal_bench import run_causal_bench
 from benchmarks.law_bench import run_law_bench
 
@@ -245,6 +246,36 @@ def _real_data_task(seed: int) -> TaskResult:
     )
 
 
+def _compression_task(seed: int) -> TaskResult:
+    law = Law(
+        "redundant_ohm", ["V", "R"], ["I"],
+        {"I": Binary("mul", Param("a"), Binary("div", Var("V"), Var("R")))},
+        {"a": Gaussian([1.0], [[0.01]])}, form="ratio_law")
+    mechanism = Mechanism(
+        id="compression_bench", name="redundant Ohm", domain="electrical",
+        entities=[Entity("V"), Entity("R"), Entity("I")],
+        laws=[law], causal_edges=[("V", "I"), ("R", "I")],
+        validity_conditions=[ValidityCondition.positive("V"),
+                             ValidityCondition.positive("R")],
+        evidence_ids=["ev_compression"])
+    result = mechanism.compressed()
+    reduction = float(result.original_complexity - result.compressed_complexity)
+    error = result.max_relative_error if result.max_relative_error is not None else float("inf")
+    passed = bool(result.accepted and reduction >= 2.0 and error <= 1e-6)
+    return TaskResult(
+        "compression", "complexity_reduction", reduction, 2.0, passed,
+        {"accepted": result.accepted,
+         "original_complexity": result.original_complexity,
+         "compressed_complexity": result.compressed_complexity,
+         "removed_parameters": result.removed_parameters,
+         "max_relative_error": error,
+         "design_points": result.design_points,
+         "expression": str(result.mechanism.laws[0].expressions["I"])
+         if result.mechanism.laws else None},
+        category="understanding",
+    )
+
+
 def _laws_task(seed: int) -> TaskResult:
     result = run_law_bench(seed)
     failed = [task.name for task in result.tasks if not task.passed]
@@ -275,6 +306,7 @@ def run_benchmark(seed: int = 0) -> BenchResult:
         _calibration_task(seed),
         _transfer_task(seed),
         _exploration_task(seed),
+        _compression_task(seed),
         _real_data_task(seed),
         _laws_task(seed),
         _causal_phase3_task(seed),

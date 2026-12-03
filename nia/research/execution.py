@@ -367,6 +367,13 @@ class ResearchExecutor:
         if problems:
             return ResearchOutcome(question, "blocked",
                                    f"repaired mechanism is malformed: {problems}")
+        compression = repaired.compressed()
+        if compression.accepted:
+            repaired = compression.mechanism
+        problems = repaired.validate()
+        if problems:
+            return ResearchOutcome(question, "blocked",
+                                   f"compressed repaired mechanism is malformed: {problems}")
         evidence_id = self._next_evidence_id(mechanism.id)
         evidence = Evidence(
             id=evidence_id, source="research_executor",
@@ -385,7 +392,8 @@ class ResearchExecutor:
             f"repaired {mechanism.id} to revision {repaired.revision}",
             evidence_id,
             {"revision": repaired.revision, "fitted_r2": fitted,
-             "parameters": parameters, "invalidated_dependents": affected})
+             "parameters": parameters, "compression": compression.to_dict(),
+             "invalidated_dependents": affected})
 
     def _investigate_shared_structure(self, question: ResearchQuestion) -> ResearchOutcome:
         parts = question.target.split("|")

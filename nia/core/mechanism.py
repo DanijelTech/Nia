@@ -9,7 +9,7 @@ stay executable after reload.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -17,6 +17,9 @@ from ..expression import Expr
 from ..serialization import dist_from_dict as _dist_from_dict
 from ..serialization import dist_to_dict as _dist_to_dict
 from ..uncertainty import Distribution
+
+if TYPE_CHECKING:
+    from .compression import CompressionResult
 
 
 @dataclass
@@ -369,6 +372,14 @@ class Mechanism:
             for k, v in law.params.items():
                 out[f"{law.name}.{k}"] = v
         return out
+
+    def compressed(self, design: list[dict[str, float]] | None = None,
+                   rtol: float = 1e-2,
+                   atol: float = 1e-9) -> "CompressionResult":
+        """Return a smaller mechanism if neutral parameters can be removed safely."""
+        from .compression import compress_mechanism
+
+        return compress_mechanism(self, design, rtol, atol)
 
     def causal_parents(self, node: str) -> list[str]:
         return [a for a, b in self.causal_edges if b == node]

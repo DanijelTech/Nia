@@ -223,6 +223,17 @@ vsebina je podrejena preverjanju izvora, ne kopičenju podatkov. Faza 4 doda
 politiko minimalne zadostne dokazne sledi. Uspeh NIA se meri z razumevanjem,
 ne s količino shranjenih zapisov.
 
+### Kompresija razumevanja
+
+NIA ne hrani večjega modela, če manjši model pojasni isto. `Mechanism.compressed()`
+odstrani parameter, katerega 95% kredibilni interval vsebuje nevtralno vrednost
+(1 pri množenju/potenciranju, 0 pri seštevanju) in ki nastopa samo v tej
+nevtralni vlogi. Kandidat je sprejet le, če je strukturno manjši in na
+projektni mreži iz pogojev veljavnosti reproducira napovedi izvirnika znotraj
+tolerance. `MechanismNetwork.compress()` ga vstavi kot novo revizijo; neuspešen
+poskus pusti omrežje nespremenjeno. To je kompresija **modela zaradi
+razumevanja**, ne shrambe podatkov.
+
 ## Zaprti raziskovalni krog
 
 `nia/research/loop.py` izvaja desetstopenjski proces: osem faz iz vizije §6,
@@ -326,9 +337,10 @@ Priložena sta dva resnična dataseta z virom in citatom:
 
 ## NIA-Bench
 
-`benchmarks/nia_bench.py` je reproducibilni NIA-Bench z **9 nalogami**:
+`benchmarks/nia_bench.py` je reproducibilni NIA-Bench z **10 nalogami**:
 prediction, causality, intervention, calibration, transfer, exploration,
-real_data_trees, laws (5 referenčnih zakonov) in causal_phase3. Poročilo
+compression (odstranitev redundančnega parametra), real_data_trees, laws
+(5 referenčnih zakonov) in causal_phase3. Poročilo
 ločuje `measurement` in `understanding` ter objavi `understanding_pass_rate`,
 da napoved in kalibracija ne moreta dominirati nad razumevanjem. Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
 strojno berljiv PASS/FAIL. Rezultat se zapiše v `benchmarks/nia_bench.json`;
@@ -389,7 +401,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 191 testov, vključno s Hypothesis
+python -m pytest -q                  # 200 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -417,7 +429,7 @@ eksaktnost kontrafaktualne intervencije, serializacijo porazdelitev in
 d-separacijo na kanoničnih motivih. Podatkovni sloj (`tests/test_data.py`)
 pokriva shemo/enote, CSV/whitespace/Parquet/Arrow, register, leakage,
 adapterje ter oba resnična dataseta od začetka do konca. NIA-Bench
-(`tests/test_nia_bench.py`) preverja, da vseh 9 nalog ostane zelenih in da je
+(`tests/test_nia_bench.py`) preverja, da vseh 10 nalog ostane zelenih in da je
 poročilo deterministično ter JSON-varno. Faza 2 je pokrita s
 `tests/test_units.py`, `tests/test_parametric.py`, `tests/test_sindy.py` in
 `tests/test_law_bench.py`; Faza 3 z `tests/test_nonlinear.py`,
@@ -463,7 +475,7 @@ gotovost:
 - **Preprosta gramatika na resničnih podatkih.** Ista omejena simbolična
   gramatika se uporablja tudi na resničnih meritvah; na kompleksnih datasetih
   (npr. airfoil) lahko pošteno odpove. To je rezultat, ne skriti fallback.
-- **NIA-Bench.** To je 9-nalogni NIA-Bench, ne še javni benchmark z
+- **NIA-Bench.** To je 10-nalogni NIA-Bench, ne še javni benchmark z
   neodvisnimi zunanjimi datasetti in zgodovinskimi regresijskimi pragovi.
 - **Parametrična indukcija.** Faza 2 išče po omejeni knjižnici šablonov
   (potence, produkti potenc, eksponentne, sinusoidne, afine/kvadratne in
@@ -509,7 +521,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 191 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 200 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -517,7 +529,7 @@ GitHubu potrdi celotno matriko.
 Faza 1 je izvedena kot prvi vertikalni rez na resničnih podatkih: shema/enote,
 CSV/Parquet/Arrow, register s provenance, leakage preverjanja, adapterji in
 podatkovni krog. Na `trees` krog odkrije `Volume ≈ a · Girth²`; na `airfoil`
-preprosta gramatika pošteno odpove. NIA-Bench pokriva 9 nalog in je
+preprosta gramatika pošteno odpove. NIA-Bench pokriva 10 nalog in je
 del CI/preverjanja.
 
 Faza 2 je izvedena: večparametrska indukcija, dimenzijska analiza, SINDy ODE

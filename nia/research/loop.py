@@ -432,6 +432,9 @@ class ResearchLoop:
         self.memory.put_evidence(ev)
         if ev.id not in self._mechanism.evidence_ids:
             self._mechanism.evidence_ids.append(ev.id)
+        compression = self._mechanism.compressed()
+        if compression.accepted:
+            self._mechanism = compression.mechanism
         problems = self._mechanism.validate()
         if problems:
             raise RuntimeError(f"induced mechanism is malformed: {problems}")
@@ -489,6 +492,7 @@ class ResearchLoop:
                    {"mechanism_id": self._mechanism.id,
                     "complexity": self._mechanism.complexity(),
                     "promoted": self._mechanism.id in promoted,
+                    "compression": compression.to_dict(),
                     "prediction_points_checked": len(prediction_points),
                     "consistency": self._consistency.to_dict(),
                     "unit_consistency": unit_report.to_dict()})

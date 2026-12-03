@@ -7,14 +7,14 @@
         "total": 3
       },
       "understanding": {
-        "passed": 6,
-        "total": 6
+        "passed": 7,
+        "total": 7
       }
     },
     "failed": 0,
     "pass_rate": 1.0,
-    "passed": 9,
-    "total": 9,
+    "passed": 10,
+    "total": 10,
     "understanding_pass_rate": 1.0
   },
   "tasks": [
@@ -37,7 +37,7 @@
       "details": {
         "adjusted_effect": 1.0037576092944245,
         "naive_effect": 1.3335066771272945,
-        "std_error": 0.012763408268892077,
+        "std_error": 0.012763408268892076,
         "true_effect": 1.0
       },
       "metric": "adjusted_effect_error",
@@ -104,6 +104,25 @@
       "name": "exploration",
       "passed": true,
       "threshold": 2.5,
+      "value": 3.0
+    },
+    {
+      "category": "understanding",
+      "details": {
+        "accepted": true,
+        "compressed_complexity": 8,
+        "design_points": 9,
+        "expression": "(V div R)",
+        "max_relative_error": 0.0,
+        "original_complexity": 11,
+        "removed_parameters": [
+          "redundant_ohm.a"
+        ]
+      },
+      "metric": "complexity_reduction",
+      "name": "compression",
+      "passed": true,
+      "threshold": 2.0,
       "value": 3.0
     },
     {

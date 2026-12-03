@@ -341,6 +341,23 @@ understanding.  The implementation adds:
   `understanding` and reports `understanding_pass_rate`, so prediction and
   calibration cannot dominate the score.
 
+### 3.14 Mechanism compression
+
+`Mechanism.compressed()` / `MechanismNetwork.compress()` implement the first
+conservative compression step.  A parameter is removed only when:
+
+1. its 95% credible interval contains a neutral value (1 for
+   multiplication/power, 0 for addition), and
+2. every occurrence of the parameter in the law is in that neutral role, and
+3. the candidate mechanism is structurally smaller, and
+4. the candidate reproduces the original predictions on a design grid derived
+   from the mechanism's validity conditions within `rtol`.
+
+The compressed mechanism preserves entities, causal edges, evidence and
+predictions.  `MechanismNetwork.compress()` installs it as a new revision;
+a failed attempt leaves the network unchanged.  This is model compression for
+understanding, not data compression or storage scaling.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
@@ -360,9 +377,9 @@ Phase 0 locks the core with executable gates, not declarations:
 - **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
   the current hot paths.
 - **NIA-Bench** (`benchmarks/nia_bench.py` → `benchmarks/nia_bench.json`) runs
-  nine reproducible tasks: prediction, causal adjustment, intervention,
-  calibration, transfer, exploration, a real-data slice, the five-law suite
-  and the Phase 3 causal suite.  It reports `understanding_pass_rate` separately
+  ten reproducible tasks: prediction, causal adjustment, intervention,
+  calibration, transfer, exploration, mechanism compression, a real-data
+  slice, the five-law suite and the Phase 3 causal suite.  It reports `understanding_pass_rate` separately
   from measurement tasks.  A failing task makes the command exit non-zero.
 - **Law bench** (`benchmarks/law_bench.py` → `benchmarks/law_bench.json`) checks
   ideal gas, Ohm, Kepler, exponential decay and SINDy pendulum discovery.
