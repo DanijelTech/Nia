@@ -21,6 +21,7 @@ Environment=NIA_MAX_STEPS=5
 Environment=NIA_MAX_SECONDS=300
 ExecStart=/opt/nia/deploy/run-supervisor.sh
 Restart=on-failure
+RestartPreventExitStatus=2
 RestartSec=30
 KillSignal=SIGTERM
 TimeoutStopSec=360

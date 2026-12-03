@@ -63,6 +63,20 @@ def _configure_logging(log_file: Path | None, level: str,
         force=True)
 
 
+def _stop_file_guard(path: Path, clear: bool) -> bool:
+    """Refuse to start when a stop file is present, unless asked to clear it."""
+    if not path.exists():
+        return True
+    if clear:
+        path.unlink()
+        logger.info("removed existing stop file %s", path)
+        return True
+    logger.error(
+        "stop file %s exists; remove it before starting or pass --clear-stop",
+        path)
+    return False
+
+
 def parse_duration(value: str) -> float:
     """Parse ``30m``, ``1h``, ``6h``, ``1d`` or ``7d`` into seconds."""
     text = value.strip().lower()
@@ -107,11 +121,16 @@ def _build_sources(names: list[str], latitude: float, longitude: float,
 
 
 def _log_bootstrap(source_name: str, boot: Any) -> None:
-    logger.info("bootstrap %s: %d step(s)", source_name, len(boot.steps))
+    target = None
+    for step in boot.steps:
+        if step.name == "observe":
+            target = step.details.get("target")
+    label = f"{source_name} [target={target}]" if target else source_name
+    logger.info("bootstrap %s: %d step(s)", label, len(boot.steps))
     dropped = 0
     for step in boot.steps:
         logger.info("  bootstrap %s / %s: %s",
-                    source_name, step.name, step.summary)
+                    label, step.name, step.summary)
         if step.name == "observe":
             dropped = int(
                 step.details.get("metadata", {}).get("dropped_rows", 0))
@@ -136,7 +155,7 @@ def _log_bootstrap(source_name: str, boot: Any) -> None:
         logger.info("  metacognition: %s",
                     boot.metacognition.get("status_counts"))
     logger.info(
-        "bootstrapped %s%s", source_name,
+        "bootstrapped %s%s", label,
         (f" (dropped {dropped} rows with missing values)"
          if dropped else ""))
 
@@ -208,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--journal", type=Path, default=Path("nia_journal.sqlite"))
     parser.add_argument("--memory", type=Path, default=Path("nia_memory.sqlite"))
     parser.add_argument("--stop-file", type=Path, default=Path("NIA_STOP"))
+    parser.add_argument("--clear-stop", action="store_true",
+                        help="remove an existing stop file before starting")
     parser.add_argument("--log-file", type=Path, default=None,
                         help="optional rotating log file")
     parser.add_argument("--log-level", default="INFO",
@@ -227,6 +248,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.allow_external:
         logger.error("refusing to fetch remote sources without --allow-external")
+        return 2
+    if not _stop_file_guard(args.stop_file, args.clear_stop):
         return 2
     if args.duration is not None:
         try:

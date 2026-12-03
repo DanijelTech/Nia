@@ -212,10 +212,12 @@ python -m nia.supervise \
   --journal nia_journal.sqlite \
   --memory nia_memory.sqlite \
   --stop-file NIA_STOP \
+  --clear-stop \
   --log-file nia_supervisor.log \
   --log-level INFO
 ```
 
+`--clear-stop` odstrani morebitno staro `NIA_STOP` datoteko pred zagonom.
 Zaustavitev: `touch NIA_STOP` v drugi terminalski seji.
 
 ---
@@ -411,7 +413,11 @@ sudo /opt/nia/deploy/start.sh
 Za daljši neprekinjen blok povečaj `NIA_DURATION` (npr. `30d`).
 
 **Stop datoteka blokira zagon**
-`deploy/start.sh` jo odstrani. Ročno: `sudo rm -f /var/lib/nia/NIA_STOP`.
+Supervisor se ne zažene, če `NIA_STOP` obstaja; v logu piše
+`stop file ... exists`. `deploy/start.sh` jo odstrani. Ročno:
+`sudo rm -f /var/lib/nia/NIA_STOP`, ali za foreground dodaj `--clear-stop`.
+Sistemd enota ima `RestartPreventExitStatus=2`, zato blokada ne povzroči
+restart zanke.
 
 **Dva superviserja hkrati**
 Ne zaganjaj dveh procesov z istim `NIA_STATE`; SQLite bo zaklenjen. Uporabi

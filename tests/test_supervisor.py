@@ -5,7 +5,7 @@ import pytest
 from nia.research.autonomy import ResearchJournal
 from nia.research.scheduler import SchedulerResult
 from nia.research.supervisor import Supervisor
-from nia.supervise import parse_duration
+from nia.supervise import _stop_file_guard, parse_duration
 
 
 class FakeClock:
@@ -151,6 +151,16 @@ def test_parse_duration_supports_minutes_hours_and_days():
         parse_duration("7")
     with pytest.raises(ValueError):
         parse_duration("0h")
+
+
+def test_stop_file_guard_refuses_and_can_clear(tmp_path):
+    stop = tmp_path / "NIA_STOP"
+    assert _stop_file_guard(stop, False) is True
+    stop.write_text("stop", encoding="utf-8")
+    assert _stop_file_guard(stop, False) is False
+    assert stop.exists()
+    assert _stop_file_guard(stop, True) is True
+    assert not stop.exists()
 
 
 def test_supervisor_requires_a_bound():
