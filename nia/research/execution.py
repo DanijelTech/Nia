@@ -14,7 +14,7 @@ from typing import Any, Mapping, Protocol
 import numpy as np
 
 from ..core.evidence import Evidence
-from ..core.mechanism import Mechanism, Prediction
+from ..core.mechanism import Entity, Law, Mechanism, Prediction
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
 from .agenda import ResearchQuestion
@@ -60,6 +60,7 @@ class ResearchExecutor:
             "gather_evidence": self._gather_evidence,
             "derive_predictions": self._derive_predictions,
             "investigate_shared_structure": self._investigate_shared_structure,
+            "repair": self._repair,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -205,6 +206,94 @@ class ResearchExecutor:
             question, "completed",
             f"derived {len(generated)} falsifiable predictions for {mechanism.id}",
             details={"predictions": [prediction.to_dict() for prediction in generated]})
+
+    def _repair(self, question: ResearchQuestion) -> ResearchOutcome:
+        """Refit a mechanism from fresh observations and replace its revision."""
+        mechanism = self.network.get(question.target)
+        if self.adapter is None:
+            return ResearchOutcome(question, "blocked",
+                                   "repair requires an experiment adapter")
+        observed = self.adapter.observe(300, self.rng)
+        if not observed:
+            return ResearchOutcome(question, "blocked",
+                                   "adapter returned no observations for repair")
+        outputs = [output for law in mechanism.laws for output in law.outputs]
+        produced = set(outputs)
+        external = sorted({name for law in mechanism.laws for name in law.inputs
+                           if name not in produced})
+        missing = [name for name in external + outputs if name not in observed]
+        if missing:
+            return ResearchOutcome(
+                question, "blocked",
+                f"repair observations lack {missing}")
+        from ..discovery.parametric import select_parametric
+        from ..discovery.symbolic import classify_form
+
+        laws: list[Law] = []
+        fitted: dict[str, float] = {}
+        parameters: dict[str, Any] = {}
+        for output in outputs:
+            variables = {name: np.asarray(observed[name], dtype=float)
+                         for name in external}
+            target = np.asarray(observed[output], dtype=float)
+            try:
+                model = select_parametric(variables, target, max_params=3)
+            except Exception as exc:
+                return ResearchOutcome(
+                    question, "blocked",
+                    f"repair could not fit {output!r}: {exc}")
+            law = model.to_law(
+                f"{mechanism.id}_{output}_repair", external, output,
+                form=classify_form(model.expr))
+            laws.append(law)
+            fitted[output] = model.r2
+            parameters.update(model.params)
+        old_params = sorted({name for law in mechanism.laws for name in law.params})
+        new_params = sorted({name for law in laws for name in law.params})
+        unit_map = {name: unit for name, unit in mechanism.unit_map.items()
+                    if name in set(external) | set(outputs)}
+        if len(old_params) == 1 and len(new_params) == 1:
+            old_unit = mechanism.unit_map.get(old_params[0])
+            if old_unit is not None:
+                unit_map[new_params[0]] = old_unit
+        repaired = Mechanism(
+            id=mechanism.id,
+            name=mechanism.name,
+            domain=mechanism.domain,
+            description=f"Repaired {mechanism.id} from 300 fresh observations",
+            entities=[Entity(name) for name in dict.fromkeys(external + outputs)],
+            laws=laws,
+            causal_edges=[(name, output) for output in outputs for name in external],
+            validity_conditions=list(mechanism.validity_conditions),
+            predictions=[],
+            evidence_ids=list(mechanism.evidence_ids),
+            limitations=list(mechanism.limitations) + [
+                "repaired by refitting from fresh evidence; previous predictions retired"],
+            counter_evidence=list(mechanism.counter_evidence),
+            unit_map=unit_map,
+        )
+        problems = repaired.validate()
+        if problems:
+            return ResearchOutcome(question, "blocked",
+                                   f"repaired mechanism is malformed: {problems}")
+        evidence_id = self._next_evidence_id(mechanism.id)
+        evidence = Evidence(
+            id=evidence_id, source="research_executor",
+            description=f"repair evidence for {mechanism.id}",
+            data={name: np.asarray(values, dtype=float)
+                  for name, values in observed.items()},
+            context={"mechanism": mechanism.id, "rows": 300,
+                     "fitted_r2": fitted, "parameters": parameters})
+        self.memory.put_evidence(evidence)
+        repaired.evidence_ids.append(evidence_id)
+        affected = self.network.replace(
+            mechanism.id, repaired, reason="refit from fresh evidence")
+        return ResearchOutcome(
+            question, "completed",
+            f"repaired {mechanism.id} to revision {repaired.revision}",
+            evidence_id,
+            {"revision": repaired.revision, "fitted_r2": fitted,
+             "parameters": parameters, "invalidated_dependents": affected})
 
     def _investigate_shared_structure(self, question: ResearchQuestion) -> ResearchOutcome:
         parts = question.target.split("|")

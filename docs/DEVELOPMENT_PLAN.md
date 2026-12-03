@@ -71,10 +71,10 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 167 passed |
-| Čas testov | ~43 s |
-| Koda `nia/` | ~8.506 vrstic |
-| Testi `tests/` | ~2.382 vrstic |
+| Testi | 168 passed |
+| Čas testov | ~44 s |
+| Koda `nia/` | ~8.595 vrstic |
+| Testi `tests/` | ~2.413 vrstic |
 | Benchmarki `benchmarks/` | ~1.063 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
@@ -378,8 +378,9 @@ jedro razumevanja pred infrastrukturo.
 - [x] `check_mechanism_units()` in vključitev v raziskovalni krog.
 - [x] `ResearchAgenda` in `next_question` v rezultatu kroga.
 - [x] `ResearchExecutor` (`run_next` / `--execute-next`) izvede test napovedi,
-  zbiranje dokazov, izpeljavo napovedi ali preverjanje skupne strukture; brez
-  adapterja vrne `blocked`, ne ponaredka.
+  zbiranje dokazov, izpeljavo napovedi, preverjanje skupne strukture ali
+  popravilo z refitom in novo revizijo; brez adapterja vrne `blocked`, ne
+  ponaredka.
 - [x] `ResourceGovernor` (32 GB / 5 TB / 4 GB) in `MemoryStore.enforce_budget()`.
 - [x] NIA-Bench `measurement`/`understanding` in `understanding_pass_rate`.
 

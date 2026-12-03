@@ -313,9 +313,10 @@ understanding.  The implementation adds:
 - **Research agenda and execution.** `ResearchAgenda` ranks the next repair,
   evidence, prediction, uncertainty, conflict or shared-structure question from
   the network.  `ResearchExecutor` tests predictions, gathers evidence, derives
-  new falsifiable predictions and checks shared structure.  It returns
-  `blocked` when it lacks an adapter or a candidate model; it never fabricates
-  an experiment.  The loop reports `next_question` and can execute it with
+  new falsifiable predictions, checks shared structure and repairs a mechanism
+  by refitting it from fresh observations and replacing its revision.  It
+  returns `blocked` when it lacks an adapter or a candidate model; it never
+  fabricates an experiment.  The loop reports `next_question` and can execute it with
   `run_next()` / `--execute-next`.
 - **Resource governor.** `ResourceGovernor` enforces the 32 GB RAM / 5 TB disk /
   4 GB VRAM envelope; `MemoryStore.enforce_budget()` checks its footprint and

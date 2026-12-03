@@ -139,9 +139,9 @@ docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003)
 - `abstract()` simbolično eliminira notranje spremenljivke in ustvari
   eksplicitni vmesnik (npr. `x -> y -> z` v eno zakonito zvezo `z = f(x)`);
 - `ResearchExecutor` izvede naslednje vprašanje: testira napoved, zbere dokaze,
-  izpelje nove napovedi ali preveri skupno strukturo. Če vprašanje zahteva nov
-  kandidatni model ali razrešitev konflikta, vrne `blocked` z razlogom, ne
-  ponaredka.
+  izpelje nove napovedi, preveri skupno strukturo ali popravi model z refitom in
+  novo revizijo. Za razrešitev konflikta brez neodvisnega dokaza vrne `blocked`
+  z razlogom, ne ponaredka.
 
 Medpodročna podobnost ne primerja le oznak zakonov, ampak tudi kanonično obliko
 izrazov in brezdimenzijske skupine. Tako idealni plin in Ohmov zakon delita
@@ -384,7 +384,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 167 testov, vključno s Hypothesis
+python -m pytest -q                  # 168 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -503,7 +503,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 167 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 168 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.

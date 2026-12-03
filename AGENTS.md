@@ -69,8 +69,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/optimize/` — NIA* objective and component metrics.
 - `nia/research/` — falsification, the closed research loop, the deterministic
   `agenda.py` that chooses the next research question, and `execution.py`
-  that executes prediction tests, evidence gathering, prediction derivation
-  and shared-structure checks.
+  that executes prediction tests, evidence gathering, prediction derivation,
+  shared-structure checks and model repair by refitting.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
@@ -286,6 +286,9 @@ harder dataset where the simple grammar honestly fails the tolerance.
   an opaque score or an LLM.
 - `ResearchExecutor` must return `blocked` when it lacks an adapter, a
   candidate model or a conflict resolution; never fabricate an experiment.
+- Repair refits the mechanism from fresh observations, keeps the id, creates a
+  new revision and invalidates dependents.  It must not silently mutate the old
+  law in place.
 - `ResourceGovernor` defaults to the vision envelope; a smaller budget must be
   explicit in tests or callers.
 - `NonlinearSCM` assumes additive independent Gaussian noise.  Abduction uses

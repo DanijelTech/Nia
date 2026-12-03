@@ -1,5 +1,7 @@
 
-from nia.core.mechanism import Prediction
+import pytest
+
+from nia.core.mechanism import Mechanism, Prediction
 from nia.core.network import MechanismNetwork
 from nia.data.adapters import SimulationAdapter
 from nia.domains import IdealGasDomain, OhmDomain
@@ -81,3 +83,32 @@ def test_blocked_and_shared_structure_outcomes():
         "investigate_shared_structure", f"{gas.id}|{ohm.id}", 0.2, ""))
     assert shared.status == "completed"
     assert shared.details["score"] > 0.5
+
+
+def test_repair_refits_and_replaces_revision():
+    from nia.core.mechanism import Entity, Law
+    from nia.expression import Var
+
+    mechanism = _gas_mechanism()
+    mechanism.predictions[0].status = "refuted"
+    dependent = Mechanism(
+        id="consumer", name="consumer", domain="d",
+        entities=[Entity("P"), Entity("Q")],
+        laws=[Law("use", ["P"], ["Q"], {"Q": Var("P")})],
+        causal_edges=[("P", "Q")])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    network.add(dependent)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory, SimulationAdapter(IdealGasDomain()))
+    outcome = executor.execute(
+        ResearchQuestion("repair", mechanism.id, 1.0, ""))
+    assert outcome.status == "completed"
+    repaired = network.get(mechanism.id)
+    assert repaired.revision == 2
+    assert repaired.laws[0].form == "ratio_law"
+    assert float(repaired.laws[0].params["p0"].mean()[0]) == pytest.approx(
+        8.314, rel=0.01)
+    assert network.get("consumer").status == "invalidated"
+    assert len(network.history(mechanism.id)) == 2
+    assert outcome.evidence_id is not None
