@@ -43,6 +43,7 @@ class TaskResult:
     threshold: float
     passed: bool
     details: dict[str, Any] = field(default_factory=dict)
+    category: str = "understanding"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -51,6 +52,7 @@ class TaskResult:
             "value": self.value,
             "threshold": self.threshold,
             "passed": self.passed,
+            "category": self.category,
             "details": self.details,
         }
 
@@ -63,11 +65,21 @@ class BenchResult:
     def summary(self) -> dict[str, Any]:
         total = len(self.tasks)
         passed = sum(1 for task in self.tasks if task.passed)
+        categories: dict[str, dict[str, int]] = {}
+        for task in self.tasks:
+            bucket = categories.setdefault(task.category, {"total": 0, "passed": 0})
+            bucket["total"] += 1
+            bucket["passed"] += int(task.passed)
+        understanding = [task for task in self.tasks if task.category == "understanding"]
+        understanding_passed = sum(1 for task in understanding if task.passed)
         return {
             "total": total,
             "passed": passed,
             "failed": total - passed,
             "pass_rate": passed / total if total else 0.0,
+            "by_category": categories,
+            "understanding_pass_rate": (understanding_passed / len(understanding)
+                                        if understanding else 0.0),
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -115,6 +127,7 @@ def _prediction_task(seed: int) -> TaskResult:
         "prediction", "normalized_rmse", error, 0.05, error <= 0.05,
         {"expression": str(model.expr), "r2": model.r2,
          "n_train": 400, "n_holdout": 400},
+        category="measurement",
     )
 
 
@@ -171,6 +184,7 @@ def _calibration_task(seed: int) -> TaskResult:
         "calibration", "ece", report.ece, 0.05, report.ece <= 0.05,
         {"empirical_coverage": report.empirical_coverage,
          "n_calibration": report.n},
+        category="measurement",
     )
 
 
@@ -225,6 +239,7 @@ def _real_data_task(seed: int) -> TaskResult:
         {"falsification_passed": falsification_passed,
          "ece": float(result.calibration["ece"]),
          "expression": result.mechanism.description if result.mechanism else None},
+        category="measurement",
     )
 
 

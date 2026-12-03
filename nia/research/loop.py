@@ -16,7 +16,8 @@ import numpy as np
 from ..causal.discovery import pc_algorithm
 from ..causal.graph import CausalGraph
 from ..consistency.checker import (
-    Conflict, ConsistencyReport, check_mechanisms, check_prediction_agreement,
+    Conflict, ConsistencyReport, check_mechanism_units, check_mechanisms,
+    check_prediction_agreement,
 )
 from ..core.evidence import Evidence
 from ..core.mechanism import Entity, Law, Mechanism, Prediction, ValidityCondition
@@ -44,7 +45,9 @@ from ..optimize.objective import (
     predict_rows,
     structural_hamming_distance,
 )
+from ..resources import ResourceGovernor
 from ..uncertainty import Distribution
+from .agenda import ResearchAgenda
 from .falsification import FalsificationReport, falsify, falsify_against_data
 
 
@@ -70,6 +73,7 @@ class ResearchResult:
     metacognition: dict[str, Any] | None = None
     falsification: dict[str, Any] | None = None
     shared_structure: dict[str, Any] | None = None
+    next_question: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -83,6 +87,7 @@ class ResearchResult:
             "metacognition": self.metacognition,
             "falsification": self.falsification,
             "shared_structure": self.shared_structure,
+            "next_question": self.next_question,
         }
 
 
@@ -99,6 +104,7 @@ class ResearchLoop:
         n_per_env: int = 150,
         n_envs: int = 4,
         n_init: int = 40,
+        governor: ResourceGovernor | None = None,
     ):
         self.domain = domain
         self.memory = memory or MemoryStore()
@@ -110,6 +116,7 @@ class ResearchLoop:
         self.n_per_env = n_per_env
         self.n_envs = n_envs
         self.n_init = n_init
+        self.governor = governor or ResourceGovernor()
         self._reference_ids: list[str] = []
         for reference in (OhmDomain().ground_truth_mechanism(),
                           IdealGasDomain().ground_truth_mechanism()):
@@ -142,12 +149,14 @@ class ResearchLoop:
         self._metacognition: dict[str, Any] | None = None
         self._transfer_error: float | None = None
         self._shared: SharedStructure | None = None
+        self._next_question: dict[str, Any] | None = None
 
     def _step(self, name: str, summary: str, details: dict[str, Any]) -> None:
         self._steps.append(ResearchStep(name, summary, details))
 
     # -- 1. observation ------------------------------------------------------
     def observe(self) -> None:
+        self.memory.enforce_budget(self.governor)
         d = self.domain
         self._train = d.sample(self.n_train, self.rng)
         self._holdout = d.sample(self.n_holdout, self.rng)
@@ -405,6 +414,7 @@ class ResearchLoop:
         self.memory.put_mechanism(self._mechanism, tier=3, salience=salience,
                                   provenance=self.domain.name)
         promoted = self.memory.promote_supported(min_evidence=1)
+        self.memory.enforce_budget(self.governor)
         gt_claims = self._gt.parameter_distributions()
         canonical = {}
         for key in self._mechanism.parameter_distributions():
@@ -439,6 +449,9 @@ class ResearchLoop:
         self._consistency = ConsistencyReport(
             list(unique.values()), claim_report.checked_claims, checked_pairs,
             checked_predictions=len(prediction_points))
+        unit_report = check_mechanism_units([self._mechanism, self._gt])
+        if not unit_report.is_consistent:
+            self._mechanism.limitations.append("unit consistency check failed")
         self._step("update",
                    f"stored mechanism {self._mechanism.id!r} (promoted={self._mechanism.id in promoted}); "
                    f"consistency with independent reference = {self._consistency.is_consistent}",
@@ -446,7 +459,8 @@ class ResearchLoop:
                     "complexity": self._mechanism.complexity(),
                     "promoted": self._mechanism.id in promoted,
                     "prediction_points_checked": len(prediction_points),
-                    "consistency": self._consistency.to_dict()})
+                    "consistency": self._consistency.to_dict(),
+                    "unit_consistency": unit_report.to_dict()})
 
     # -- 8. generalisation ---------------------------------------------------
     def generalize(self) -> None:
@@ -546,6 +560,8 @@ class ResearchLoop:
         self.update()
         self.generalize()
         objective = self.evaluate()
+        question = ResearchAgenda(self.network, self._consistency).next_question()
+        self._next_question = None if question is None else question.to_dict()
         assert self._mechanism is not None
         assert self._posterior is not None
         assert self._calibration is not None
@@ -565,4 +581,5 @@ class ResearchLoop:
             falsification=self._falsification.to_dict(),
             shared_structure={"score": self._shared.score,
                               "forms": sorted(self._shared.common_law_forms),
-                              "explanation": self._shared.explanation})
+                              "explanation": self._shared.explanation},
+            next_question=self._next_question)

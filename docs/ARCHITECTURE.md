@@ -1,8 +1,9 @@
 # NIA architecture: vision-to-code map
 
-This document is the authoritative map between the NIA vision and the
-implementation. If the code and this document disagree, the code is wrong or
-the document is stale; both must be fixed together.
+This document is the map between the NIA vision and the implementation.
+`docs/VISION.md` is the supreme direction; this document explains how the code
+serves it. If the code and this document disagree, the code is wrong or the
+document is stale; both must be fixed together.
 
 ## 1. The sixteen architectural rules
 
@@ -21,9 +22,9 @@ the document is stale; both must be fixed together.
 | 11 | Recognise the unknown | `metacognition/novelty.py` (`NoveltyDetector`, `assess`); OOD status is `unknown`. |
 | 12 | Plan exploration | `exploration/active.py` expected information gain; `plan` stage. |
 | 13 | Connect domains | `core/network.py` `find_shared_structure`, `cross_domain_links`; `classify_form`. |
-| 14 | Preserve evidence provenance | `core/evidence.py`; `memory/store.py` links and `provenance_closure`. |
-| 15 | Respect limited resources | Bounded symbolic grammar; SQLite storage; working-memory capacity eviction. |
-| 16 | Change and replace own models | `MechanismNetwork.compose/remove`; memory `supersedes`; loop `update`. |
+| 14 | Preserve evidence provenance | `core/evidence.py`; `memory/store.py` links and `provenance_closure`; unit maps in `Mechanism.unit_map`. |
+| 15 | Respect limited resources | `resources.py` budgets; bounded symbolic grammar; SQLite storage; working-memory capacity eviction. |
+| 16 | Change and replace own models | `MechanismNetwork.replace/invalidate/history`; memory `supersedes`; loop `update`. |
 
 ## 2. Data flow
 
@@ -287,6 +288,34 @@ Phase 3 extends causal reasoning beyond the linear-Gaussian case:
   counterfactual error, front-door/IV detection and estimation, and sensitivity
   bounds with known ground truth.
 
+### 3.13 Mechanism network v2, semantic consistency, agenda and resources
+
+The vision requires mechanisms to be connected, revisable and subordinate to
+understanding.  The implementation adds:
+
+- **Revision and invalidation.** `Mechanism` carries `revision`, `status`,
+  `supersedes`, `invalidated_by` and `unit_map`.  `MechanismNetwork.replace()`
+  keeps the id, increments the revision, archives the old model and recursively
+  invalidates dependent mechanisms.  `history()` exposes the archive.
+- **Queries and hierarchy.** `producers_of()`, `explain()` and `hierarchy()`
+  answer which mechanisms produce a quantity, what they depend on, and which
+  composites contain which parts.
+- **Deeper analogy.** `find_shared_structure()` combines law forms, causal
+  motifs and canonical expression shapes (variable/parameter names abstracted),
+  so surface form alone is not enough.
+- **Unit-aware consistency.** `check_mechanism_units()` validates every law of a
+  mechanism with a declared `unit_map`; missing or mismatched units are
+  reported, not ignored.
+- **Research agenda.** `ResearchAgenda` ranks the next repair, evidence,
+  prediction, uncertainty, conflict or shared-structure question from the
+  network.  The loop reports `next_question`.
+- **Resource governor.** `ResourceGovernor` enforces the 32 GB RAM / 5 TB disk /
+  4 GB VRAM envelope; `MemoryStore.enforce_budget()` checks its footprint and
+  the research loop uses the default governor.
+- **Understanding-aware benchmark.** NIA-Bench tags tasks as `measurement` or
+  `understanding` and reports `understanding_pass_rate`, so prediction and
+  calibration cannot dominate the score.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
@@ -307,8 +336,8 @@ Phase 0 locks the core with executable gates, not declarations:
 - **NIA-Bench** (`benchmarks/nia_bench.py` → `benchmarks/nia_bench.json`) runs
   nine reproducible tasks: prediction, causal adjustment, intervention,
   calibration, transfer, exploration, a real-data slice, the five-law suite
-  and the Phase 3 causal suite.  A failing task makes the command exit
-  non-zero.
+  and the Phase 3 causal suite.  It reports `understanding_pass_rate` separately
+  from measurement tasks.  A failing task makes the command exit non-zero.
 - **Law bench** (`benchmarks/law_bench.py` → `benchmarks/law_bench.json`) checks
   ideal gas, Ohm, Kepler, exponential decay and SINDy pendulum discovery.
 - **Causal bench** (`benchmarks/causal_bench.py` → `benchmarks/causal_bench.json`)

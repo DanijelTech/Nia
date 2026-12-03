@@ -13,6 +13,12 @@ Mehanizem mora znati napovedovati pod spremenjenimi pogoji, podpirati
 intervencije in kontrafaktuale ter razkriti, kje ni veljaven. Model, ki samo
 reproducira podatke, na katerih je bil prilagojen, je zavrnjen.
 
+> **Vrhovna usmeritev:** `docs/VISION.md`. NIA ne sme biti sistem, ki ve čim
+> več o svetu; biti mora sistem, ki razume, zakaj in kako svet obstaja ter
+> deluje. Podatki so dokazno gradivo, napoved ni dokaz razumevanja, benchmark
+> ni namen. Če koda ali načrt odstopata od vizije, se popravi koda ali načrt —
+> ne vizija.
+
 ## Kaj je implementirano
 
 Ta repozitorij je popolna, izvedljiva Python implementacija jedra
@@ -98,16 +104,19 @@ nia/
   consistency/         preverjanje trditev in napovedi med mehanizmi
   memory/              štiristopenjska shramba SQLite z iskanjem in promocijo
   optimize/            ciljna funkcija NIA* in vseh osem členov napake
-  research/            falsifikacija in zaprti raziskovalni krog
+  research/            falsifikacija, zaprti raziskovalni krog in agenda
+                       naslednjega raziskovalnega vprašanja
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
   data/                resnični podatki: shema/enote, CSV/Parquet/Arrow, registry,
                        leakage, adapterji in podatkovni raziskovalni krog
+  resources.py         izvršljivi proračuni 32 GB RAM / 5 TB disk / 4 GB VRAM
   __main__.py          vstopna točka CLI
 
 benchmarks/            baseline (run.py), profiling (profile.py), NIA-Bench
                        (nia_bench.py), law bench in causal bench
 .github/workflows/     CI za Python 3.11–3.13: pytest, pyflakes, mypy
-docs/adr/              arhitekturne odločitve (ADR-0001-baseline.md)
+docs/VISION.md         vrhovna vizija in smer projekta
+docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003)
 ```
 
 ### Mehanizem
@@ -284,7 +293,9 @@ Priložena sta dva resnična dataseta z virom in citatom:
 
 `benchmarks/nia_bench.py` je reproducibilni skeleton z **9 nalogami**:
 prediction, causality, intervention, calibration, transfer, exploration,
-real_data_trees, laws (5 referenčnih zakonov) in causal_phase3. Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
+real_data_trees, laws (5 referenčnih zakonov) in causal_phase3. Poročilo
+ločuje `measurement` in `understanding` ter objavi `understanding_pass_rate`,
+da napoved in kalibracija ne moreta dominirati nad razumevanjem. Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
 strojno berljiv PASS/FAIL. Rezultat se zapiše v `benchmarks/nia_bench.json`;
 ukaz vrne ne-nič, če katera naloga pade.
 
@@ -343,7 +354,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 150 testov, vključno s Hypothesis
+python -m pytest -q                  # 160 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -462,7 +473,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 150 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 160 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -479,5 +490,11 @@ nihalo).
 
 Faza 3 je izvedena: aditivno-šumni nelinearni SCM, multi-start abdukcija,
 importance-sampling kontrafaktuali, front-door/IV identifikacija in meje
-občutljivosti. Naslednja stopnja je Faza 4: pomnilnik in dokazi v velikem
-obsegu (DuckDB/Parquet, provenance, 10M+ zapisov).
+občutljivosti.
+
+Sledi uskladitev z vrhovno vizijo: `docs/VISION.md` je zakon; mreža mehanizmov
+ima revizije, arhiv in propagacijo invalidacije; medpodročna podobnost uporablja
+tudi obliko izrazov; konsistenca preverja enote; `ResearchAgenda` izbere
+naslednje raziskovalno vprašanje; `ResourceGovernor` izvršuje 32 GB / 5 TB /
+4 GB; NIA-Bench poroča `understanding_pass_rate`. Faza 4 (DuckDB/Parquet) je
+infrastruktura, podrejena temu jedru razumevanja.

@@ -12,7 +12,11 @@ def test_nia_bench_has_required_tasks_and_passes():
         "causal_phase3"]
     assert len(names) >= 3
     assert all(task.passed for task in result.tasks)
-    assert result.summary()["failed"] == 0
+    summary = result.summary()
+    assert summary["failed"] == 0
+    assert summary["understanding_pass_rate"] == 1.0
+    assert "measurement" in summary["by_category"]
+    assert summary["by_category"]["understanding"]["passed"] >= 5
 
 
 def test_nia_bench_is_deterministic_and_json_safe():

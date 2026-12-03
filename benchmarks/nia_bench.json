@@ -1,13 +1,25 @@
 {
   "seed": 0,
   "summary": {
+    "by_category": {
+      "measurement": {
+        "passed": 3,
+        "total": 3
+      },
+      "understanding": {
+        "passed": 6,
+        "total": 6
+      }
+    },
     "failed": 0,
     "pass_rate": 1.0,
     "passed": 9,
-    "total": 9
+    "total": 9,
+    "understanding_pass_rate": 1.0
   },
   "tasks": [
     {
+      "category": "measurement",
       "details": {
         "expression": "(a mul (T div V))",
         "n_holdout": 400,
@@ -21,6 +33,7 @@
       "value": 8.985486591112998e-06
     },
     {
+      "category": "understanding",
       "details": {
         "adjusted_effect": 1.0037576092944245,
         "naive_effect": 1.3335066771272945,
@@ -34,6 +47,7 @@
       "value": 0.00375760929442448
     },
     {
+      "category": "understanding",
       "details": {
         "expression": "(a mul (T div V))",
         "intervention": {
@@ -48,6 +62,7 @@
       "value": 2.782870466249295e-07
     },
     {
+      "category": "measurement",
       "details": {
         "empirical_coverage": [
           0.53,
@@ -64,6 +79,7 @@
       "value": 0.02124999999999999
     },
     {
+      "category": "understanding",
       "details": {
         "expression": "(a mul (T div V))",
         "n_shifted": 400
@@ -75,6 +91,7 @@
       "value": 9.686287850597006e-06
     },
     {
+      "category": "understanding",
       "details": {
         "best_eig": 0.6847787383043282,
         "candidate_eig": [
@@ -90,6 +107,7 @@
       "value": 3.0
     },
     {
+      "category": "measurement",
       "details": {
         "ece": 0.28750000000000003,
         "expression": "Symbolically induced law from real measurements: (a mul (Girth mul Girth))",
@@ -102,6 +120,7 @@
       "value": 0.2655493774645931
     },
     {
+      "category": "understanding",
       "details": {
         "failed": [],
         "summary": {
@@ -208,6 +227,7 @@
       "value": 0.0
     },
     {
+      "category": "understanding",
       "details": {
         "failed": [],
         "summary": {

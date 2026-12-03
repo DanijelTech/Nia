@@ -60,6 +60,9 @@ def _human_report(result: ResearchResult) -> str:
     lines.append(f"Cross-domain structure: {result.shared_structure['forms']} "
                  f"(score {result.shared_structure['score']:.2f})")
     lines.append(f"Metacognition: {result.metacognition['status_counts']}")
+    if result.next_question is not None:
+        lines.append(f"Next research question: {result.next_question['kind']} "
+                     f"-> {result.next_question['target']}")
     return "\n".join(lines)
 
 

@@ -1,0 +1,109 @@
+"""Autonomous research agenda: choose the next question from the network.
+
+The agenda is deterministic and rule-based.  It inspects mechanism status,
+evidence, predictions, parameter uncertainty, cross-domain similarity and
+unresolved consistency conflicts, then ranks the next research actions.  No
+language model or opaque heuristic is involved.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..consistency.checker import ConsistencyReport
+from ..core.network import MechanismNetwork
+
+
+@dataclass
+class ResearchQuestion:
+    kind: str
+    target: str
+    score: float
+    rationale: str
+    details: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"kind": self.kind, "target": self.target, "score": self.score,
+                "rationale": self.rationale, "details": self.details}
+
+
+class ResearchAgenda:
+    def __init__(self, network: MechanismNetwork,
+                 consistency: ConsistencyReport | None = None,
+                 uncertainty_threshold: float = 0.2,
+                 missing_link_threshold: float = 0.5) -> None:
+        self.network = network
+        self.consistency = consistency or ConsistencyReport([], 0, 0)
+        self.uncertainty_threshold = uncertainty_threshold
+        self.missing_link_threshold = missing_link_threshold
+
+    def questions(self) -> list[ResearchQuestion]:
+        questions: list[ResearchQuestion] = []
+        for mechanism in self.network.all():
+            if mechanism.status == "invalidated":
+                questions.append(ResearchQuestion(
+                    "repair", mechanism.id, 1.0,
+                    f"mechanism {mechanism.id!r} is invalidated and must be repaired",
+                    {"invalidated_by": mechanism.invalidated_by}))
+            if not mechanism.evidence_ids:
+                questions.append(ResearchQuestion(
+                    "gather_evidence", mechanism.id, 0.8,
+                    f"mechanism {mechanism.id!r} has no recorded evidence",
+                    {"limitations": list(mechanism.limitations)}))
+            untested = [p.statement for p in mechanism.predictions if p.status == "untested"]
+            if untested:
+                questions.append(ResearchQuestion(
+                    "test_prediction", mechanism.id, 0.75,
+                    f"mechanism {mechanism.id!r} has untested predictions",
+                    {"predictions": untested}))
+            if not mechanism.predictions:
+                questions.append(ResearchQuestion(
+                    "derive_predictions", mechanism.id, 0.6,
+                    f"mechanism {mechanism.id!r} has no falsifiable predictions",
+                    {}))
+            uncertainty = []
+            for name, distribution in mechanism.parameter_distributions().items():
+                mean = float(distribution.mean()[0])
+                std = float(distribution.std()[0])
+                if abs(mean) > 1e-12:
+                    uncertainty.append((name, std / abs(mean)))
+            if uncertainty:
+                worst = max(uncertainty, key=lambda item: item[1])
+                if worst[1] > self.uncertainty_threshold:
+                    questions.append(ResearchQuestion(
+                        "reduce_uncertainty", mechanism.id,
+                        min(0.9, worst[1] / (2.0 * self.uncertainty_threshold)),
+                        f"parameter {worst[0]!r} of {mechanism.id!r} has relative "
+                        f"uncertainty {worst[1]:.3g}",
+                        {"parameter": worst[0], "relative_uncertainty": worst[1]}))
+        if not self.consistency.is_consistent:
+            for conflict in self.consistency.conflicts:
+                questions.append(ResearchQuestion(
+                    "resolve_conflict", conflict.quantity, 1.0,
+                    conflict.explanation,
+                    {"claim_a": conflict.claim_a, "claim_b": conflict.claim_b,
+                     "z_score": conflict.z_score}))
+        active = [m for m in self.network.all() if m.status == "active"]
+        for i, first in enumerate(active):
+            for second in active[i + 1:]:
+                if first.domain == second.domain:
+                    continue
+                shared = self.network.find_shared_structure(first.id, second.id)
+                if 0.2 <= shared.score < self.missing_link_threshold:
+                    questions.append(ResearchQuestion(
+                        "investigate_shared_structure", f"{first.id}|{second.id}",
+                        self.missing_link_threshold - shared.score,
+                        f"possible shared principle between {first.id!r} and "
+                        f"{second.id!r} is not yet established",
+                        {"score": shared.score,
+                         "forms": sorted(shared.common_law_forms),
+                         "shapes": sorted(shared.common_expression_shapes)}))
+        questions.sort(key=lambda question: (-question.score, question.target, question.kind))
+        return questions
+
+    def next_question(self) -> ResearchQuestion | None:
+        questions = self.questions()
+        return questions[0] if questions else None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"questions": [question.to_dict() for question in self.questions()]}

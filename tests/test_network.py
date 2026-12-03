@@ -126,3 +126,64 @@ def test_remove_cleans_composition_edges():
     net.add(a)
     net.remove(a.id)
     assert a.id not in net
+
+
+def _chain_mechanism(mid: str, source: str, target: str) -> Mechanism:
+    law = Law("law_" + mid, [source], [target],
+              {target: Var(source)})
+    return Mechanism(id=mid, name=mid, domain="d",
+                     entities=[Entity(source), Entity(target)],
+                     laws=[law], causal_edges=[(source, target)],
+                     evidence_ids=["ev_" + mid])
+
+
+def test_replace_versions_and_invalidates_dependents():
+    net = MechanismNetwork()
+    base = _chain_mechanism("base", "x", "y")
+    dependent = _chain_mechanism("dependent", "y", "z")
+    net.add(base)
+    net.add(dependent)
+    replacement = _chain_mechanism("base", "x", "y")
+    affected = net.replace("base", replacement, reason="corrected coefficient")
+    assert affected == ["base", "dependent"]
+    assert replacement.revision == 2
+    assert replacement.supersedes == "base"
+    assert net.get("dependent").status == "invalidated"
+    history = net.history("base")
+    assert len(history) == 2
+    assert history[0].status == "superseded"
+    assert history[1].revision == 2
+
+
+def test_explain_and_hierarchy():
+    net = MechanismNetwork()
+    base = _chain_mechanism("base", "x", "y")
+    dependent = _chain_mechanism("dependent", "y", "z")
+    net.add(base)
+    net.add(dependent)
+    explanation = net.explain("y")
+    assert explanation["producers"] == ["base"]
+    assert explanation["dependencies"]["base"] == ["base"]
+    assert explanation["evidence"] == ["ev_base"]
+    composite = net.compose("both", "both", ["base", "dependent"])
+    assert net.hierarchy()["both"] == ["base", "dependent"]
+    assert composite.id == "both"
+
+
+def test_shared_structure_uses_expression_shapes():
+    ratio_a = _collider(product=False)
+    ratio_b = _collider(product=False)
+    ratio_b.id = "ratio_b"
+    ratio_b.domain = "other"
+    product = _collider(product=True)
+    product.id = "product"
+    product.domain = "third"
+    net = MechanismNetwork()
+    net.add(ratio_a)
+    net.add(ratio_b)
+    net.add(product)
+    same = net.find_shared_structure(ratio_a.id, ratio_b.id)
+    different = net.find_shared_structure(ratio_a.id, product.id)
+    assert same.common_expression_shapes
+    assert same.score > different.score
+    assert same.score > 0.9

@@ -46,3 +46,28 @@ def test_prediction_agreement():
     c = _law_mechanism("c", 5.0)
     assert check_prediction_agreement(a, b, {"x": 1.0}).is_consistent
     assert not check_prediction_agreement(a, c, {"x": 1.0}).is_consistent
+
+
+def test_mechanism_unit_consistency():
+    from nia.consistency import check_mechanism_units
+
+    law = Law("ideal_gas", ["T", "V"], ["P"],
+              {"P": Binary("mul", Param("k"), Binary("div", Var("T"), Var("V")))},
+              {"k": Gaussian([8.314], [[0.01]])})
+    mechanism = Mechanism(
+        id="gas", name="gas", domain="thermodynamics",
+        entities=[Entity("T"), Entity("V"), Entity("P")],
+        laws=[law], causal_edges=[("T", "P"), ("V", "P")],
+        unit_map={"T": "K", "V": "m^3", "P": "Pa", "k": "J/K"})
+    report = check_mechanism_units([mechanism])
+    assert report.is_consistent
+    assert report.checked_laws == 1
+
+    mechanism.unit_map["V"] = "m"
+    report = check_mechanism_units([mechanism])
+    assert not report.is_consistent
+    assert any(f.kind == "unit_mismatch" for f in report.findings)
+
+    del mechanism.unit_map["k"]
+    report = check_mechanism_units([mechanism])
+    assert any(f.kind == "missing_units" for f in report.findings)

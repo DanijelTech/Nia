@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 150 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 160 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -53,7 +53,9 @@ commita.
 - večparametrska parametrična regresija, dimenzijska analiza in SINDy
   (`nia/discovery/parametric.py`, `units.py`, `sindy.py`, `selection.py`),
 - aditivno-šumni nelinearni SCM, abdukcija, front-door/IV identifikacija in
-  meje občutljivosti (`nia/causal/nonlinear.py`, `identification.py`).
+  meje občutljivosti (`nia/causal/nonlinear.py`, `identification.py`),
+- vrhovna vizija (`docs/VISION.md`), revizije in invalidacija mehanizmov,
+  enotna konsistenca, raziskovalna agenda in resource governor.
 
 ### 1.2 Kar še ne obstaja
 
@@ -69,11 +71,11 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 150 passed |
+| Testi | 160 passed |
 | Čas testov | ~43 s |
-| Koda `nia/` | ~7.555 vrstic |
-| Testi `tests/` | ~2.032 vrstic |
-| Benchmarki `benchmarks/` | ~1.048 vrstic |
+| Koda `nia/` | ~8.005 vrstic |
+| Testi `tests/` | ~2.224 vrstic |
+| Benchmarki `benchmarks/` | ~1.063 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
 | Krog `ideal_gas` | NIA* = 0.2542 |
@@ -327,7 +329,7 @@ sintetičnih domenah.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah — *permutacijski
   test na šumu vrne guard=False.*
 - Negotovost parametrov kalibrirana — *3σ test pokrije resnične parametre.*
-- Brez regresije na obstoječih 117 testih — *zdaj 150 testov, vsi zeleni.*
+- Brez regresije na obstoječih 117 testih — *zdaj 160 testov, vsi zeleni.*
 
 **Odvisnosti:** Faza 1, W3, W9.
 
@@ -357,6 +359,32 @@ sintetičnih domenah.
 - Linearni testi ostanejo nespremenjeni — *obstoječi SCM testi zeleni.*
 
 **Odvisnosti:** Faza 2, W2, W9.
+
+### Faza 3.5 — Uskladitev z vrhovno vizijo
+
+**Status:** izvedeno.
+
+**Cilj:** odstraniti odmik od vrhovne vizije (`docs/VISION.md`) in narediti
+jedro razumevanja pred infrastrukturo.
+
+**Dobavnine:**
+- [x] `docs/VISION.md` kot vrhovna, nezamenljiva usmeritev.
+- [x] `Mechanism` revizije/status/unit_map in `MechanismNetwork.replace()`,
+  `invalidate()`, `history()`, `explain()`, `hierarchy()`.
+- [x] Globja medpodročna podobnost prek kanonične oblike izrazov.
+- [x] `check_mechanism_units()` in vključitev v raziskovalni krog.
+- [x] `ResearchAgenda` in `next_question` v rezultatu kroga.
+- [x] `ResourceGovernor` (32 GB / 5 TB / 4 GB) in `MemoryStore.enforce_budget()`.
+- [x] NIA-Bench `measurement`/`understanding` in `understanding_pass_rate`.
+
+**Izhodni pogoj:**
+- Koda, načrt in benchmark se sklicujejo na `docs/VISION.md` — *izpolnjeno.*
+- Model je mogoče zamenjati brez tihega prepisa; odvisniki se invalidirajo —
+  *testirano.*
+- Napoved/calibracija ne moreta dominirati NIA-Bench — *ločeni kategoriji.*
+- Viri so izvršljivo omejeni — *testirano.*
+
+**Odvisnosti:** Faza 3.
 
 ### Faza 4 — Pomnilnik in dokazi v velikem obsegu (5 tednov)
 
@@ -496,7 +524,8 @@ avtonomni sistem; **P2** = optimizacija in utrjevanje.
 
 **Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so zaključeni v
 Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2. P1-04–P1-05 so zaključeni v
-Fazi 3.
+Fazi 3. Faza 3.5 je zaključila uskladitev z vrhovno vizijo. Faza 4 je
+infrastruktura, podrejena jedru razumevanja.
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -585,7 +614,7 @@ preostala zunanja potrditev.
 - Property testi zeleni — *izpolnjeno.*
 - Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
 - ADR-0001 je zaključen — *izpolnjeno.*
-- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 150 testov.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 160 testov.*
 
 ## 12. Povezave
 

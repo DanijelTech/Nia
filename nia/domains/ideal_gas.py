@@ -31,5 +31,6 @@ class IdealGasDomain(TabularDomain):
             relations=[], laws=[law], causal_edges=[("T", "P"), ("V", "P")],
             math_description="P V = n R T with n R = k",
             validity_conditions=[ValidityCondition.positive("T"), ValidityCondition.positive("V")],
+            unit_map={"T": "K", "V": "m^3", "P": "Pa", "k": "J/K"},
             limitations=["dilute gas; fails near condensation", "constant amount of substance"],
         )

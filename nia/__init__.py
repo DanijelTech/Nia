@@ -13,10 +13,11 @@ executable component:
 * :mod:`nia.consistency`   - cross-mechanism consistency checking
 * :mod:`nia.memory`        - four-tier persistent memory
 * :mod:`nia.optimize`      - the NIA* model-selection objective
-* :mod:`nia.research`      - the closed research loop and falsification
+* :mod:`nia.research`      - falsification, the closed research loop and the next-question agenda
 * :mod:`nia.domains`       - concrete, runnable reference domains
 * :mod:`nia.data`          - real-data ingestion, leakage checks and the
   data-only research pipeline
+* :mod:`nia.resources`     - executable RAM/disk/VRAM budgets
 """
 
 __version__ = "0.1.0"

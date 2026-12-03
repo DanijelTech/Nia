@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Any
 
+from ..expression import Binary, Const, Expr, Param, Unary, Var
 from ..serialization import dist_to_dict
 from .mechanism import Entity, Mechanism, Relation, ValidityCondition
 
@@ -33,12 +34,28 @@ def _entity_signature(entity: Entity) -> dict[str, Any]:
     }
 
 
+def _expression_shape(expr: Expr) -> str:
+    """Canonical shape with variable and parameter names abstracted away."""
+    if isinstance(expr, Const):
+        return "const"
+    if isinstance(expr, Var):
+        return "var"
+    if isinstance(expr, Param):
+        return "param"
+    if isinstance(expr, Unary):
+        return f"{expr.op}({_expression_shape(expr.arg)})"
+    if isinstance(expr, Binary):
+        return f"({_expression_shape(expr.left)} {expr.op} {_expression_shape(expr.right)})"
+    return type(expr).__name__
+
+
 @dataclass
 class SharedStructure:
     """Result of comparing two mechanisms for a common underlying structure."""
 
     common_law_forms: set[str] = field(default_factory=set)
     common_motif_kinds: dict[str, int] = field(default_factory=dict)
+    common_expression_shapes: set[str] = field(default_factory=set)
     score: float = 0.0
     explanation: str = ""
 
@@ -47,11 +64,14 @@ class MechanismNetwork:
     def __init__(self) -> None:
         self._mechanisms: dict[str, Mechanism] = {}
         self._composition: list[tuple[str, str]] = []  # (part_id, composite_id)
+        self._history: dict[str, list[Mechanism]] = {}
 
     # -- basic graph ---------------------------------------------------------
     def add(self, mechanism: Mechanism, validate: bool = True) -> None:
         if mechanism.id in self._mechanisms:
             raise ValueError(f"mechanism {mechanism.id!r} already present")
+        if mechanism.status != "active":
+            raise ValueError(f"only active mechanisms can be added; {mechanism.id!r} is {mechanism.status!r}")
         if validate:
             problems = mechanism.validate()
             if problems:
@@ -61,8 +81,10 @@ class MechanismNetwork:
     def remove(self, mechanism_id: str) -> Mechanism:
         if mechanism_id not in self._mechanisms:
             raise KeyError(mechanism_id)
+        mechanism = self._mechanisms.pop(mechanism_id)
+        self._history.setdefault(mechanism_id, []).append(mechanism)
         self._composition = [(a, b) for a, b in self._composition if mechanism_id not in (a, b)]
-        return self._mechanisms.pop(mechanism_id)
+        return mechanism
 
     def get(self, mechanism_id: str) -> Mechanism:
         return self._mechanisms[mechanism_id]
@@ -78,6 +100,9 @@ class MechanismNetwork:
 
     def all(self) -> list[Mechanism]:
         return list(self._mechanisms.values())
+
+    def active(self) -> list[Mechanism]:
+        return [m for m in self._mechanisms.values() if m.status == "active"]
 
     def by_domain(self, domain: str) -> list[Mechanism]:
         return [m for m in self._mechanisms.values() if m.domain == domain]
@@ -199,6 +224,93 @@ class MechanismNetwork:
             stack.extend(self.parts_of(cur))
         return seen
 
+    def hierarchy(self) -> dict[str, list[str]]:
+        """Composite mechanisms mapped to their direct parts."""
+        return {composite: self.parts_of(composite)
+                for composite in self._mechanisms if self.parts_of(composite)}
+
+    def producers_of(self, quantity: str) -> list[Mechanism]:
+        """Active mechanisms whose laws produce ``quantity``."""
+        return [m for m in self._mechanisms.values()
+                if m.status == "active"
+                and any(quantity in law.outputs for law in m.laws)]
+
+    def explain(self, quantity: str) -> dict[str, Any]:
+        """Explain which active mechanisms produce a quantity and what they depend on."""
+        producers = self.producers_of(quantity)
+        return {
+            "quantity": quantity,
+            "producers": [m.id for m in producers],
+            "dependencies": {m.id: sorted(self.dependency_closure(m.id))
+                             for m in producers},
+            "evidence": sorted({eid for m in producers for eid in m.evidence_ids}),
+            "validity": {m.id: [condition.description for condition in m.validity_conditions]
+                         for m in producers},
+            "limitations": {m.id: list(m.limitations) for m in producers},
+        }
+
+    def _direct_dependents(self, mechanism_id: str) -> set[str]:
+        target = self.get(mechanism_id)
+        outputs = {out for law in target.laws for out in law.outputs}
+        dependents: set[str] = set()
+        for other_id, other in self._mechanisms.items():
+            if other_id == mechanism_id:
+                continue
+            if any(set(law.inputs) & outputs for law in other.laws):
+                dependents.add(other_id)
+            if mechanism_id in self.parts_of(other_id):
+                dependents.add(other_id)
+        return dependents
+
+    def invalidate(self, mechanism_id: str, reason: str = "") -> list[str]:
+        """Invalidate a mechanism and recursively every dependent mechanism."""
+        target = self.get(mechanism_id)
+        target.status = "invalidated"
+        target.invalidated_by = target.invalidated_by or mechanism_id
+        if reason and reason not in target.limitations:
+            target.limitations.append(f"invalidated: {reason}")
+        affected = [mechanism_id]
+        stack = list(self._direct_dependents(mechanism_id))
+        while stack:
+            current = stack.pop()
+            if current in affected:
+                continue
+            mechanism = self.get(current)
+            mechanism.status = "invalidated"
+            mechanism.invalidated_by = mechanism_id
+            if reason:
+                mechanism.limitations.append(f"invalidated by {mechanism_id}: {reason}")
+            affected.append(current)
+            stack.extend(self._direct_dependents(current))
+        return affected
+
+    def replace(self, old_id: str, new_mechanism: Mechanism,
+                reason: str = "", invalidate_dependents: bool = True) -> list[str]:
+        """Replace an active mechanism with a new revision and propagate invalidation."""
+        if new_mechanism.id != old_id:
+            raise ValueError("replacement must keep the same mechanism id")
+        if new_mechanism.status != "active":
+            raise ValueError("replacement mechanism must be active")
+        problems = new_mechanism.validate()
+        if problems:
+            raise ValueError(f"invalid replacement {old_id!r}: {problems}")
+        old = self.get(old_id)
+        old.status = "superseded"
+        self._history.setdefault(old_id, []).append(old)
+        new_mechanism.revision = old.revision + 1
+        new_mechanism.supersedes = old.id
+        self._mechanisms[old_id] = new_mechanism
+        if not invalidate_dependents:
+            return []
+        return self.invalidate(old_id, reason or f"replaced by revision {new_mechanism.revision}")
+
+    def history(self, mechanism_id: str) -> list[Mechanism]:
+        """Archived revisions followed by the current mechanism, if present."""
+        archived = list(self._history.get(mechanism_id, []))
+        if mechanism_id in self._mechanisms:
+            archived.append(self._mechanisms[mechanism_id])
+        return archived
+
     # -- analogy -------------------------------------------------------------
     def motifs(self, mechanism_id: str) -> list[dict[str, Any]]:
         return causal_motifs(self.get(mechanism_id))
@@ -215,24 +327,37 @@ class MechanismNetwork:
             k: min(motifs_a[k], motifs_b[k]) for k in motifs_a.keys() & motifs_b.keys()
         }
 
+        shapes_a = {_expression_shape(expr) for law in a.laws
+                    for expr in law.expressions.values()}
+        shapes_b = {_expression_shape(expr) for law in b.laws
+                    for expr in law.expressions.values()}
+        common_shapes = shapes_a & shapes_b
+
         union_forms = forms_a | forms_b
         form_score = len(common_forms) / len(union_forms) if union_forms else 0.0
         motif_score = sum(common_motifs.values()) / max(
             sum(motifs_a.values()), sum(motifs_b.values()), 1
         )
-        score = 0.6 * form_score + 0.4 * motif_score
+        union_shapes = shapes_a | shapes_b
+        shape_score = len(common_shapes) / len(union_shapes) if union_shapes else 0.0
+        score = 0.35 * form_score + 0.25 * motif_score + 0.40 * shape_score
         parts = []
         if common_forms:
             parts.append(f"shared law forms: {sorted(common_forms)}")
         if common_motifs:
             parts.append(f"shared causal motifs: {common_motifs}")
+        if common_shapes:
+            parts.append(f"shared expression shapes: {sorted(common_shapes)}")
         explanation = "; ".join(parts) if parts else "no shared structure above threshold"
-        return SharedStructure(common_forms, common_motifs, float(score), explanation)
+        return SharedStructure(common_forms, common_motifs, common_shapes,
+                               float(score), explanation)
 
     def cross_domain_links(self, threshold: float = 0.5) -> list[tuple[str, str, SharedStructure]]:
         """All mechanism pairs from different domains sharing structure."""
         links = []
         for (ia, ma), (ib, mb) in combinations(self._mechanisms.items(), 2):
+            if ma.status != "active" or mb.status != "active":
+                continue
             if ma.domain == mb.domain:
                 continue
             shared = self.find_shared_structure(ia, ib)

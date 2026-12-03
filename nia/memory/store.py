@@ -19,6 +19,7 @@ from typing import Any
 
 from ..core.evidence import Evidence
 from ..core.mechanism import Mechanism
+from ..resources import ResourceGovernor
 
 TIER_NAMES = {1: "core", 2: "specialized", 3: "working", 4: "evidence"}
 _TOKEN = re.compile(r"[a-zA-Z0-9_]+")
@@ -308,6 +309,18 @@ class MemoryStore:
                 self.remove(dup["id"], keep_links=True)
                 removed.append(dup["id"])
         return removed
+
+    def disk_bytes(self) -> int:
+        """Approximate on-disk size of the SQLite store in bytes."""
+        page_count = self._conn.execute("PRAGMA page_count").fetchone()[0]
+        page_size = self._conn.execute("PRAGMA page_size").fetchone()[0]
+        return int(page_count) * int(page_size)
+
+    def enforce_budget(self, governor: ResourceGovernor) -> int:
+        """Raise if the store exceeds the governor's disk budget."""
+        size = self.disk_bytes()
+        governor.check(disk_bytes=size)
+        return size
 
     def stats(self) -> dict[str, Any]:
         total = self._conn.execute("SELECT COUNT(*) AS n FROM items").fetchone()["n"]

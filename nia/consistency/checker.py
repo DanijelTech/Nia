@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from ..core.mechanism import Mechanism
+from ..discovery.units import UnitError, law_unit_consistent, parse_unit
 from ..uncertainty import Distribution
 
 
@@ -62,6 +63,78 @@ class ConsistencyReport:
                 "checked_pairs": self.checked_pairs,
                 "checked_predictions": self.checked_predictions,
                 "conflicts": [c.to_dict() for c in self.conflicts]}
+
+
+@dataclass
+class UnitFinding:
+    kind: str
+    mechanism_id: str
+    law: str
+    message: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"kind": self.kind, "mechanism_id": self.mechanism_id,
+                "law": self.law, "message": self.message}
+
+
+@dataclass
+class UnitConsistencyReport:
+    findings: list[UnitFinding] = field(default_factory=list)
+    checked_laws: int = 0
+    skipped_laws: int = 0
+
+    @property
+    def is_consistent(self) -> bool:
+        return not self.findings
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"is_consistent": self.is_consistent,
+                "checked_laws": self.checked_laws,
+                "skipped_laws": self.skipped_laws,
+                "findings": [finding.to_dict() for finding in self.findings]}
+
+
+def check_mechanism_units(mechanisms: list[Mechanism]) -> UnitConsistencyReport:
+    """Check every declared unit map against the mechanism's laws."""
+    findings: list[UnitFinding] = []
+    checked = 0
+    skipped = 0
+    for mechanism in mechanisms:
+        if not mechanism.unit_map:
+            continue
+        units = {}
+        for name, text in mechanism.unit_map.items():
+            try:
+                units[name] = parse_unit(text)
+            except UnitError as exc:
+                findings.append(UnitFinding(
+                    "invalid_unit", mechanism.id, "", f"{name}: {exc}"))
+        for law in mechanism.laws:
+            required = set(law.inputs) | set(law.outputs) | set(law.params)
+            missing = sorted(required - set(units))
+            if missing:
+                skipped += 1
+                findings.append(UnitFinding(
+                    "missing_units", mechanism.id, law.name,
+                    f"cannot verify law {law.name!r}; missing units for {missing}"))
+                continue
+            checked += 1
+            try:
+                consistent = law_unit_consistent(
+                    law,
+                    {name: units[name] for name in law.inputs},
+                    {name: units[name] for name in law.params},
+                    {name: units[name] for name in law.outputs},
+                )
+            except UnitError as exc:
+                findings.append(UnitFinding(
+                    "unit_error", mechanism.id, law.name, str(exc)))
+                continue
+            if not consistent:
+                findings.append(UnitFinding(
+                    "unit_mismatch", mechanism.id, law.name,
+                    f"law {law.name!r} is not dimensionally consistent"))
+    return UnitConsistencyReport(findings, checked, skipped)
 
 
 def _mean_var(dist: Distribution) -> tuple[float, float]:

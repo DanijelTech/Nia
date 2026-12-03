@@ -41,6 +41,8 @@ def test_full_loop_on_ideal_gas():
     assert update.details["consistency"]["is_consistent"]
     generalize = next(step for step in result.steps if step.name == "generalize")
     assert generalize.details["reference_mechanism"] == "gt_ohm"
+    assert result.next_question is not None
+    assert "kind" in result.next_question
 
 
 def test_loop_on_ohm_law():

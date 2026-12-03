@@ -13,6 +13,16 @@ induces mechanisms from data, tests invariance across environments, actively
 falsifies them, selects among hypotheses with the NIA* objective, stores them
 in a four-tier memory, and links shared structure across domains.
 
+## Primary direction (supreme law)
+
+`docs/VISION.md` is the authoritative project direction.  The one-sentence law
+is: **NIA does not memorise the world; NIA understands it.**  Data is evidence,
+prediction is not proof of understanding, and benchmarks are measurement rather
+than purpose.  Every change must serve mechanisms, causality, intervention,
+counterfactuals, active falsification and a connected network of understanding.
+If code, plan or benchmark disagree with `docs/VISION.md`, fix the code, plan or
+benchmark — never the vision.
+
 ## Setup and commands
 
 ```bash
@@ -56,7 +66,9 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/consistency/` — claim and prediction agreement checks.
 - `nia/memory/` — SQLite four-tier store.
 - `nia/optimize/` — NIA* objective and component metrics.
-- `nia/research/` — falsification and the closed research loop.
+- `nia/research/` — falsification, the closed research loop and the
+  deterministic `agenda.py` that chooses the next research question.
+- `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
   SQLite registry, leakage checks, experiment adapters and the data-only
@@ -71,17 +83,21 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `benchmarks/law_bench.json` is the committed result artefact.
 - `benchmarks/causal_bench.py` — seven Phase 3 causal tasks;
   `benchmarks/causal_bench.json` is the committed result artefact.
+- `docs/VISION.md` — the supreme vision and direction of the project.
 - `docs/ARCHITECTURE.md` — vision-to-code map and formal definitions.
 - `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
   milestones, backlog, risks, first sprint).
 - `docs/adr/` — architecture decision records (`ADR-0001-baseline.md`,
   `ADR-0002-real-datasets.md`, `ADR-0003-nonlinear-scm.md`).
 - `.github/workflows/ci.yml` — Python 3.11–3.13 CI for pytest, pyflakes, mypy.
-- `tests/` — one test module per layer, plus `tests/test_properties.py` and
-  `tests/test_data.py`.
+- `tests/` — one test module per layer, plus property, data, agenda and
+  resource tests.
 
 ## Non-negotiable invariants
 
+0. **Vision supremacy.** `docs/VISION.md` is the law. No feature, benchmark or
+   storage choice may turn NIA into a memorisation system, an LLM or a
+   prediction-only model.
 1. **No placeholders, stubs or simulated functionality.** Every public
    function must have real logic and a test. If a feature cannot be completed,
    do not add a fake version.
@@ -104,6 +120,13 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
    matrix below; migrate a component only when a stated budget is missed.
 9. **Quality gates stay green.** `pytest`, `pyflakes`, `mypy --strict` and the
    baseline benchmark must pass on Python 3.11–3.13 before a change is merged.
+10. **Models are revisable.** `MechanismNetwork.replace()` versions a model and
+    invalidates dependents; never silently overwrite a mechanism.
+11. **Semantic consistency is mandatory where units are declared.** A law with a
+    `unit_map` must pass `check_mechanism_units`.
+12. **The next research question is explicit.** `ResearchAgenda` must be able
+    to name the next repair, evidence, prediction, uncertainty, conflict or
+    analogy question from the network.
 
 ## Conventions
 
@@ -189,6 +212,12 @@ abduction, nonlinear counterfactuals, front-door and instrumental-variable
 identification, and linear sensitivity bounds.  `benchmarks/causal_bench.py`
 checks seven tasks with known ground truth.
 
+Vision alignment additionally provides: mechanism revisions with dependent
+invalidation (`MechanismNetwork.replace`), expression-shape cross-domain
+similarity, unit-aware semantic consistency, an explicit research agenda, an
+executable resource governor, and an `understanding_pass_rate` in NIA-Bench so
+prediction and calibration cannot dominate the score.
+
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
 registry, leakage checks, experiment adapters and a data-only pipeline.  The
@@ -238,6 +267,15 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `nia.discovery.sindy` uses central-difference derivatives and the selected
   library.  Validate discovered ODEs by independent simulation; do not treat a
   low STLSQ residual as proof of the true ODE.
+- `MechanismNetwork.replace()` keeps the same id, increments `revision`, archives
+  the old model and invalidates dependents.  Do not mutate a mechanism in place
+  to pretend a correction happened.
+- `Mechanism.unit_map` is optional, but once declared it must cover every law
+  input, output and parameter; incomplete maps are reported, not ignored.
+- `ResearchAgenda` is deterministic and rule-based; it must not be replaced by
+  an opaque score or an LLM.
+- `ResourceGovernor` defaults to the vision envelope; a smaller budget must be
+  explicit in tests or callers.
 - `NonlinearSCM` assumes additive independent Gaussian noise.  Abduction uses
   importance sampling and reports ESS; a low ESS must raise, not be hidden.
 - Counterfactual prediction must zero the noise of intervened nodes, otherwise
@@ -314,6 +352,8 @@ ODE fitting path stays wired and testable.
 | property invariants | `tests/test_properties.py` |
 | real data layer | `tests/test_data.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
+| research agenda | `tests/test_agenda.py` |
+| resource governor | `tests/test_resources.py` |
 | units | `tests/test_units.py` |
 | parametric regression | `tests/test_parametric.py` |
 | SINDy | `tests/test_sindy.py` |

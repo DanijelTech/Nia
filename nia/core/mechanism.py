@@ -201,6 +201,11 @@ class Mechanism:
     evidence_ids: list[str] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)
     counter_evidence: list[str] = field(default_factory=list)
+    revision: int = 1
+    status: str = "active"  # "active" | "invalidated" | "superseded"
+    supersedes: str | None = None
+    invalidated_by: str | None = None
+    unit_map: dict[str, str] = field(default_factory=dict)
 
     def entity_names(self) -> set[str]:
         return {e.name for e in self.entities}
@@ -230,6 +235,16 @@ class Mechanism:
                 if inp not in names and inp not in produced:
                     problems.append(
                         f"law {law.name!r} input {inp!r} is neither an entity nor a law output")
+        if self.revision < 1:
+            problems.append("revision must be at least 1")
+        if self.status not in {"active", "invalidated", "superseded"}:
+            problems.append(f"unknown mechanism status {self.status!r}")
+        known_units = set(names) | produced
+        for law in self.laws:
+            known_units |= set(law.params)
+        for name in self.unit_map:
+            if name not in known_units:
+                problems.append(f"unit declared for unknown quantity {name!r}")
         return problems
 
     def predict(self, inputs: dict[str, float], context: dict[str, Any] | None = None,
@@ -354,6 +369,11 @@ class Mechanism:
             "evidence_ids": list(self.evidence_ids),
             "limitations": list(self.limitations),
             "counter_evidence": list(self.counter_evidence),
+            "revision": self.revision,
+            "status": self.status,
+            "supersedes": self.supersedes,
+            "invalidated_by": self.invalidated_by,
+            "unit_map": dict(self.unit_map),
         }
 
     @staticmethod
@@ -378,6 +398,11 @@ class Mechanism:
             evidence_ids=list(d.get("evidence_ids", [])),
             limitations=list(d.get("limitations", [])),
             counter_evidence=list(d.get("counter_evidence", [])),
+            revision=int(d.get("revision", 1)),
+            status=str(d.get("status", "active")),
+            supersedes=d.get("supersedes"),
+            invalidated_by=d.get("invalidated_by"),
+            unit_map=dict(d.get("unit_map", {})),
         )
 
 

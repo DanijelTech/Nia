@@ -29,5 +29,6 @@ class OhmDomain(TabularDomain):
             laws=[law], causal_edges=[("V", "I"), ("R", "I")],
             math_description="I = V / R",
             validity_conditions=[ValidityCondition.positive("V"), ValidityCondition.positive("R")],
+            unit_map={"V": "V", "R": "ohm", "I": "A", "a": "1"},
             limitations=["ohmic (linear) conductor", "constant temperature"],
         )
