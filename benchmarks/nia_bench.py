@@ -31,6 +31,7 @@ from nia.metacognition import gaussian_calibration_report
 from nia.models import BayesianLinearRegression
 from nia.optimize import mechanism_intervention_error, normalized_rmse
 from nia.uncertainty import Distribution
+from benchmarks.causal_bench import run_causal_bench
 from benchmarks.law_bench import run_law_bench
 
 
@@ -238,6 +239,17 @@ def _laws_task(seed: int) -> TaskResult:
     )
 
 
+def _causal_phase3_task(seed: int) -> TaskResult:
+    result = run_causal_bench(seed)
+    failed = [task.name for task in result.tasks if not task.passed]
+    passed = not failed
+    return TaskResult(
+        "causal_phase3", "failed_causal_tasks", float(len(failed)), 0.0, passed,
+        {"summary": result.summary(), "failed": failed,
+         "tasks": [task.to_dict() for task in result.tasks]},
+    )
+
+
 def run_benchmark(seed: int = 0) -> BenchResult:
     tasks = [
         _prediction_task(seed),
@@ -248,6 +260,7 @@ def run_benchmark(seed: int = 0) -> BenchResult:
         _exploration_task(seed),
         _real_data_task(seed),
         _laws_task(seed),
+        _causal_phase3_task(seed),
     ]
     return BenchResult(seed=seed, tasks=tasks)
 

@@ -268,6 +268,25 @@ exponential decay and the pendulum.  The first four also pass dimensional
 checks; the pendulum is validated by SINDy coefficients and simulation.
 NIA-Bench includes this suite as its `laws` task.
 
+### 3.12 Nonlinear SCM and identification
+
+Phase 3 extends causal reasoning beyond the linear-Gaussian case:
+
+- `causal/nonlinear.py` defines `X = f(parents) + U` with serialisable `Expr`
+  mechanisms and independent Gaussian noise.  `do` replaces the structural
+  equation of an intervened node with a constant.  Abduction uses multi-start
+  MAP optimization (`abduction`) and importance sampling (`posterior_noise_samples`);
+  counterfactuals push the posterior noise through the mutilated model, zeroing
+  the noise of intervened nodes so the intervention value is exact.
+- `causal/identification.py` implements front-door sets, the graphical
+  single-instrument criterion, linear front-door and Wald IV estimators, and
+  linear omitted-variable sensitivity bounds.
+- `fit_nonlinear_scm` fits one parametric structural equation per node using
+  the Phase 2 template library.
+- `benchmarks/causal_bench.py` checks nonlinear intervention and
+  counterfactual error, front-door/IV detection and estimation, and sensitivity
+  bounds with known ground truth.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
@@ -286,11 +305,15 @@ Phase 0 locks the core with executable gates, not declarations:
 - **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
   the current hot paths.
 - **NIA-Bench** (`benchmarks/nia_bench.py` → `benchmarks/nia_bench.json`) runs
-  eight reproducible tasks: prediction, causal adjustment, intervention,
-  calibration, transfer, exploration, a real-data slice and the five-law
-  suite.  A failing task makes the command exit non-zero.
+  nine reproducible tasks: prediction, causal adjustment, intervention,
+  calibration, transfer, exploration, a real-data slice, the five-law suite
+  and the Phase 3 causal suite.  A failing task makes the command exit
+  non-zero.
 - **Law bench** (`benchmarks/law_bench.py` → `benchmarks/law_bench.json`) checks
   ideal gas, Ohm, Kepler, exponential decay and SINDy pendulum discovery.
+- **Causal bench** (`benchmarks/causal_bench.py` → `benchmarks/causal_bench.json`)
+  checks nonlinear intervention/counterfactual error, front-door/IV
+  identification and estimation, and sensitivity bounds.
 - **ADR-0001** (`docs/adr/ADR-0001-baseline.md`) records the reference runtime
   and the measured triggers that justify any later migration.
 

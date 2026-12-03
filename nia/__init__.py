@@ -5,7 +5,7 @@ organised so that every architectural claim in the project vision maps to an
 executable component:
 
 * :mod:`nia.core`          - mechanisms, evidence, mechanism network
-* :mod:`nia.causal`        - structural causal models, interventions, discovery
+* :mod:`nia.causal`        - linear/nonlinear SCMs, interventions, counterfactuals, identification, discovery
 * :mod:`nia.discovery`     - invariance, symbolic/parametric regression, units, SINDy
 * :mod:`nia.models`        - Bayesian linear and ODE dynamical models
 * :mod:`nia.exploration`   - hypotheses and active experiment design

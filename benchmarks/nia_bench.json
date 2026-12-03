@@ -3,8 +3,8 @@
   "summary": {
     "failed": 0,
     "pass_rate": 1.0,
-    "passed": 8,
-    "total": 8
+    "passed": 9,
+    "total": 9
   },
   "tasks": [
     {
@@ -203,6 +203,108 @@
       },
       "metric": "failed_law_tasks",
       "name": "laws",
+      "passed": true,
+      "threshold": 0.0,
+      "value": 0.0
+    },
+    {
+      "details": {
+        "failed": [],
+        "summary": {
+          "failed": 0,
+          "pass_rate": 1.0,
+          "passed": 7,
+          "total": 7
+        },
+        "tasks": [
+          {
+            "details": {
+              "fitted_equation": "(1.00115 mul sin(((0.999402 mul X) add 0.00313273)))",
+              "fitted_mean": 0.6463210406712828,
+              "true_mean": 0.6434996484142369
+            },
+            "metric": "interventional_mean_error",
+            "name": "nonlinear_intervention",
+            "passed": true,
+            "threshold": 0.05,
+            "value": 0.0028213922570459182
+          },
+          {
+            "details": {
+              "fitted_mean": 0.8424877014986062,
+              "true_mean": 0.8401698722056443
+            },
+            "metric": "counterfactual_mean_error",
+            "name": "nonlinear_counterfactual",
+            "passed": true,
+            "threshold": 0.05,
+            "value": 0.0023178292929618705
+          },
+          {
+            "details": {
+              "sets": [
+                [
+                  "M"
+                ]
+              ]
+            },
+            "metric": "frontdoor_set_found",
+            "name": "frontdoor_identification",
+            "passed": true,
+            "threshold": 1.0,
+            "value": 1.0
+          },
+          {
+            "details": {
+              "instruments": [
+                "Z"
+              ]
+            },
+            "metric": "instrument_found",
+            "name": "iv_identification",
+            "passed": true,
+            "threshold": 1.0,
+            "value": 1.0
+          },
+          {
+            "details": {
+              "estimate": 1.212262060932964,
+              "std_error": 0.011549658418170643,
+              "true_effect": 1.2
+            },
+            "metric": "effect_error",
+            "name": "frontdoor_effect",
+            "passed": true,
+            "threshold": 0.1,
+            "value": 0.012262060932964003
+          },
+          {
+            "details": {
+              "estimate": 1.5087531415108753,
+              "std_error": 0.03272725155493499,
+              "true_effect": 1.5
+            },
+            "metric": "effect_error",
+            "name": "iv_effect",
+            "passed": true,
+            "threshold": 0.1,
+            "value": 0.00875314151087525
+          },
+          {
+            "details": {
+              "high": 1.2,
+              "low": 0.8
+            },
+            "metric": "interval_width",
+            "name": "sensitivity_bounds",
+            "passed": true,
+            "threshold": 0.4,
+            "value": 0.3999999999999999
+          }
+        ]
+      },
+      "metric": "failed_causal_tasks",
+      "name": "causal_phase3",
       "passed": true,
       "threshold": 0.0,
       "value": 0.0

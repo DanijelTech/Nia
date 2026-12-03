@@ -29,6 +29,7 @@ python -m benchmarks.run            # baseline JSON
 python -m benchmarks.profile        # profiling report
 python -m benchmarks.nia_bench      # 8-task NIA-Bench skeleton
 python -m benchmarks.law_bench      # 5 reference-law tasks
+python -m benchmarks.causal_bench   # 7 Phase 3 causal tasks
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -42,8 +43,10 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/numerics/` — `linalg.py` (safe solve, PSD, Mahalanobis) and `stats.py`
   (covariance, partial correlation, Fisher-z).
 - `nia/core/` — `Evidence`, `Mechanism`, `Law`, `Prediction`, `MechanismNetwork`.
-- `nia/causal/` — `CausalGraph` (d-separation, backdoor sets), `LinearGaussianSCM`
-  (do, counterfactuals), `pc_algorithm`.
+- `nia/causal/` — `CausalGraph` (d-separation, backdoor sets),
+  `LinearGaussianSCM` (exact linear do/counterfactuals), `NonlinearSCM`
+  (additive-noise nonlinear do/counterfactuals), identification helpers and
+  `pc_algorithm`.
 - `nia/discovery/` — `invariant_causal_prediction`, `symbolic_regression`,
   `refit_symbolic_model`, `classify_form`, multi-parameter `parametric.py`,
   dimensional analysis `units.py` and SINDy `sindy.py`.
@@ -66,10 +69,13 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `benchmarks/nia_bench.json` is the committed result artefact.
 - `benchmarks/law_bench.py` — five reference-law tasks;
   `benchmarks/law_bench.json` is the committed result artefact.
+- `benchmarks/causal_bench.py` — seven Phase 3 causal tasks;
+  `benchmarks/causal_bench.json` is the committed result artefact.
 - `docs/ARCHITECTURE.md` — vision-to-code map and formal definitions.
 - `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
   milestones, backlog, risks, first sprint).
-- `docs/adr/` — architecture decision records (`ADR-0001-baseline.md`, `ADR-0002-real-datasets.md`).
+- `docs/adr/` — architecture decision records (`ADR-0001-baseline.md`,
+  `ADR-0002-real-datasets.md`, `ADR-0003-nonlinear-scm.md`).
 - `.github/workflows/ci.yml` — Python 3.11–3.13 CI for pytest, pyflakes, mypy.
 - `tests/` — one test module per layer, plus `tests/test_properties.py` and
   `tests/test_data.py`.
@@ -178,6 +184,11 @@ Phase 2 adds multi-parameter parametric regression, dimensional analysis and
 SINDy ODE discovery.  The five reference laws (ideal gas, Ohm, Kepler,
 exponential decay, pendulum) are checked by `benchmarks/law_bench.py`.
 
+Phase 3 adds additive-noise nonlinear SCMs, multi-start/importance-sampling
+abduction, nonlinear counterfactuals, front-door and instrumental-variable
+identification, and linear sensitivity bounds.  `benchmarks/causal_bench.py`
+checks seven tasks with known ground truth.
+
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
 registry, leakage checks, experiment adapters and a data-only pipeline.  The
@@ -227,6 +238,12 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `nia.discovery.sindy` uses central-difference derivatives and the selected
   library.  Validate discovered ODEs by independent simulation; do not treat a
   low STLSQ residual as proof of the true ODE.
+- `NonlinearSCM` assumes additive independent Gaussian noise.  Abduction uses
+  importance sampling and reports ESS; a low ESS must raise, not be hidden.
+- Counterfactual prediction must zero the noise of intervened nodes, otherwise
+  `do(X=v)` returns `v + U`.
+- Front-door and IV checks are graphical criteria; the linear estimators and
+  `linear_omitted_bias_bounds` are diagnostic and must be labelled as linear.
 - `CausalGraph.is_valid_adjustment` removes edges **out of** the cause before
   d-separation. This is the backdoor criterion, not the front-door criterion.
 - `pc_algorithm` returns a `PDAG`. Undirected edges are genuine ambiguity; do
@@ -301,3 +318,6 @@ ODE fitting path stays wired and testable.
 | parametric regression | `tests/test_parametric.py` |
 | SINDy | `tests/test_sindy.py` |
 | law bench | `tests/test_law_bench.py` |
+| nonlinear SCM | `tests/test_nonlinear.py` |
+| identification | `tests/test_identification.py` |
+| causal bench | `tests/test_causal_bench.py` |

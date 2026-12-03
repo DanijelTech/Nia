@@ -8,7 +8,8 @@ def test_nia_bench_has_required_tasks_and_passes():
     names = [task.name for task in result.tasks]
     assert names == [
         "prediction", "causality", "intervention", "calibration",
-        "transfer", "exploration", "real_data_trees", "laws"]
+        "transfer", "exploration", "real_data_trees", "laws",
+        "causal_phase3"]
     assert len(names) >= 3
     assert all(task.passed for task in result.tasks)
     assert result.summary()["failed"] == 0
@@ -26,4 +27,4 @@ def test_nia_bench_cli_writes_report(tmp_path):
     assert main(["--seed", "0", "--output", str(output)]) == 0
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert payload["summary"]["failed"] == 0
-    assert len(payload["tasks"]) == 8
+    assert len(payload["tasks"]) == 9

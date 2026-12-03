@@ -89,7 +89,8 @@ nia/
   uncertainty.py       Gaussove / empirične porazdelitve, kredibilni intervali
   numerics/            linearna algebra, parcialna korelacija, entropija
   core/                Evidence, Mechanism, MechanismNetwork
-  causal/              CausalGraph, LinearGaussianSCM, PC odkrivanje
+  causal/              CausalGraph, LinearGaussianSCM, NonlinearSCM,
+                       identifikacija (front-door/IV) in PC odkrivanje
   discovery/           invariantno vzročno napovedovanje, simbolična regresija
   models/              Bayesova linearna regresija, ODE na izrazih
   exploration/         množice hipotez, Bayesova primerjava, aktivno načrtovanje
@@ -103,8 +104,8 @@ nia/
                        leakage, adapterji in podatkovni raziskovalni krog
   __main__.py          vstopna točka CLI
 
-benchmarks/            baseline (run.py), profiling (profile.py) in NIA-Bench
-                       (nia_bench.py + nia_bench.json)
+benchmarks/            baseline (run.py), profiling (profile.py), NIA-Bench
+                       (nia_bench.py), law bench in causal bench
 .github/workflows/     CI za Python 3.11–3.13: pytest, pyflakes, mypy
 docs/adr/              arhitekturne odločitve (ADR-0001-baseline.md)
 ```
@@ -281,15 +282,34 @@ Priložena sta dva resnična dataseta z virom in citatom:
 
 ## NIA-Bench
 
-`benchmarks/nia_bench.py` je reproducibilni skeleton z **8 nalogami**:
+`benchmarks/nia_bench.py` je reproducibilni skeleton z **9 nalogami**:
 prediction, causality, intervention, calibration, transfer, exploration,
-real_data_trees in laws (5 referenčnih zakonov). Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
+real_data_trees, laws (5 referenčnih zakonov) in causal_phase3. Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
 strojno berljiv PASS/FAIL. Rezultat se zapiše v `benchmarks/nia_bench.json`;
 ukaz vrne ne-nič, če katera naloga pade.
 
 ```bash
 python -m benchmarks.nia_bench
 python -m benchmarks.nia_bench --seed 0 --json
+```
+
+## Nelinearna vzročnost in kontrafaktuali
+
+Faza 3 doda:
+
+- `nia/causal/nonlinear.py` — aditivno-šumni nelinearni SCM z `Expr`
+  strukturnimi enačbami, `do`, interventnimi porazdelitvami,
+  multi-start MAP abdukcijo, importance-sampling posteriorjem in
+  kontrafaktuali z ESS guardom.
+- `nia/causal/identification.py` — front-door množice, instrumentalne
+  spremenljivke, linearni front-door/Wald IV estimatorja in meje
+  občutljivosti za linearni model.
+- `benchmarks/causal_bench.py` — 7 nalog: nelinearna intervencija,
+  nelinearni kontrafaktual, front-door/IV identifikacija, front-door/IV
+  ocena in meje občutljivosti.
+
+```bash
+python -m benchmarks.causal_bench
 ```
 
 ## Večparametrska indukcija, enote in SINDy
@@ -323,13 +343,14 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 137 testov, vključno s Hypothesis
+python -m pytest -q                  # 150 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
 python -m benchmarks.profile         # zapiše benchmarks/PROFILING.md
 python -m benchmarks.nia_bench       # zapiše benchmarks/nia_bench.json
 python -m benchmarks.law_bench       # zapiše benchmarks/law_bench.json
+python -m benchmarks.causal_bench    # zapiše benchmarks/causal_bench.json
 ```
 
 CI (`.github/workflows/ci.yml`) izvaja pytest, pyflakes in mypy na Python
@@ -349,10 +370,11 @@ eksaktnost kontrafaktualne intervencije, serializacijo porazdelitev in
 d-separacijo na kanoničnih motivih. Podatkovni sloj (`tests/test_data.py`)
 pokriva shemo/enote, CSV/whitespace/Parquet/Arrow, register, leakage,
 adapterje ter oba resnična dataseta od začetka do konca. NIA-Bench
-(`tests/test_nia_bench.py`) preverja, da vseh 8 nalog ostane zelenih in da je
+(`tests/test_nia_bench.py`) preverja, da vseh 9 nalog ostane zelenih in da je
 poročilo deterministično ter JSON-varno. Faza 2 je pokrita s
 `tests/test_units.py`, `tests/test_parametric.py`, `tests/test_sindy.py` in
-`tests/test_law_bench.py`.
+`tests/test_law_bench.py`; Faza 3 z `tests/test_nonlinear.py`,
+`tests/test_identification.py` in `tests/test_causal_bench.py`.
 
 ## Razvojni plan
 
@@ -394,7 +416,7 @@ gotovost:
 - **Preprosta gramatika na resničnih podatkih.** Ista omejena simbolična
   gramatika se uporablja tudi na resničnih meritvah; na kompleksnih datasetih
   (npr. airfoil) lahko pošteno odpove. To je rezultat, ne skriti fallback.
-- **NIA-Bench.** To je skeleton z 8 nalogami, ne še javni benchmark z
+- **NIA-Bench.** To je skeleton z 9 nalogami, ne še javni benchmark z
   neodvisnimi zunanjimi datasetti in zgodovinskimi regresijskimi pragovi.
 - **Parametrična indukcija.** Faza 2 išče po omejeni knjižnici šablonov
   (potence, produkti potenc, eksponentne, sinusoidne, afine/kvadratne in
@@ -405,6 +427,13 @@ gotovost:
 - **SINDy.** Odkritje ODE temelji na centralnih diferenčnih odvodih in izbrani
   knjižnici (polinomi in `sin`). Na zelo šumnih, togih ali redkih časovnih
   vrstah lahko odpove; rezultat je treba preveriti z neodvisno simulacijo.
+- **Nelinearni SCM.** Faza 3 pokrije aditivno-šumni nelinearni SCM z
+  Gaussovim šumom. Neaditivni šum, splošna abdukcija in MCMC so odloženi.
+  Importance sampling lahko pri ekstremni evidenci vrne nizek ESS; guard to
+  zazna in zahteva več vzorcev.
+- **Identifikacija.** Front-door in IV se preverjata grafično; linearni
+  front-door/Wald estimatorja sta diagnostična, ne splošna nelinearna
+  identifikacija. Meje občutljivosti veljajo za linearni model.
 - **Pomen "razumevanja".** Trditev NIA je operacionalna: gradi izvršljive,
   ovržljive modele, ki podpirajo intervencije. Ne trdi zavesti, čutečnosti
   ali splošne inteligence.
@@ -433,7 +462,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 137 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 150 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -441,10 +470,14 @@ GitHubu potrdi celotno matriko.
 Faza 1 je izvedena kot prvi vertikalni rez na resničnih podatkih: shema/enote,
 CSV/Parquet/Arrow, register s provenance, leakage preverjanja, adapterji in
 podatkovni krog. Na `trees` krog odkrije `Volume ≈ a · Girth²`; na `airfoil`
-preprosta gramatika pošteno odpove. NIA-Bench skeleton pokriva 8 nalog in je
+preprosta gramatika pošteno odpove. NIA-Bench skeleton pokriva 9 nalog in je
 del CI/preverjanja.
 
 Faza 2 je izvedena: večparametrska indukcija, dimenzijska analiza, SINDy ODE
 in pet referenčnih zakonov (ideal gas, Ohm, Kepler, eksponentni razpad,
-nihalo). Naslednja stopnja je Faza 3: nelinearni SCM in kontrafaktuali; to so
-razširitve, ne manjkajoči deli trenutnega postopka.
+nihalo).
+
+Faza 3 je izvedena: aditivno-šumni nelinearni SCM, multi-start abdukcija,
+importance-sampling kontrafaktuali, front-door/IV identifikacija in meje
+občutljivosti. Naslednja stopnja je Faza 4: pomnilnik in dokazi v velikem
+obsegu (DuckDB/Parquet, provenance, 10M+ zapisov).

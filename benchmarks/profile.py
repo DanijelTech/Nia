@@ -22,6 +22,7 @@ import numpy as np
 
 from nia.data import load_airfoil_dataset, load_trees_dataset
 from nia.data.pipeline import DataResearchPipeline
+from benchmarks.causal_bench import run_causal_bench
 from benchmarks.nia_bench import run_benchmark
 from nia.discovery import symbolic_regression
 from nia.domains import IdealGasDomain
@@ -76,6 +77,10 @@ def _nia_bench_workload() -> None:
     run_benchmark(seed=0)
 
 
+def _causal_bench_workload() -> None:
+    run_causal_bench(seed=0)
+
+
 def _memory_workload() -> None:
     store = MemoryStore()
     for i in range(1000):
@@ -92,6 +97,7 @@ def build_report() -> str:
         "Data pipeline (trees)": _data_trees_workload,
         "Data pipeline (airfoil)": _data_airfoil_workload,
         "NIA-Bench (all tasks)": _nia_bench_workload,
+        "Causal bench (Phase 3)": _causal_bench_workload,
     }
     lines = [
         "# NIA profiling report",
@@ -111,8 +117,9 @@ def build_report() -> str:
         "  `scipy.stats.norm.logpdf` and `scipy.special.logsumexp` account for most",
         "  of that time.",
         "- `symbolic_regression`, `MemoryStore.search`, both real-data",
-        "  pipelines, NIA-Bench and the law bench are small compared with the",
-        "  research loop at the current grammar and dataset sizes.",
+        "  pipelines, NIA-Bench, the law bench and the causal bench are small",
+        "  compared with the research loop at the current grammar and dataset",
+        "  sizes.",
         "- The loop hot path is a candidate for vectorisation in Phase 5, but no",
         "  semantic change is justified before a measured budget is missed.",
         "",

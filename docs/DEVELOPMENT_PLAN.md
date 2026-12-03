@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 137 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 150 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -46,17 +46,19 @@ commita.
 - profiling harness in poročilo (`benchmarks/profile.py`,
   `benchmarks/PROFILING.md`),
 - ADR-0001 (`docs/adr/ADR-0001-baseline.md`),
-- NIA-Bench skeleton z 8 nalogami (`benchmarks/nia_bench.py`,
-  `benchmarks/nia_bench.json`) in 5 referenčnih zakonov
-  (`benchmarks/law_bench.py`, `benchmarks/law_bench.json`),
+- NIA-Bench skeleton z 9 nalogami (`benchmarks/nia_bench.py`,
+  `benchmarks/nia_bench.json`), 5 referenčnih zakonov
+  (`benchmarks/law_bench.py`, `benchmarks/law_bench.json`) in 7 vzročnih nalog
+  (`benchmarks/causal_bench.py`, `benchmarks/causal_bench.json`),
 - večparametrska parametrična regresija, dimenzijska analiza in SINDy
-  (`nia/discovery/parametric.py`, `units.py`, `sindy.py`, `selection.py`).
+  (`nia/discovery/parametric.py`, `units.py`, `sindy.py`, `selection.py`),
+- aditivno-šumni nelinearni SCM, abdukcija, front-door/IV identifikacija in
+  meje občutljivosti (`nia/causal/nonlinear.py`, `identification.py`).
 
 ### 1.2 Kar še ne obstaja
 
 - zunanji znanstveni korpusi, samodejno nalaganje podatkov in fizični
   instrumenti,
-- nelinearni SCM in nelinearni kontrafaktuali,
 - pomnilnik in poizvedbe pri 5 TB ter sočasnem dostopu,
 - compiled jedra in GPU pospeševanje,
 - trajno avtonomno delovanje z nadzorom, izolacijo in varnostnimi vrati,
@@ -67,11 +69,11 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 137 passed |
-| Čas testov | ~42 s |
-| Koda `nia/` | ~7.110 vrstic |
-| Testi `tests/` | ~1.855 vrstic |
-| Benchmarki `benchmarks/` | ~840 vrstic |
+| Testi | 150 passed |
+| Čas testov | ~43 s |
+| Koda `nia/` | ~7.555 vrstic |
+| Testi `tests/` | ~2.032 vrstic |
+| Benchmarki `benchmarks/` | ~1.048 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
 | Krog `ideal_gas` | NIA* = 0.2542 |
@@ -147,9 +149,10 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** nelinearni SCM, do-račun, identifikacija (backdoor, front-door,
   instrumentalne spremenljivke), kontrafaktuali, občutljivostna analiza.
-- **Zdaj:** eksaktni linearno-Gaussov SCM.
-- **Naprej:** aditivno-šumni nelinearni SCM, abdukcija z optimizacijo,
-  identifikacijski algoritmi, meje občutljivosti.
+- **Zdaj:** eksaktni linearno-Gaussov SCM in aditivno-šumni nelinearni SCM z
+  abdukcijo, front-door/IV identifikacijo in mejami občutljivosti.
+- **Naprej:** neaditivni/invertibilni nelinearni SCM, MCMC abdukcija,
+  občutljivostna analiza za nelinearne modele.
 - **Izhod:** benchmark z znano referenčno resnico; napake intervencij in
   kontrafaktualov znotraj dogovorjenih mej.
 
@@ -215,7 +218,7 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 - **Obseg:** benchmark suite, referenčne resnice, metrike, regresijski
   testi, zunanji dataseti.
 - **Zdaj:** testi po slojih, dve sintetični domeni, real-data slice in
-  NIA-Bench skeleton (8 nalog).
+  NIA-Bench skeleton (9 nalog).
 - **Naprej:** razširitev NIA-Bench v1 (več domen, zunanji dataseti,
   regresijski pragovi, javno reproducibilno poročilo).
 - **Izhod:** javno ponovljiv benchmark; brez izbiranja ugodnih primerov.
@@ -284,8 +287,9 @@ sintetičnih domenah.
 - [x] Dva resnična dataseta od začetka do konca: `trees` (uspeh) in `airfoil`
   (pošten neuspeh preproste gramatike); indukcija, falsifikacija, kalibracija,
   poročilo.
-- [x] NIA-Bench skeleton z 8 nalogami (prediction, causality, intervention,
-  calibration, transfer, exploration, real_data_trees, laws).
+- [x] NIA-Bench skeleton (razširjen v kasnejših fazah na 9 nalog:
+  prediction, causality, intervention, calibration, transfer, exploration,
+  real_data_trees, laws, causal_phase3).
 - [x] Posodobljeni README/ARCHITECTURE/DEVELOPMENT_PLAN/AGENTS.
 
 **Izhodni pogoj:**
@@ -323,26 +327,34 @@ sintetičnih domenah.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah — *permutacijski
   test na šumu vrne guard=False.*
 - Negotovost parametrov kalibrirana — *3σ test pokrije resnične parametre.*
-- Brez regresije na obstoječih 117 testih — *zdaj 137 testov, vsi zeleni.*
+- Brez regresije na obstoječih 117 testih — *zdaj 150 testov, vsi zeleni.*
 
 **Odvisnosti:** Faza 1, W3, W9.
 
 ### Faza 3 — Nelinearna vzročnost in kontrafaktuali (7 tednov)
 
+**Status:** izvedeno.
+
 **Cilj:** razširiti vzročni motor onkraj linearno-Gaussovega sveta.
 
 **Dobavnine:**
-- Aditivno-šumni nelinearni SCM.
-- Abdukcija z optimizacijo in več rešitvami.
-- Identifikacija: front-door, instrumentalne spremenljivke, meje
-  občutljivosti.
-- Benchmark sintetičnih nelinearnih SCM z znano resnico.
-- Poročilo o napaki intervencij in kontrafaktualov.
+- [x] Aditivno-šumni nelinearni SCM (`nia/causal/nonlinear.py`).
+- [x] Abdukcija z optimizacijo in več rešitvami (`abduction`), ter
+  importance-sampling posterior z ESS guardom.
+- [x] Identifikacija: front-door, instrumentalne spremenljivke, linearni
+  front-door/Wald estimatorja in meje občutljivosti
+  (`nia/causal/identification.py`).
+- [x] Benchmark sintetičnih nelinearnih SCM z znano resnico
+  (`benchmarks/causal_bench.py`; 7/7).
+- [x] Poročilo o napaki intervencij in kontrafaktualov.
+- [x] ADR-0003 (`docs/adr/ADR-0003-nonlinear-scm.md`).
 
 **Izhodni pogoj:**
-- Napake znotraj dogovorjenih mej na benchmarku.
-- Identifikacijski testi ločijo identificirane od neidentificiranih učinkov.
-- Linearni testi ostanejo nespremenjeni.
+- Napake znotraj dogovorjenih mej na benchmarku — *intervencija 0.0028,
+  kontrafaktual 0.0023.*
+- Identifikacijski testi ločijo identificirane od neidentificiranih učinkov —
+  *front-door in IV testi vračata pričakovane množice.*
+- Linearni testi ostanejo nespremenjeni — *obstoječi SCM testi zeleni.*
 
 **Odvisnosti:** Faza 2, W2, W9.
 
@@ -483,7 +495,8 @@ Prioritete: **P0** = nujno za prvi vertikalni rez; **P1** = nujno za
 avtonomni sistem; **P2** = optimizacija in utrjevanje.
 
 **Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so zaključeni v
-Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2.
+Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2. P1-04–P1-05 so zaključeni v
+Fazi 3.
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -535,7 +548,7 @@ Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2.
 | --- | --- | --- | --- |
 | ADR-0001 | Baseline arhitektura in omejitve | trenutno jedro + faze | Faza 0 |
 | ADR-0002 | Prvi resnični dataseti | sprejeto: `trees` + `airfoil` (`docs/adr/ADR-0002-real-datasets.md`) | Faza 1 — zaključeno |
-| ADR-0003 | Predstavitev nelinearnega SCM | aditivni šum, invertibilni, splošni | Faza 3 |
+| ADR-0003 | Predstavitev nelinearnega SCM | sprejeto: aditivno-šumni Gaussov SCM (`docs/adr/ADR-0003-nonlinear-scm.md`) | Faza 3 — zaključeno |
 | ADR-0004 | Shramba v velikem obsegu | DuckDB/Parquet vs PostgreSQL | Faza 4 |
 | ADR-0005 | Compiled runtime | Rust vs Numba vs Julia | Faza 5 |
 | ADR-0006 | Model odobritev in varnosti | človek v zanki, pravila, kill switch | Faza 6 |
@@ -572,7 +585,7 @@ preostala zunanja potrditev.
 - Property testi zeleni — *izpolnjeno.*
 - Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
 - ADR-0001 je zaključen — *izpolnjeno.*
-- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 137 testov.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 150 testov.*
 
 ## 12. Povezave
 
