@@ -38,14 +38,16 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 114 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 117 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
 - baseline harness in JSON (`benchmarks/run.py`, `benchmarks/baseline.json`),
 - profiling harness in poročilo (`benchmarks/profile.py`,
   `benchmarks/PROFILING.md`),
-- ADR-0001 (`docs/adr/ADR-0001-baseline.md`).
+- ADR-0001 (`docs/adr/ADR-0001-baseline.md`),
+- NIA-Bench skeleton s 7 nalogami (`benchmarks/nia_bench.py`,
+  `benchmarks/nia_bench.json`).
 
 ### 1.2 Kar še ne obstaja
 
@@ -63,11 +65,11 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 114 passed |
-| Čas testov | ~25 s |
+| Testi | 117 passed |
+| Čas testov | ~34 s |
 | Koda `nia/` | ~6.242 vrstic |
-| Testi `tests/` | ~1.564 vrstic |
-| Benchmarki `benchmarks/` | ~322 vrstic |
+| Testi `tests/` | ~1.593 vrstic |
+| Benchmarki `benchmarks/` | ~600 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
 | Krog `ideal_gas` | NIA* = 0.2542 |
@@ -208,9 +210,10 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** benchmark suite, referenčne resnice, metrike, regresijski
   testi, zunanji dataseti.
-- **Zdaj:** testi po slojih in dve sintetični domeni.
-- **Naprej:** NIA-Bench (napoved, vzročnost, intervencija, prenos,
-  kalibracija, raziskovanje), reproducibilna poročila.
+- **Zdaj:** testi po slojih, dve sintetični domeni, real-data slice in
+  NIA-Bench skeleton (7 nalog).
+- **Naprej:** razširitev NIA-Bench v1 (več domen, zunanji dataseti,
+  regresijski pragovi, javno reproducibilno poročilo).
 - **Izhod:** javno ponovljiv benchmark; brez izbiranja ugodnih primerov.
 
 ### W10 — Dokumentacija in upravljanje
@@ -262,8 +265,7 @@ merljivo izhodišče.
 
 ### Faza 1 — Vertikalni rez na resničnih podatkih (5 tednov)
 
-**Status:** izvedeno kot prvi vertikalni rez; NIA-Bench skeleton (P0-10)
-ostaja v backlogu.
+**Status:** izvedeno v celoti, vključno z NIA-Bench skeletonom (P0-10).
 
 **Cilj:** dokazati, da jedro deluje na resničnem datasetu, ne le na
 sintetičnih domenah.
@@ -278,6 +280,8 @@ sintetičnih domenah.
 - [x] Dva resnična dataseta od začetka do konca: `trees` (uspeh) in `airfoil`
   (pošten neuspeh preproste gramatike); indukcija, falsifikacija, kalibracija,
   poročilo.
+- [x] NIA-Bench skeleton z 7 nalogami (prediction, causality, intervention,
+  calibration, transfer, exploration, real_data_trees).
 - [x] Posodobljeni README/ARCHITECTURE/DEVELOPMENT_PLAN/AGENTS.
 
 **Izhodni pogoj:**
@@ -307,7 +311,7 @@ sintetičnih domenah.
 - Vsi benchmark zakoni obnovljeni znotraj dogovorjenih toleranc.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah.
 - Negotovost parametrov kalibrirana.
-- Brez regresije na obstoječih 114 testih.
+- Brez regresije na obstoječih 117 testih.
 
 **Odvisnosti:** Faza 1, W3, W9.
 
@@ -466,8 +470,8 @@ mora to eksplicitno navesti in utemeljiti.
 Prioritete: **P0** = nujno za prvi vertikalni rez; **P1** = nujno za
 avtonomni sistem; **P2** = optimizacija in utrjevanje.
 
-**Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-09 so zaključeni v
-Fazi 1. P0-10 (NIA-Bench skeleton) ostaja odprt in je naslednji korak.
+**Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so zaključeni v
+Fazi 1.
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -556,7 +560,7 @@ preostala zunanja potrditev.
 - Property testi zeleni — *izpolnjeno.*
 - Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
 - ADR-0001 je zaključen — *izpolnjeno.*
-- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 103 testov.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 117 testov.*
 
 ## 12. Povezave
 

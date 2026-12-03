@@ -103,7 +103,8 @@ nia/
                        leakage, adapterji in podatkovni raziskovalni krog
   __main__.py          vstopna točka CLI
 
-benchmarks/            baseline harness (run.py) in profiling (profile.py)
+benchmarks/            baseline (run.py), profiling (profile.py) in NIA-Bench
+                       (nia_bench.py + nia_bench.json)
 .github/workflows/     CI za Python 3.11–3.13: pytest, pyflakes, mypy
 docs/adr/              arhitekturne odločitve (ADR-0001-baseline.md)
 ```
@@ -278,14 +279,28 @@ Priložena sta dva resnična dataseta z virom in citatom:
   zadosti toleranci, zato krog pošteno poroča neuspeh falsifikacije in visoko
   napako napovedi, namesto da bi jo prikril.
 
+## NIA-Bench
+
+`benchmarks/nia_bench.py` je reproducibilni skeleton z **7 nalogami**:
+prediction, causality, intervention, calibration, transfer, exploration in
+real_data_trees. Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
+strojno berljiv PASS/FAIL. Rezultat se zapiše v `benchmarks/nia_bench.json`;
+ukaz vrne ne-nič, če katera naloga pade.
+
+```bash
+python -m benchmarks.nia_bench
+python -m benchmarks.nia_bench --seed 0 --json
+```
+
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 114 testov, vključno s Hypothesis
+python -m pytest -q                  # 117 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
 python -m benchmarks.profile         # zapiše benchmarks/PROFILING.md
+python -m benchmarks.nia_bench       # zapiše benchmarks/nia_bench.json
 ```
 
 CI (`.github/workflows/ci.yml`) izvaja pytest, pyflakes in mypy na Python
@@ -304,7 +319,9 @@ Property testi (`tests/test_properties.py`) pokrivajo roundtrip mehanizma,
 eksaktnost kontrafaktualne intervencije, serializacijo porazdelitev in
 d-separacijo na kanoničnih motivih. Podatkovni sloj (`tests/test_data.py`)
 pokriva shemo/enote, CSV/whitespace/Parquet/Arrow, register, leakage,
-adapterje ter oba resnična dataseta od začetka do konca.
+adapterje ter oba resnična dataseta od začetka do konca. NIA-Bench
+(`tests/test_nia_bench.py`) preverja, da vseh 7 nalog ostane zelenih in da je
+poročilo deterministično ter JSON-varno.
 
 ## Razvojni plan
 
@@ -346,6 +363,8 @@ gotovost:
 - **Preprosta gramatika na resničnih podatkih.** Ista omejena simbolična
   gramatika se uporablja tudi na resničnih meritvah; na kompleksnih datasetih
   (npr. airfoil) lahko pošteno odpove. To je rezultat, ne skriti fallback.
+- **NIA-Bench.** To je skeleton z 7 nalogami, ne še javni benchmark z
+  neodvisnimi zunanjimi datasetti in zgodovinskimi regresijskimi pragovi.
 - **Pomen "razumevanja".** Trditev NIA je operacionalna: gradi izvršljive,
   ovržljive modele, ki podpirajo intervencije. Ne trdi zavesti, čutečnosti
   ali splošne inteligence.
@@ -374,7 +393,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 114 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 117 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -382,6 +401,7 @@ GitHubu potrdi celotno matriko.
 Faza 1 je izvedena kot prvi vertikalni rez na resničnih podatkih: shema/enote,
 CSV/Parquet/Arrow, register s provenance, leakage preverjanja, adapterji in
 podatkovni krog. Na `trees` krog odkrije `Volume ≈ a · Girth²`; na `airfoil`
-preprosta gramatika pošteno odpove. Naslednja stopnja je bogatejša
-večparametrska indukcija in NIA-Bench; to so razširitve, ne manjkajoči deli
-trenutnega postopka.
+preprosta gramatika pošteno odpove. NIA-Bench skeleton pokriva 7 nalog in je
+del CI/preverjanja. Naslednja stopnja je Faza 2: večparametrska in dimenzijsko
+dosledna indukcija zakonov; to so razširitve, ne manjkajoči deli trenutnega
+postopka.

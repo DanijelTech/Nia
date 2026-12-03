@@ -27,6 +27,7 @@ python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
 python -m benchmarks.run            # baseline JSON
 python -m benchmarks.profile        # profiling report
+python -m benchmarks.nia_bench      # 7-task NIA-Bench skeleton
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -59,6 +60,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   is the committed baseline artefact.
 - `benchmarks/profile.py` — cProfile harness; `benchmarks/PROFILING.md` is the
   committed profiling artefact.
+- `benchmarks/nia_bench.py` — 7-task NIA-Bench skeleton;
+  `benchmarks/nia_bench.json` is the committed result artefact.
 - `docs/ARCHITECTURE.md` — vision-to-code map and formal definitions.
 - `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
   milestones, backlog, risks, first sprint).
@@ -163,6 +166,10 @@ Phase 0 quality gates are active: CI runs pytest, pyflakes and `mypy --strict`
 on Python 3.11–3.13; Hypothesis property tests cover four core invariants; the
 baseline benchmark and profiling artefacts live in `benchmarks/`.
 
+NIA-Bench (`benchmarks/nia_bench.py`) runs prediction, causality,
+intervention, calibration, transfer, exploration and real-data tasks; a failing
+task exits non-zero.
+
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
 registry, leakage checks, experiment adapters and a data-only pipeline.  The
@@ -201,6 +208,8 @@ harder dataset where the simple grammar honestly fails the tolerance.
   test, fold 1 validation, rest train) so each split spans the full range.
 - `nia/data/files/` contains bundled real measurements with their source and
   citation in `README.md`; never replace them with synthetic data.
+- NIA-Bench thresholds are part of the contract. Do not loosen a threshold to
+  hide a regression; change it only with a documented measurement reason.
 - `CausalGraph.is_valid_adjustment` removes edges **out of** the cause before
   d-separation. This is the backdoor criterion, not the front-door criterion.
 - `pc_algorithm` returns a `PDAG`. Undirected edges are genuine ambiguity; do
@@ -270,3 +279,4 @@ ODE fitting path stays wired and testable.
 | domains | `tests/test_domains.py` |
 | property invariants | `tests/test_properties.py` |
 | real data layer | `tests/test_data.py` |
+| NIA-Bench | `tests/test_nia_bench.py` |

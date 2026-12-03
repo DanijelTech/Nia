@@ -262,6 +262,10 @@ Phase 0 locks the core with executable gates, not declarations:
   pipelines.
 - **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
   the current hot paths.
+- **NIA-Bench** (`benchmarks/nia_bench.py` → `benchmarks/nia_bench.json`) runs
+  seven reproducible tasks: prediction, causal adjustment, intervention,
+  calibration, transfer, exploration and a real-data slice.  A failing task
+  makes the command exit non-zero.
 - **ADR-0001** (`docs/adr/ADR-0001-baseline.md`) records the reference runtime
   and the measured triggers that justify any later migration.
 

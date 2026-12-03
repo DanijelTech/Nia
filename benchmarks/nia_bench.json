@@ -1,0 +1,105 @@
+{
+  "seed": 0,
+  "summary": {
+    "failed": 0,
+    "pass_rate": 1.0,
+    "passed": 7,
+    "total": 7
+  },
+  "tasks": [
+    {
+      "details": {
+        "expression": "(a mul (T div V))",
+        "n_holdout": 400,
+        "n_train": 400,
+        "r2": 0.9999999999139654
+      },
+      "metric": "normalized_rmse",
+      "name": "prediction",
+      "passed": true,
+      "threshold": 0.05,
+      "value": 8.985486591112998e-06
+    },
+    {
+      "details": {
+        "adjusted_effect": 1.0037576092944245,
+        "naive_effect": 1.3335066771272945,
+        "std_error": 0.012763408268892077,
+        "true_effect": 1.0
+      },
+      "metric": "adjusted_effect_error",
+      "name": "causality",
+      "passed": true,
+      "threshold": 0.15,
+      "value": 0.00375760929442448
+    },
+    {
+      "details": {
+        "expression": "(a mul (T div V))",
+        "intervention": {
+          "T": 300.0
+        },
+        "query": "P"
+      },
+      "metric": "intervention_mean_error",
+      "name": "intervention",
+      "passed": true,
+      "threshold": 0.05,
+      "value": 2.782870466249295e-07
+    },
+    {
+      "details": {
+        "empirical_coverage": [
+          0.53,
+          0.825,
+          0.92,
+          0.96
+        ],
+        "n_calibration": 200
+      },
+      "metric": "ece",
+      "name": "calibration",
+      "passed": true,
+      "threshold": 0.05,
+      "value": 0.02124999999999999
+    },
+    {
+      "details": {
+        "expression": "(a mul (T div V))",
+        "n_shifted": 400
+      },
+      "metric": "normalized_rmse",
+      "name": "transfer",
+      "passed": true,
+      "threshold": 0.05,
+      "value": 9.686287850597006e-06
+    },
+    {
+      "details": {
+        "best_eig": 0.6847787383043282,
+        "candidate_eig": [
+          0.6847787383043282,
+          0.11212295429460456,
+          0.0
+        ]
+      },
+      "metric": "selected_design_x",
+      "name": "exploration",
+      "passed": true,
+      "threshold": 2.5,
+      "value": 3.0
+    },
+    {
+      "details": {
+        "ece": 0.28750000000000003,
+        "expression": "Symbolically induced law from real measurements: (a mul (Girth mul Girth))",
+        "falsification_passed": true
+      },
+      "metric": "normalized_rmse",
+      "name": "real_data_trees",
+      "passed": true,
+      "threshold": 0.5,
+      "value": 0.2655493774645931
+    }
+  ]
+}

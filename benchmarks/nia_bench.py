@@ -1,0 +1,271 @@
+"""NIA-Bench skeleton: reproducible tasks across the core capabilities.
+
+Run from the repository root:
+
+    python -m benchmarks.nia_bench
+    python -m benchmarks.nia_bench --seed 0 --output benchmarks/nia_bench.json
+
+The skeleton covers prediction, causal adjustment, intervention, calibration,
+transfer, exploration and a real-data vertical slice.  Each task has a fixed
+seed, a declared metric, a threshold and a machine-readable pass/fail result.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from nia.causal import CausalGraph, LinearGaussianSCM
+from nia.core.mechanism import Entity, Law, Mechanism, ValidityCondition
+from nia.data import load_trees_dataset
+from nia.data.pipeline import DataResearchPipeline
+from nia.discovery import SymbolicModel, symbolic_regression
+from nia.discovery.symbolic import classify_form
+from nia.domains import IdealGasDomain, TabularDomain
+from nia.exploration import GaussianHypothesis, select_experiment
+from nia.metacognition import gaussian_calibration_report
+from nia.models import BayesianLinearRegression
+from nia.optimize import mechanism_intervention_error, normalized_rmse
+from nia.uncertainty import Distribution
+
+
+@dataclass
+class TaskResult:
+    name: str
+    metric: str
+    value: float
+    threshold: float
+    passed: bool
+    details: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "metric": self.metric,
+            "value": self.value,
+            "threshold": self.threshold,
+            "passed": self.passed,
+            "details": self.details,
+        }
+
+
+@dataclass
+class BenchResult:
+    seed: int
+    tasks: list[TaskResult] = field(default_factory=list)
+
+    def summary(self) -> dict[str, Any]:
+        total = len(self.tasks)
+        passed = sum(1 for task in self.tasks if task.passed)
+        return {
+            "total": total,
+            "passed": passed,
+            "failed": total - passed,
+            "pass_rate": passed / total if total else 0.0,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "seed": self.seed,
+            "summary": self.summary(),
+            "tasks": [task.to_dict() for task in self.tasks],
+        }
+
+
+def _mechanism_from_model(model: SymbolicModel, domain: TabularDomain) -> Mechanism:
+    params: dict[str, Distribution] = {}
+    if model.param_name in model.expr.parameters():
+        params[model.param_name] = model.parameter_distribution()
+    law = Law(
+        "nia_bench_law", list(domain.inputs), [domain.output],
+        {domain.output: model.expr}, params, form=classify_form(model.expr),
+        description=str(model.expr),
+    )
+    validity = [ValidityCondition.in_range(name, low, high)
+                for name, (low, high) in domain.bounds.items()]
+    return Mechanism(
+        id="nia_bench_mechanism",
+        name="NIA-Bench induced mechanism",
+        domain=domain.name,
+        description=f"NIA-Bench induced law: {model.expr}",
+        entities=[Entity(name) for name in domain.inputs] + [Entity(domain.output)],
+        laws=[law],
+        causal_edges=[(name, domain.output) for name in domain.inputs],
+        validity_conditions=validity,
+    )
+
+
+def _prediction_task(seed: int) -> TaskResult:
+    domain = IdealGasDomain()
+    rng = np.random.default_rng(seed)
+    train = domain.sample(400, rng)
+    holdout = domain.sample(400, rng)
+    model = symbolic_regression(
+        {name: train[name] for name in domain.inputs}, train[domain.output],
+        max_nodes=4, cap=800)
+    prediction = model.predict({name: holdout[name] for name in domain.inputs})
+    error = normalized_rmse(holdout[domain.output], prediction)
+    return TaskResult(
+        "prediction", "normalized_rmse", error, 0.05, error <= 0.05,
+        {"expression": str(model.expr), "r2": model.r2,
+         "n_train": 400, "n_holdout": 400},
+    )
+
+
+def _causality_task(seed: int) -> TaskResult:
+    graph = CausalGraph(
+        ["U", "X", "Y"], {("U", "X"), ("U", "Y"), ("X", "Y")})
+    scm = LinearGaussianSCM(
+        graph,
+        weights={("U", "X"): 0.8, ("U", "Y"): 0.7, ("X", "Y"): 1.0},
+        noise_sd={"U": 0.3, "X": 0.3, "Y": 0.3},
+    )
+    data = scm.sample(6000, np.random.default_rng(seed))
+    true_effect = scm.total_causal_effect("X", "Y")
+    adjusted, se = LinearGaussianSCM.adjustment_effect_from_data(
+        data, "X", "Y", {"U"})
+    naive = float(np.cov(data["X"], data["Y"])[0, 1] / np.var(data["X"]))
+    error = abs(adjusted - true_effect)
+    return TaskResult(
+        "causality", "adjusted_effect_error", error, 0.15, error <= 0.15,
+        {"true_effect": true_effect, "adjusted_effect": adjusted,
+         "naive_effect": naive, "std_error": se},
+    )
+
+
+def _intervention_task(seed: int) -> TaskResult:
+    domain = IdealGasDomain()
+    rng = np.random.default_rng(seed)
+    train = domain.sample(400, rng)
+    model = symbolic_regression(
+        {name: train[name] for name in domain.inputs}, train[domain.output],
+        max_nodes=4, cap=800)
+    candidate = _mechanism_from_model(model, domain)
+    truth = domain.ground_truth_mechanism()
+    error = mechanism_intervention_error(
+        truth, candidate, domain, {"T": 300.0}, [domain.output],
+        n_samples=300, rng=np.random.default_rng(seed + 1))
+    return TaskResult(
+        "intervention", "intervention_mean_error", error, 0.05, error <= 0.05,
+        {"intervention": {"T": 300.0}, "query": domain.output,
+         "expression": str(model.expr)},
+    )
+
+
+def _calibration_task(seed: int) -> TaskResult:
+    rng = np.random.default_rng(seed)
+    n = 800
+    x = np.column_stack([np.ones(n), rng.normal(size=n)])
+    y = 2.0 + 3.0 * x[:, 1] + rng.normal(0.0, 0.5, size=n)
+    model = BayesianLinearRegression(2, noise_var=0.25).fit(x[:600], y[:600])
+    predictive = model.predict(x[600:])
+    report = gaussian_calibration_report(
+        y[600:], predictive.mean(), predictive.std())
+    return TaskResult(
+        "calibration", "ece", report.ece, 0.05, report.ece <= 0.05,
+        {"empirical_coverage": report.empirical_coverage,
+         "n_calibration": report.n},
+    )
+
+
+def _transfer_task(seed: int) -> TaskResult:
+    domain = IdealGasDomain()
+    rng = np.random.default_rng(seed)
+    train = domain.sample(400, rng)
+    shifted = domain.environments(400, rng, n_envs=4)[-1]
+    model = symbolic_regression(
+        {name: train[name] for name in domain.inputs}, train[domain.output],
+        max_nodes=4, cap=800)
+    prediction = model.predict({name: shifted[name] for name in domain.inputs})
+    error = normalized_rmse(shifted[domain.output], prediction)
+    return TaskResult(
+        "transfer", "normalized_rmse", error, 0.05, error <= 0.05,
+        {"expression": str(model.expr), "n_shifted": 400},
+    )
+
+
+def _exploration_task(seed: int) -> TaskResult:
+    def flat(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return np.zeros(x.shape[0]), np.ones(x.shape[0])
+
+    def sloped(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return 2.0 * x[:, 0], np.ones(x.shape[0])
+
+    hypotheses = [GaussianHypothesis("flat", flat),
+                  GaussianHypothesis("sloped", sloped)]
+    candidates = [np.array([[0.0]]), np.array([[0.5]]), np.array([[3.0]])]
+    best, scores = select_experiment(
+        candidates, hypotheses, np.array([0.5, 0.5]),
+        n_samples=4000, rng=np.random.default_rng(seed))
+    best_x = float(np.asarray(best)[0, 0])
+    best_eig = float(scores[0][1])
+    passed = best_x >= 2.5 and best_eig > 0.1
+    return TaskResult(
+        "exploration", "selected_design_x", best_x, 2.5, passed,
+        {"best_eig": best_eig,
+         "candidate_eig": [float(score) for _, score in scores]},
+    )
+
+
+def _real_data_task(seed: int) -> TaskResult:
+    dataset = load_trees_dataset()
+    result = DataResearchPipeline(
+        dataset, rng=np.random.default_rng(seed), stratify_by="Girth").run()
+    prediction = float(result.terms["prediction"])
+    falsification_passed = bool(result.falsification["passed"])
+    passed = prediction < 0.5 and falsification_passed
+    return TaskResult(
+        "real_data_trees", "normalized_rmse", prediction, 0.5, passed,
+        {"falsification_passed": falsification_passed,
+         "ece": float(result.calibration["ece"]),
+         "expression": result.mechanism.description if result.mechanism else None},
+    )
+
+
+def run_benchmark(seed: int = 0) -> BenchResult:
+    tasks = [
+        _prediction_task(seed),
+        _causality_task(seed),
+        _intervention_task(seed),
+        _calibration_task(seed),
+        _transfer_task(seed),
+        _exploration_task(seed),
+        _real_data_task(seed),
+    ]
+    return BenchResult(seed=seed, tasks=tasks)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="benchmarks.nia_bench", description="Run the NIA-Bench skeleton.")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--output", type=Path,
+                        default=Path(__file__).with_name("nia_bench.json"))
+    parser.add_argument("--json", action="store_true",
+                        help="print the full report as JSON")
+    args = parser.parse_args(argv)
+
+    result = run_benchmark(args.seed)
+    payload = result.to_dict()
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
+                           encoding="utf-8")
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+    else:
+        print(f"wrote {args.output}")
+        for task in result.tasks:
+            status = "PASS" if task.passed else "FAIL"
+            print(f"  {status} {task.name}: {task.metric}={task.value:.4g} "
+                  f"(threshold {task.threshold:g})")
+        summary = result.summary()
+        print(f"  summary: {summary['passed']}/{summary['total']} passed")
+    return 0 if result.summary()["failed"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -22,6 +22,7 @@ import numpy as np
 
 from nia.data import load_airfoil_dataset, load_trees_dataset
 from nia.data.pipeline import DataResearchPipeline
+from benchmarks.nia_bench import run_benchmark
 from nia.discovery import symbolic_regression
 from nia.domains import IdealGasDomain
 from nia.memory import MemoryStore
@@ -71,6 +72,10 @@ def _data_airfoil_workload() -> None:
                          stratify_by="frequency").run()
 
 
+def _nia_bench_workload() -> None:
+    run_benchmark(seed=0)
+
+
 def _memory_workload() -> None:
     store = MemoryStore()
     for i in range(1000):
@@ -86,6 +91,7 @@ def build_report() -> str:
         "MemoryStore.search (1000 items)": _memory_workload,
         "Data pipeline (trees)": _data_trees_workload,
         "Data pipeline (airfoil)": _data_airfoil_workload,
+        "NIA-Bench (all tasks)": _nia_bench_workload,
     }
     lines = [
         "# NIA profiling report",
