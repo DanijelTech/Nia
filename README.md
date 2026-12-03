@@ -218,7 +218,10 @@ Iskanje je IDF-uteženo leksikalno ujemanje s prioritetama pomembnosti in
 nedavnosti. Shramba podpira promocijo (working → specialized → core),
 izpodrivanje zaradi omejene kapacitete delovnega spomina, eksaktno
 deduplikacijo z ohranjeno povezavo `supersedes` in zaprtje izvorne sledi po
-grafu povezav.
+grafu povezav. Raven 4 je dokazni arhiv, ne podatkovno jezero: njegova
+vsebina je podrejena preverjanju izvora, ne kopičenju podatkov. Faza 4 doda
+politiko minimalne zadostne dokazne sledi. Uspeh NIA se meri z razumevanjem,
+ne s količino shranjenih zapisov.
 
 ## Zaprti raziskovalni krog
 
@@ -530,5 +533,11 @@ ima revizije, arhiv, propagacijo invalidacije in simbolično abstrakcijo;
 medpodročna podobnost uporablja obliko izrazov in brezdimenzijske skupine;
 konsistenca preverja enote; `ResearchAgenda` izbere naslednje raziskovalno
 vprašanje in `ResearchExecutor` ga izvede; `ResourceGovernor` izvršuje
-32 GB / 5 TB / 4 GB; NIA-Bench poroča `understanding_pass_rate`. Faza 4 (DuckDB/Parquet) je infrastruktura,
-podrejena temu jedru razumevanja.
+32 GB / 5 TB / 4 GB; NIA-Bench poroča `understanding_pass_rate`.
+
+**Naslednji korak ni shramba.** Faza 4 je kompresija in konsolidacija
+razumevanja: manjši mehanizem z enako ali boljšo razlago, intervencijami,
+kontrafaktuali in prenosom. Migracija na DuckDB/Parquet in compiled jedra se
+aktivirata šele ob izmerjenem triggerju (5 TB, sočasni dostop, p95 nad mejo).
+Uspeh NIA se meri v pravilno pojasnjeni realnosti z manjšim modelom, ne v
+količini shranjenih zapisov.

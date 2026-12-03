@@ -23,6 +23,13 @@ counterfactuals, active falsification and a connected network of understanding.
 If code, plan or benchmark disagree with `docs/VISION.md`, fix the code, plan or
 benchmark — never the vision.
 
+**Storage is not understanding.** Record counts, bytes and raw-data volume are
+not success metrics. The evidence archive is an audit trail, not a data lake.
+Phase 4 is mechanism compression and consolidation; W5/W6 storage and
+performance migration activate only on a measured trigger (5 TB, concurrent
+access, p95 budget). Never optimise storage capacity as a substitute for
+explanatory compression.
+
 ## Setup and commands
 
 ```bash
@@ -133,6 +140,9 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 12. **The next research question is explicit.** `ResearchAgenda` must be able
     to name the next repair, evidence, prediction, uncertainty, conflict or
     analogy question from the network.
+13. **Storage is not understanding.** Record counts, bytes and raw-data volume
+    are not success metrics. The evidence archive is an audit trail, not a
+    data lake; storage and performance migration are trigger-based.
 
 ## Conventions
 

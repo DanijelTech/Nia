@@ -61,8 +61,10 @@ commita.
 
 - zunanji znanstveni korpusi, samodejno nalaganje podatkov in fizični
   instrumenti,
-- pomnilnik in poizvedbe pri 5 TB ter sočasnem dostopu,
-- compiled jedra in GPU pospeševanje,
+- pomnilnik in poizvedbe pri 5 TB ter sočasnem dostopu — odloženo do
+  izmerjenega triggerja; ni cilj Faze 4,
+- compiled jedra in GPU pospeševanje — pogojno, šele ob izmerjenem
+  zmogljivostnem triggerju,
 - trajno avtonomno delovanje z nadzorom, izolacijo in varnostnimi vrati,
 - zunanji benchmark suite in neodvisno ocenjevanje,
 - formalna varnostna in upravljavska pravila.
@@ -183,10 +185,12 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 ### W5 — Pomnilnik in dokazi v velikem obsegu
 
 - **Obseg:** shramba, indeksi, iskanje, retencija, kompresija, sočasnost.
-- **Zdaj:** SQLite, en proces.
-- **Naprej:** DuckDB/Parquet, particioniranje, hibridno iskanje,
-  provenance na ravni zapisa.
-- **Izhod:** 10M+ zapisov, ciljne zakasnitve, poraba v okviru 32 GB RAM.
+- **Zdaj:** SQLite, en proces, minimalna dokazna sled.
+- **Naprej:** DuckDB/Parquet, particioniranje, hibridno iskanje in
+  provenance na ravni zapisa — samo ob izmerjenem triggerju (5 TB,
+  sočasni dostop), ne kot cilj razumevanja.
+- **Izhod (pogojno):** 10M+ zapisov, ciljne zakasnitve, poraba v okviru
+  32 GB RAM; aktivira se šele, ko je trigger presežen.
 
 ### W6 — Zmogljivost in izvajalna okolja
 
@@ -222,7 +226,8 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 - **Zdaj:** testi po slojih, dve sintetični domeni, real-data slice in
   NIA-Bench (9 nalog).
 - **Naprej:** razširitev NIA-Bench v1 (več domen, zunanji dataseti,
-  regresijski pragovi, javno reproducibilno poročilo).
+  regresijski pragovi, javno reproducibilno poročilo) ter kompresijski in
+  prenosni benchmark razumevanja.
 - **Izhod:** javno ponovljiv benchmark; brez izbiranja ugodnih primerov.
 
 ### W10 — Dokumentacija in upravljanje
@@ -392,26 +397,47 @@ jedro razumevanja pred infrastrukturo.
 
 **Odvisnosti:** Faza 3.
 
-### Faza 4 — Pomnilnik in dokazi v velikem obsegu (5 tednov)
+### Faza 4 — Kompresija in konsolidacija razumevanja (5 tednov)
 
-**Cilj:** pripraviti shrambo za 5 TB in sočasni dostop.
+**Status:** naslednja faza.
+
+**Cilj:** zmanjšati notranji model, ne povečati shrambe. NIA mora iste pojave
+pojasniti z manj entitetami, zakoni, parametri in dokazi, hkrati pa ohraniti
+razlagalno, napovedno, vzročno, intervencijsko, kontrafaktualno in prenosno
+sposobnost. Shramba je posledica razumevanja, ne njegov cilj.
 
 **Dobavnine:**
-- DuckDB/Parquet backend z migracijo iz SQLite.
-- Particioniranje po domeni/času, stiskanje, retencija.
-- Provenance na ravni zapisa in zaprtje izvorne sledi.
-- Hibridno iskanje (leksikalno + opcijsko gosto).
-- Benchmark 10M+ zapisov.
+- minimalni zadostni mehanizem: odstranjevanje redundanc brez izgube NIA*
+  členov; abstrakcija notranjih spremenljivk (`MechanismNetwork.abstract`);
+- konsolidacija mreže: `compose`, `replace` in `abstract` v raziskovalnem
+  krogu, z merjenjem, ali se razumevanje ohrani;
+- medpodročna unifikacija: skupni principi z nadzorom površinske podobnosti;
+- politika dokazov: hranjenje le minimalne dokazne sledi (izbrani
+  protiprimeri, dovolj statistike, vir), ne celotnih surovih podatkov kot
+  cilja;
+- metrike razumevanja: NIA* členi, kompresijsko razmerje, napake intervencij
+  in kontrafaktualov, prenos, konsistenca, kalibracija.
 
 **Izhodni pogoj:**
-- 10M zapisov z zakasnitvijo p95 pod dogovorjeno mejo.
-- Poraba RAM v okviru 32 GB.
-- Migracija brez izgube podatkov in z vrnitvijo nazaj.
-- Provenance testi.
+- manjši ali enako velik mehanizem z enako ali boljšo NIA* oceno na
+  referenčnih domenah;
+- abstrakcija in kompozicija ohranita napovedi/intervencije v toleranci;
+- medpodročni prenos merljiv brez ročnega prilagajanja;
+- dokazna sled ostane popolna, shramba pa se ne povečuje z raw podatki.
 
-**Odvisnosti:** Faza 1, W5, W1.
+**Odvisnosti:** Faza 3.5, W1, W3, W9.
 
-### Faza 5 — Zmogljivostna jedra (5 tednov)
+#### Infrastruktura W5/W6 — samo ob izmerjenem triggerju
+
+Migracija SQLite → DuckDB/Parquet, 10M+ zapisi, particioniranje in compiled
+jedra niso cilj razumevanja. Aktivirajo se šele, ko je presežen izmerjen
+proračun (5 TB, sočasni dostop, p95 nad dogovorjeno mejo). Do takrat ostaneta
+SQLite + NumPy/SciPy referenčna implementacija. ADR-0004 se odpre šele ob
+tem triggerju.
+
+### Faza 5 — Zmogljivostna jedra (5 tednov, pogojno)
+
+**Status:** pogojno; aktivira se šele ob izmerjenem zmogljivostnem triggerju.
 
 **Cilj:** pospešiti vroče poti na podlagi meritev, ne ugibanj.
 
@@ -428,9 +454,11 @@ jedro razumevanja pred infrastrukturo.
 - Nobene spremembe semantike; vsi diferencialni testi zeleni.
 - Python referenca ostane oracle.
 
-**Odvisnosti:** Faza 4, W6.
+**Odvisnosti:** Faza 4, W6 (samo ob triggerju).
 
 ### Faza 6 — Avtonomno dolgotrajno raziskovanje (7 tednov)
+
+**Status:** po Fazi 4; avtonomija je naslednja raziskovalna sposobnost.
 
 **Cilj:** sistem, ki teče neprekinjeno in varno, ne le en krog na zahtevo.
 
@@ -448,7 +476,7 @@ jedro razumevanja pred infrastrukturo.
 - Nobena akcija brez revizijske sledi.
 - Nobena zunanja akcija brez odobritve, kjer je ta zahtevana.
 
-**Odvisnosti:** Faza 5, W8.
+**Odvisnosti:** Faza 4, W8.
 
 ### Faza 7 — Medpodročna unifikacija in vrednotenje (5 tednov)
 
@@ -505,7 +533,8 @@ mora to eksplicitno navesti in utemeljiti.
 | Prenos | RMSE na premaknjenem okolju | čim nižje |
 | Konsistenca | stopnja konfliktov | čim nižje |
 | Raziskovanje | EIG, entropija posteriorja, število vzorcev | čim višja EIG, čim nižja entropija |
-| Zmogljivost | zakasnitev p95, throughput, RAM, disk, VRAM | v okviru proračuna |
+| Kompresija razumevanja | velikost mehanizma, število entitet/zakonov/parametrov, ohranjen NIA* | čim manjši model z enako/boljšo oceno |
+| Zmogljivost (pogojno) | zakasnitev p95, throughput, RAM, disk, VRAM | v okviru proračuna; aktivira se ob triggerju |
 | Avtonomija | uptime, MTTR, človeške intervencije | čim višji uptime, čim nižji MTTR |
 | Reproducibilnost | deterministično poročilo iz seedov | vedno ponovljivo |
 
@@ -514,6 +543,7 @@ mora to eksplicitno navesti in utemeljiti.
 | Tveganje | Verjetnost | Vpliv | Mitigacija | Sprožilec |
 | --- | --- | --- | --- | --- |
 | Scope creep | visoka | visok | faze z izhodnimi pogoji; zamrznitev obsega faze | nova zahteva brez milestone |
+| Shramba kot cilj | visoka | visok | Faza 4 meri razumevanje, ne bajtov; migracija le ob izmerjenem triggerju | vsaka zahteva po več shrambe brez merjene potrebe |
 | Slaba kakovost podatkov | visoka | visok | validacija, enote, provenance, karantena | >5 % neveljavnih vrstic |
 | Uhajanje referenčne resnice | srednja | kritičen | strogi adapterji, testi uhajanja | vsak sum na pretirano natančnost |
 | Napačna vzročna identifikacija | srednja | kritičen | strukturne predpostavke, občutljivost, intervencijski testi | konflikt med grafom in podatki |
@@ -530,8 +560,10 @@ avtonomni sistem; **P2** = optimizacija in utrjevanje.
 
 **Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so zaključeni v
 Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2. P1-04–P1-05 so zaključeni v
-Fazi 3. Faza 3.5 je zaključila uskladitev z vrhovno vizijo. Faza 4 je
-infrastruktura, podrejena jedru razumevanja.
+Fazi 3. Faza 3.5 je zaključila uskladitev z vrhovno vizijo. **Faza 4 je
+kompresija in konsolidacija razumevanja, ne shramba.** P1-06 in P1-07 se
+odpreta šele ob izmerjenem triggerju (5 TB, sočasni dostop). Naslednja P1
+naloga je P1-11.
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -550,11 +582,13 @@ infrastruktura, podrejena jedru razumevanja.
 | P1-03 | SINDy-style odkrivanje ODE | W3 | P1 | obnovljene ODE |
 | P1-04 | Nelinearni aditivno-šumni SCM | W2 | P1 | napake v mejah |
 | P1-05 | Front-door in instrumentalne spremenljivke | W2 | P1 | identifikacijski testi |
-| P1-06 | DuckDB/Parquet backend | W5 | P1 | 10M zapisov |
-| P1-07 | Provenance na ravni zapisa | W5 | P1 | zaprtje sledi |
+| P1-06 | DuckDB/Parquet backend | W5 | P2 (pogojno) | šele ob 5 TB/sočasnosti |
+| P1-07 | Provenance na ravni zapisa | W5 | P2 (pogojno) | šele ob triggerju |
 | P1-08 | Razporejevalnik in checkpointing | W8 | P1 | obnovitev |
 | P1-09 | Varnostni nadzornik in odobritvena vrata | W8 | P1 | revizijski dnevnik |
 | P1-10 | Medpodročni benchmark prenosa | W9 | P1 | merljiv prenos |
+| P1-11 | Kompresija in konsolidacija mehanizmov | W1/W3 | P1 | manjši model z enako/boljšo NIA* oceno |
+| P1-12 | Medpodročna unifikacija in prenos | W9 | P1 | merljiv prenos brez ročnega prilagajanja |
 | P2-01 | Compiled jedra (Numba/Rust) | W6 | P2 | 3× pospešitev |
 | P2-02 | GPU surrogati (4 GB VRAM) | W6 | P2 | pospešitev brez LLM |
 | P2-03 | Gosto semantično iskanje | W5 | P2 | boljše parafraze |
@@ -573,8 +607,9 @@ infrastruktura, podrejena jedru razumevanja.
 | QA/reproducibilnost | testi, benchmarki, izdajni checklist |
 | Domenski strokovnjak | validacija pomena in mej modelov (občasno) |
 
-Če je razvijalec en sam, je vrstni red faz obvezen: 0 → 1 → 2 → 3 → 4 → 5 →
-6 → 7 → 8. Vzporedno se lahko izvajata le W9 (benchmarki) in W10
+Če je razvijalec en sam, je vrstni red faz obvezen: 0 → 1 → 2 → 3 → 3.5 →
+4 → 6 → 7 → 8. Faza 5 ter W5/W6 se aktivirata šele ob izmerjenem triggerju.
+Vzporedno se lahko izvajata le W9 (benchmarki) in W10
 (dokumentacija).
 
 ## 10. Odprta vprašanja in ADR
@@ -584,7 +619,7 @@ infrastruktura, podrejena jedru razumevanja.
 | ADR-0001 | Baseline arhitektura in omejitve | trenutno jedro + faze | Faza 0 |
 | ADR-0002 | Prvi resnični dataseti | sprejeto: `trees` + `airfoil` (`docs/adr/ADR-0002-real-datasets.md`) | Faza 1 — zaključeno |
 | ADR-0003 | Predstavitev nelinearnega SCM | sprejeto: aditivno-šumni Gaussov SCM (`docs/adr/ADR-0003-nonlinear-scm.md`) | Faza 3 — zaključeno |
-| ADR-0004 | Shramba v velikem obsegu | DuckDB/Parquet vs PostgreSQL | Faza 4 |
+| ADR-0004 | Shramba v velikem obsegu | odloženo do izmerjenega triggerja; DuckDB/Parquet vs PostgreSQL | ob triggerju |
 | ADR-0005 | Compiled runtime | Rust vs Numba vs Julia | Faza 5 |
 | ADR-0006 | Model odobritev in varnosti | človek v zanki, pravila, kill switch | Faza 6 |
 | ADR-0007 | Licenca in upravljanje | odprtokodno, zaprto, hibridno | Faza 8 |
@@ -638,4 +673,5 @@ preide naprej; namesto tega se zabeleži odstopanje in načrt se popravi.
 
 NIA ne bo dokončana, ko bo vedela vse. Bila bo dokončana, ko bo **zanesljivo
 znala odkrivati, preverjati in popravljati svoje razumevanje** — in ko bo to
-počela varno, pregledno in ponovljivo.
+počela varno, pregledno in ponovljivo. Uspeh se ne meri v zapisih, bajtih ali
+shranjenih primerih, ampak v pravilno pojasnjeni realnosti z manjšim modelom.

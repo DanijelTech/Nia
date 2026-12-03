@@ -334,6 +334,9 @@ understanding.  The implementation adds:
 - **Resource governor.** `ResourceGovernor` enforces the 32 GB RAM / 5 TB disk /
   4 GB VRAM envelope; `MemoryStore.enforce_budget()` checks its footprint and
   the research loop uses the default governor.
+- **Storage is subordinate.** The evidence archive is an audit trail, not a
+  data lake. Storage and performance migration are trigger-based; success is
+  measured by explanatory compression and NIA*, not bytes or record counts.
 - **Understanding-aware benchmark.** NIA-Bench tags tasks as `measurement` or
   `understanding` and reports `understanding_pass_rate`, so prediction and
   calibration cannot dominate the score.
