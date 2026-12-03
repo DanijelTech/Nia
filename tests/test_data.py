@@ -113,6 +113,22 @@ def test_csv_layout_rejects_missing_sentinels_and_missing_marker(tmp_path):
                      layout=CsvLayout(header_marker="-END HEADER-"))
 
 
+def test_csv_layout_can_drop_missing_rows_with_a_count(tmp_path):
+    schema = _toy_schema()
+    path = tmp_path / "gaps.csv"
+    path.write_text("x,y\n1,2\n3,-999\n5,6\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        read_dataset(path, schema,
+                     layout=CsvLayout(missing_values=frozenset({"-999"})))
+    dataset = read_dataset(
+        path, schema,
+        layout=CsvLayout(missing_values=frozenset({"-999"}),
+                         skip_missing_rows=True))
+    assert dataset.n_rows == 2
+    assert dataset.metadata["dropped_rows"] == 1
+    assert dataset.metadata["total_rows"] == 3
+
+
 def test_csv_layout_skips_comment_lines(tmp_path):
     schema = _toy_schema()
     path = tmp_path / "comments.csv"
@@ -120,6 +136,72 @@ def test_csv_layout_skips_comment_lines(tmp_path):
                     encoding="utf-8")
     dataset = read_dataset(path, schema, layout=CsvLayout(comment_prefix="#"))
     assert np.allclose(dataset.column("x"), [1.0])
+
+
+def test_csv_layout_finds_a_prefixed_header_and_strips_units(tmp_path):
+    schema = DatasetSchema(
+        name="toy", target="T2M",
+        columns=[ColumnSpec("T2M", "degC", "target"),
+                 ColumnSpec("WS10M", "m/s", "input")])
+    path = tmp_path / "open_meteo.csv"
+    path.write_text(
+        "latitude,longitude\n"
+        "52.5,13.4\n"
+        "\n"
+        "time,temperature_2m (degC),wind_speed_10m (km/h)\n"
+        "2024-01-01T00:00,5.0,14.1\n"
+        "2024-01-01T01:00,5.4,13.7\n",
+        encoding="utf-8")
+    dataset = read_dataset(
+        path, schema,
+        layout=CsvLayout(
+            header_prefix="time,",
+            strip_header_units=True,
+            header_renames={"temperature_2m": "T2M",
+                            "wind_speed_10m": "WS10M"},
+            keep_columns=("T2M", "WS10M")))
+    assert np.allclose(dataset.column("T2M"), [5.0, 5.4])
+    assert np.allclose(dataset.column("WS10M"), [14.1, 13.7])
+
+
+def test_csv_layout_selects_regex_columns_and_skips_a_format_row(tmp_path):
+    schema = DatasetSchema(
+        name="usgs", target="discharge_cfs",
+        columns=[ColumnSpec("discharge_cfs", "ft^3/s", "target"),
+                 ColumnSpec("gage_height_ft", "ft", "input")])
+    path = tmp_path / "usgs.rdb"
+    path.write_text(
+        "# warning\n"
+        "agency_cd\tsite_no\t69928_00060\t69928_00060_cd\t69929_00065\n"
+        "5s\t15s\t14n\t10s\t14n\n"
+        "USGS\t01646500\t11900\tP\t4.17\n"
+        "USGS\t01646500\t11800\tP\t4.16\n",
+        encoding="utf-8")
+    dataset = read_dataset(
+        path, schema,
+        layout=CsvLayout(
+            delimiter="\t", header_prefix="agency_cd",
+            comment_prefix="#",
+            column_patterns=((r"^\d+_00060$", "discharge_cfs"),
+                              (r"^\d+_00065$", "gage_height_ft")),
+            keep_columns=("discharge_cfs", "gage_height_ft"),
+            skip_rows=1))
+    assert np.allclose(dataset.column("discharge_cfs"), [11900.0, 11800.0])
+    assert np.allclose(dataset.column("gage_height_ft"), [4.17, 4.16])
+
+
+def test_csv_layout_rejects_a_missing_kept_column(tmp_path):
+    schema = _toy_schema()
+    path = tmp_path / "toy.csv"
+    path.write_text("x,y\n1,2\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        read_dataset(path, schema,
+                     layout=CsvLayout(keep_columns=("x", "missing")))
+
+
+def test_csv_layout_rejects_header_marker_and_prefix_together():
+    with pytest.raises(ValueError):
+        CsvLayout(header_marker="-END HEADER-", header_prefix="time,")
 
 
 def test_dataset_split_and_evidence():
@@ -304,6 +386,20 @@ def test_real_data_pipeline_reports_failure_on_hard_dataset():
     assert result.leakage["passed"]
     assert not result.falsification["passed"]
     assert result.terms["prediction"] > 0.5
+
+
+def test_pipeline_correlation_threshold_is_explicit():
+    x = np.linspace(0.0, 10.0, 100)
+    y = 2.0 * x + 0.2 * np.sin(np.arange(100) * 1.7)
+    dataset = Dataset("toy", _toy_schema(), {"x": x, "y": y})
+    correlation = float(np.corrcoef(x, y)[0, 1])
+    assert 0.999 <= correlation < 0.9999
+    with pytest.raises(RuntimeError):
+        DataResearchPipeline(dataset, rng=np.random.default_rng(0)).run()
+    result = DataResearchPipeline(
+        dataset, rng=np.random.default_rng(0),
+        correlation_threshold=0.9999).run()
+    assert result.mechanism is not None
 
 
 def test_cli_dataset_report(capsys):

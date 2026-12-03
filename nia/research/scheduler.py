@@ -27,9 +27,10 @@ from ..memory.store import MemoryStore
 from ..resources import ResourceError, ResourceGovernor
 from .agenda import ResearchAgenda, ResearchQuestion
 from .autonomy import (
-    ApprovalPolicy, DenyExternalActions, ResearchJournal, task_id_for_question,
+    ApprovalDecision, ApprovalPolicy, DenyExternalActions, ResearchJournal,
+    task_id_for_question,
 )
-from .execution import ExperimentAdapter, ResearchExecutor
+from .execution import AdapterResolver, ExperimentAdapter, ResearchExecutor
 
 
 @dataclass
@@ -70,7 +71,7 @@ class ResearchScheduler:
         self,
         network: MechanismNetwork,
         memory: MemoryStore,
-        adapter: ExperimentAdapter,
+        adapter: ExperimentAdapter | None,
         journal: ResearchJournal,
         governor: ResourceGovernor | None = None,
         approval: ApprovalPolicy | None = None,
@@ -79,6 +80,8 @@ class ResearchScheduler:
         max_steps: int = 10,
         max_seconds: float = 300.0,
         stop_requested: Callable[[], bool] | None = None,
+        resolver: AdapterResolver | None = None,
+        evidence_max_age_seconds: float | None = None,
     ) -> None:
         if max_steps < 0:
             raise ValueError("max_steps must be non-negative")
@@ -87,18 +90,25 @@ class ResearchScheduler:
         self.network = network
         self.memory = memory
         self.adapter = adapter
+        self.resolver = resolver
         self.journal = journal
         self.governor = governor or ResourceGovernor()
         self.approval = approval or DenyExternalActions()
         self.max_steps = max_steps
         self.max_seconds = max_seconds
         self.stop_requested = stop_requested or (lambda: False)
-        self.agenda = ResearchAgenda(network, consistency)
-        self.executor = ResearchExecutor(network, memory, adapter, rng=rng)
+        self.agenda = ResearchAgenda(
+            network, consistency, memory=memory,
+            evidence_max_age_seconds=evidence_max_age_seconds)
+        self.executor = ResearchExecutor(
+            network, memory, adapter, rng=rng, resolver=resolver)
 
     def _requires_external(self, question: ResearchQuestion) -> bool:
-        return (bool(getattr(self.adapter, "is_external", False))
-                and question.kind in self._EXTERNAL_KINDS)
+        if question.kind not in self._EXTERNAL_KINDS:
+            return False
+        if self.resolver is not None:
+            return True
+        return bool(getattr(self.adapter, "is_external", False))
 
     def _enqueue_agenda(self) -> int:
         added = 0
@@ -174,7 +184,11 @@ class ResearchScheduler:
                               "summary": "question is no longer in the agenda"})
                 cancelled += 1
                 continue
-            decision = self.approval.decide(question, self.adapter)
+            effective = self.executor.adapter_for(question)
+            if effective is None:
+                decision = ApprovalDecision(True, "no adapter selected")
+            else:
+                decision = self.approval.decide(question, effective)
             self.journal.record(
                 "approval", task_id, question.target,
                 "approved" if decision.approved else "denied",
@@ -189,6 +203,7 @@ class ResearchScheduler:
                 steps.append(step)
                 blocked += 1
                 continue
+            self.executor.adapter = effective
             self.journal.mark_started(task_id, "execution started")
             self.journal.record("task_start", task_id, question.target,
                                 "started", "execution started", question.to_dict())

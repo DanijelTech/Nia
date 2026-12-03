@@ -1,0 +1,217 @@
+"""Command-line long-running supervisor for allowlisted remote research.
+
+Example (7 days, hourly cycles, explicit external approval):
+
+    python -m nia.supervise --allow-external --days 7
+
+The supervisor bootstraps one mechanism per source, then runs scheduler
+cycles.  Each cycle refreshes remote snapshots; when evidence becomes stale the
+deterministic agenda asks for it and the resolver selects the matching source.
+A stop file (``NIA_STOP`` by default) ends the run cleanly.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .core.network import MechanismNetwork
+from .memory import MemoryStore
+from .data import (
+    RemoteSource,
+    SourceRegistry,
+    bootstrap_from_source,
+    nasa_power_daily_source,
+    open_meteo_archive_source,
+    transfer_error,
+    usgs_water_source,
+)
+from .research import (
+    DenyExternalActions, FileStopSwitch, ResearchJournal, ResearchScheduler,
+    load_network_from_memory,
+)
+from .research.remote import RemoteSourceResolver
+from .research.supervisor import Supervisor
+
+
+def _build_sources(names: list[str], latitude: float, longitude: float,
+                   window_days: int) -> list[RemoteSource]:
+    today = datetime.now(timezone.utc).date()
+    end = today - timedelta(days=7)
+    start = end - timedelta(days=window_days)
+    sources: list[RemoteSource] = []
+    for name in names:
+        if name == "nasa_power":
+            sources.append(nasa_power_daily_source(
+                latitude, longitude,
+                start.strftime("%Y%m%d"), end.strftime("%Y%m%d"),
+                parameters=("T2M", "RH2M", "WS10M"), target="T2M"))
+        elif name == "open_meteo":
+            sources.append(open_meteo_archive_source(
+                latitude, longitude, start.isoformat(), end.isoformat(),
+                hourly=("temperature_2m", "relative_humidity_2m",
+                        "wind_speed_10m"),
+                target="T2M"))
+        elif name == "usgs":
+            sources.append(usgs_water_source())
+        else:
+            raise SystemExit(f"unknown source {name!r}")
+    return sources
+
+
+def _crosscheck(registry: SourceRegistry,
+                results: dict[str, Any]) -> list[dict[str, Any]]:
+    reports: list[dict[str, Any]] = []
+    names = registry.names()
+    for index, left_name in enumerate(names):
+        left = registry.source(left_name)
+        left_result = results.get(left_name)
+        if left_result is None or left_result.mechanism is None:
+            continue
+        for right_name in names[index + 1:]:
+            right = registry.source(right_name)
+            if (set(left.schema.inputs()) != set(right.schema.inputs())
+                    or left.schema.target != right.schema.target):
+                continue
+            try:
+                remote = registry.fetch(right_name)
+                report = transfer_error(
+                    left_result.mechanism, remote.dataset)
+            except Exception as exc:
+                reports.append({
+                    "from": left_name, "to": right_name,
+                    "error": f"{type(exc).__name__}: {exc}"})
+                continue
+            reports.append({"from": left_name, "to": right_name, **report})
+    return reports
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="nia.supervise",
+        description="Run allowlisted remote research for a bounded period.")
+    parser.add_argument("--source", action="append", dest="sources",
+                        choices=["nasa_power", "open_meteo", "usgs"],
+                        help="source to register (repeatable)")
+    parser.add_argument("--days", type=float, default=7.0)
+    parser.add_argument("--cycle-seconds", type=float, default=3600.0)
+    parser.add_argument("--max-steps", type=int, default=5)
+    parser.add_argument("--max-seconds", type=float, default=300.0)
+    parser.add_argument("--evidence-max-age", type=float, default=3600.0)
+    parser.add_argument("--window-days", type=int, default=30)
+    parser.add_argument("--latitude", type=float, default=52.52)
+    parser.add_argument("--longitude", type=float, default=13.4)
+    parser.add_argument("--journal", type=Path, default=Path("nia_journal.sqlite"))
+    parser.add_argument("--memory", type=Path, default=Path("nia_memory.sqlite"))
+    parser.add_argument("--stop-file", type=Path, default=Path("NIA_STOP"))
+    parser.add_argument("--allow-external", action="store_true",
+                        help="explicitly allow remote evidence fetches")
+    parser.add_argument("--no-bootstrap", action="store_true",
+                        help="load mechanisms from memory instead of fetching")
+    parser.add_argument("--crosscheck", action="store_true",
+                        help="measure cross-source transfer after bootstrap")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+
+    if not args.allow_external:
+        print("refusing to fetch remote sources without --allow-external",
+              file=sys.stderr)
+        return 2
+    if args.days <= 0.0:
+        print("--days must be positive", file=sys.stderr)
+        return 2
+    if args.cycle_seconds < 0.0:
+        print("--cycle-seconds must be non-negative", file=sys.stderr)
+        return 2
+
+    names = args.sources or ["nasa_power", "open_meteo", "usgs"]
+    sources = _build_sources(
+        names, args.latitude, args.longitude, args.window_days)
+    registry = SourceRegistry(sources)
+    memory = MemoryStore(args.memory)
+    journal = ResearchJournal(args.journal)
+    results: dict[str, Any] = {}
+
+    if args.no_bootstrap:
+        network = load_network_from_memory(memory)
+        if len(network) == 0:
+            print("no mechanisms in memory; run without --no-bootstrap first",
+                  file=sys.stderr)
+            return 1
+    else:
+        network = MechanismNetwork()
+        for source in sources:
+            try:
+                # USGS discharge/gage height is a deterministic rating curve;
+                # its near-perfect correlation is expected, so only the
+                # correlation guard is relaxed for this source.  Name-based
+                # and temporal leakage checks remain active.
+                threshold = (0.9999 if source.name == "usgs_water" else 0.999)
+                boot = bootstrap_from_source(
+                    registry, source.name, network, memory,
+                    rng=np.random.default_rng(0),
+                    correlation_threshold=threshold)
+                results[source.name] = boot
+                dropped = 0
+                for step in boot.steps:
+                    if step.name == "observe":
+                        dropped = int(
+                            step.details.get("metadata", {}).get(
+                                "dropped_rows", 0))
+                print(f"bootstrapped {source.name}"
+                      + (f" (dropped {dropped} rows with missing values)"
+                         if dropped else ""), file=sys.stderr)
+            except Exception as exc:
+                print(f"bootstrap {source.name} failed: "
+                      f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        if len(network) == 0:
+            print("no mechanisms bootstrapped; aborting", file=sys.stderr)
+            return 1
+
+    crosscheck = _crosscheck(registry, results) if args.crosscheck else []
+    resolver = RemoteSourceResolver(registry)
+    scheduler = ResearchScheduler(
+        network, memory, None, journal,
+        approval=DenyExternalActions(allow_external=True),
+        resolver=resolver,
+        max_steps=args.max_steps,
+        max_seconds=args.max_seconds,
+        evidence_max_age_seconds=args.evidence_max_age,
+        rng=np.random.default_rng(0))
+    supervisor = Supervisor(
+        scheduler, journal, refresher=resolver.refresh_all,
+        stop_requested=FileStopSwitch(args.stop_file),
+        cycle_seconds=args.cycle_seconds,
+        max_seconds=args.days * 86400.0)
+    report = supervisor.run()
+
+    payload = {
+        "sources": registry.describe(),
+        "crosscheck": crosscheck,
+        "supervisor": report.to_dict(),
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2, default=str))
+    else:
+        print(f"cycles: {report.cycles}")
+        print(f"completed: {report.completed}, blocked: {report.blocked}, "
+              f"needs_review: {report.needs_review}, "
+              f"cancelled: {report.cancelled}, errors: {report.errors}")
+        print(f"uptime: {report.uptime_seconds / 3600.0:.2f} h, "
+              f"MTTR: {report.mttr_seconds}, "
+              f"stopped: {report.stopped_because}")
+        for entry in crosscheck:
+            if "normalized_rmse" in entry:
+                print(f"crosscheck {entry['from']} -> {entry['to']}: "
+                      f"error {entry['normalized_rmse']:.4g} "
+                      f"(baseline {entry['baseline_normalized_rmse']:.4g})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

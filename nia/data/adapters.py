@@ -14,6 +14,8 @@ import numpy as np
 
 from ..domains.base import TabularDomain
 from .dataset import Dataset
+from .remote import HttpTransport, RemoteSnapshot, fetch_dataset
+from .sources import RemoteSource
 
 
 class ExperimentAdapter(ABC):
@@ -108,6 +110,66 @@ class HistoricalDatasetAdapter(ExperimentAdapter):
 
     def run(self, point: Mapping[str, float]) -> dict[str, float]:
         raise RuntimeError("a historical dataset cannot execute a new experiment")
+
+
+class RemoteDatasetAdapter(ExperimentAdapter):
+    """Lazy, read-only adapter over an allowlisted remote structured source.
+
+    ``observe`` performs the network fetch on first use, so the approval gate
+    runs before any request is made.  The adapter is external and cannot
+    intervene: remote historical data supports evidence gathering, not ``do``.
+    """
+
+    def __init__(self, source: RemoteSource,
+                 transport: HttpTransport | None = None) -> None:
+        self.source = source
+        self.transport = transport
+        self._dataset: Dataset | None = None
+        self._snapshot: RemoteSnapshot | None = None
+
+    @property
+    def inputs(self) -> list[str]:
+        return self.source.schema.inputs()
+
+    @property
+    def output(self) -> str:
+        return self.source.schema.target
+
+    @property
+    def can_intervene(self) -> bool:
+        return False
+
+    @property
+    def is_external(self) -> bool:
+        return True
+
+    @property
+    def snapshot(self) -> RemoteSnapshot | None:
+        return self._snapshot
+
+    def load(self) -> Dataset:
+        if self._dataset is None:
+            remote = fetch_dataset(
+                self.source.url, self.source.schema, self.source.policy(),
+                transport=self.transport, layout=self.source.layout,
+                suffix=self.source.format_suffix)
+            self._dataset = remote.dataset
+            self._snapshot = remote.snapshot
+        return self._dataset
+
+    def refresh(self) -> None:
+        self._dataset = None
+        self._snapshot = None
+
+    def observe(self, n: int,
+                rng: np.random.Generator | None = None) -> dict[str, np.ndarray]:
+        if n < 1:
+            raise ValueError("n must be positive")
+        return HistoricalDatasetAdapter(self.load()).observe(n, rng)
+
+    def run(self, point: Mapping[str, float]) -> dict[str, float]:
+        raise RuntimeError(
+            "a remote historical source cannot execute a new experiment")
 
 
 class CallableExperimentAdapter(ExperimentAdapter):

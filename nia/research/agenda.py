@@ -7,11 +7,14 @@ language model or opaque heuristic is involved.
 """
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..consistency.checker import ConsistencyReport
 from ..core.network import MechanismNetwork
+from ..memory.store import MemoryStore
 
 
 @dataclass
@@ -38,11 +41,23 @@ class ResearchAgenda:
     def __init__(self, network: MechanismNetwork,
                  consistency: ConsistencyReport | None = None,
                  uncertainty_threshold: float = 0.2,
-                 missing_link_threshold: float = 0.5) -> None:
+                 missing_link_threshold: float = 0.5,
+                 memory: MemoryStore | None = None,
+                 evidence_max_age_seconds: float | None = None,
+                 clock: Callable[[], float] = time.time) -> None:
+        if evidence_max_age_seconds is not None:
+            if evidence_max_age_seconds <= 0.0:
+                raise ValueError("evidence_max_age_seconds must be positive")
+            if memory is None:
+                raise ValueError(
+                    "evidence staleness needs a memory store")
         self.network = network
         self.consistency = consistency or ConsistencyReport([], 0, 0)
         self.uncertainty_threshold = uncertainty_threshold
         self.missing_link_threshold = missing_link_threshold
+        self.memory = memory
+        self.evidence_max_age_seconds = evidence_max_age_seconds
+        self.clock = clock
 
     def questions(self) -> list[ResearchQuestion]:
         questions: list[ResearchQuestion] = []
@@ -57,6 +72,23 @@ class ResearchAgenda:
                     "gather_evidence", mechanism.id, 0.8,
                     f"mechanism {mechanism.id!r} has no recorded evidence",
                     {"limitations": list(mechanism.limitations)}))
+            elif (self.evidence_max_age_seconds is not None
+                  and self.memory is not None):
+                ages: list[float] = []
+                for evidence_id in mechanism.evidence_ids:
+                    try:
+                        ages.append(
+                            self.clock() - self.memory.get(evidence_id).created)
+                    except KeyError:
+                        continue
+                if ages and max(ages) > self.evidence_max_age_seconds:
+                    bucket = int(
+                        self.clock() // self.evidence_max_age_seconds)
+                    questions.append(ResearchQuestion(
+                        "gather_evidence", mechanism.id, 0.7,
+                        f"evidence for {mechanism.id!r} is older than "
+                        f"{self.evidence_max_age_seconds:g} seconds",
+                        {"stale_bucket": bucket}))
             refuted = [p.statement for p in mechanism.predictions if p.status == "refuted"]
             if refuted:
                 questions.append(ResearchQuestion(

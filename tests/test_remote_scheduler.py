@@ -1,0 +1,184 @@
+import numpy as np
+import pytest
+
+from nia.core.evidence import Evidence
+from nia.core.mechanism import Entity, Law, Mechanism, ValidityCondition
+from nia.core.network import MechanismNetwork
+from nia.data import ColumnSpec, DatasetSchema, RemoteSource, SourceRegistry
+from nia.data.bootstrap import bootstrap_from_source
+from nia.data.io import CsvLayout
+from nia.expression import Binary, Param, Var
+from nia.memory import MemoryStore
+from nia.research import DenyExternalActions, ResearchJournal, ResearchScheduler
+from nia.research.agenda import ResearchAgenda, ResearchQuestion
+from nia.research.remote import RemoteSourceResolver
+from nia.uncertainty import Gaussian
+
+
+def _schema() -> DatasetSchema:
+    return DatasetSchema(
+        name="toy",
+        columns=[ColumnSpec("x", "m", "input", 0.0, 10.0),
+                 ColumnSpec("y", "m", "target")],
+        target="y",
+    )
+
+
+def _mechanism() -> Mechanism:
+    law = Law(
+        "toy_law", ["x"], ["y"],
+        {"y": Binary("mul", Param("a"), Var("x"))},
+        {"a": Gaussian([2.0], [[0.01]])})
+    return Mechanism(
+        id="toy_mechanism", name="toy", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[law], causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)],
+    )
+
+
+def _source() -> RemoteSource:
+    return RemoteSource(
+        name="toy_remote",
+        url="https://data.example.org/toy.csv",
+        schema=_schema(),
+        license="test",
+        citation="test",
+        layout=CsvLayout(),
+    )
+
+
+def _csv_body(rows: int = 40) -> bytes:
+    lines = ["x,y"]
+    for index in range(rows):
+        x = float(index % 10)
+        noise = 0.8 * ((index % 7) - 3)
+        lines.append(f"{x},{2.0 * x + noise}")
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+class FakeTransport:
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+        self.calls = 0
+
+    def fetch(self, url: str, timeout_seconds: float,
+              max_bytes: int) -> tuple[str, dict[str, str], bytes]:
+        self.calls += 1
+        return url, {"content-type": "text/csv"}, self.body
+
+
+def test_scheduler_resolves_remote_source_and_gathers_evidence(tmp_path):
+    mechanism = _mechanism()
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    journal = ResearchJournal(tmp_path / "journal.db")
+    transport = FakeTransport(_csv_body())
+    resolver = RemoteSourceResolver(
+        SourceRegistry([_source()]), transport=transport)
+    scheduler = ResearchScheduler(
+        network, memory, None, journal,
+        approval=DenyExternalActions(allow_external=True),
+        max_steps=1, resolver=resolver, rng=np.random.default_rng(0))
+    result = scheduler.run()
+    assert result.completed == 1
+    assert result.steps[0]["kind"] == "gather_evidence"
+    assert transport.calls == 1
+    assert mechanism.evidence_ids
+    assert journal.stats()["events"] >= 2
+
+
+def test_default_policy_denies_remote_evidence_before_any_fetch(tmp_path):
+    mechanism = _mechanism()
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    journal = ResearchJournal(tmp_path / "journal.db")
+    transport = FakeTransport(_csv_body())
+    resolver = RemoteSourceResolver(
+        SourceRegistry([_source()]), transport=transport)
+    scheduler = ResearchScheduler(
+        network, memory, None, journal,
+        approval=DenyExternalActions(),
+        max_steps=1, resolver=resolver, rng=np.random.default_rng(0))
+    result = scheduler.run()
+    assert result.blocked == 1
+    assert transport.calls == 0
+    assert not mechanism.evidence_ids
+
+
+def test_resolver_rejects_a_source_with_a_different_schema():
+    other = RemoteSource(
+        name="other",
+        url="https://data.example.org/other.csv",
+        schema=DatasetSchema(
+            name="other", target="z",
+            columns=[ColumnSpec("x", "m", "input"),
+                     ColumnSpec("z", "m", "target")]),
+        license="test",
+        citation="test",
+        layout=CsvLayout(),
+    )
+    resolver = RemoteSourceResolver(SourceRegistry([other]))
+    question = ResearchQuestion(
+        "gather_evidence", "toy_mechanism", 0.8, "test")
+    assert resolver.resolve(question, _mechanism()) is None
+
+
+def test_resolver_refreshes_cached_adapters():
+    resolver = RemoteSourceResolver(
+        SourceRegistry([_source()]), transport=FakeTransport(_csv_body()))
+    question = ResearchQuestion(
+        "gather_evidence", "toy_mechanism", 0.8, "test")
+    adapter = resolver.resolve(question, _mechanism())
+    assert adapter is not None
+    adapter.observe(4, np.random.default_rng(0))
+    assert adapter.snapshot is not None
+    resolver.refresh_all()
+    assert adapter.snapshot is None
+
+
+def test_bootstrap_registers_a_mechanism_in_network_and_memory():
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    transport = FakeTransport(_csv_body())
+    result = bootstrap_from_source(
+        SourceRegistry([_source()]), "toy_remote", network, memory,
+        transport=transport, max_nodes=3, cap=100,
+        rng=np.random.default_rng(0))
+    assert result.mechanism is not None
+    assert result.mechanism.id in network
+    stored = memory.get_mechanism(result.mechanism.id)
+    assert stored.id == result.mechanism.id
+
+
+def test_agenda_requests_fresh_evidence_when_evidence_is_stale():
+    mechanism = _mechanism()
+    mechanism.evidence_ids.append("ev_old")
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    memory.put_evidence(Evidence(
+        id="ev_old", source="test", description="old evidence",
+        data={"x": np.array([1.0])}, context={}))
+    agenda = ResearchAgenda(
+        network, memory=memory, evidence_max_age_seconds=10.0,
+        clock=lambda: 1.0e12)
+    questions = agenda.questions()
+    stale = [question for question in questions
+             if question.kind == "gather_evidence"
+             and "older than" in question.rationale]
+    assert stale
+
+
+def test_agenda_staleness_requires_memory_and_positive_age():
+    network = MechanismNetwork()
+    with pytest.raises(ValueError):
+        ResearchAgenda(network, evidence_max_age_seconds=10.0)
+    with pytest.raises(ValueError):
+        ResearchAgenda(network, memory=MemoryStore(),
+                       evidence_max_age_seconds=0.0)

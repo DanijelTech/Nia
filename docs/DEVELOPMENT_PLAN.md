@@ -462,9 +462,9 @@ odpre šele ob tem triggerju.
 ### Faza 6 — Avtonomno dolgotrajno raziskovanje (7 tednov)
 
 **Status:** v teku; dnevnik, checkpointing, idempotentni koraki,
-odobritvena vrata, kill switch, revizijska sled ter trajni prioritetni
-razporejevalnik z obnovitvijo po padcu so izvedeni. Sledi 7-dnevni
-supervisor, samodejna obnovitev in merjenje MTTR.
+odobritvena vrata, kill switch, revizijska sled, trajni prioritetni
+razporejevalnik z obnovitvijo po padcu ter supervisor z meritvijo MTTR so
+izvedeni. Sledi validiran 7-dnevni neprekinjen zagon na resničnem okolju.
 
 **Cilj:** sistem, ki teče neprekinjeno in varno, ne le en krog na zahtevo.
 
@@ -473,6 +473,9 @@ supervisor, samodejna obnovitev in merjenje MTTR.
 - Checkpointing, obnovitev po napaki, idempotentni koraki.
 - Upravljanje virov (RAM, disk, VRAM) in omejitve.
 - Varnostni nadzornik: prepovedane akcije, odobritvena vrata, kill switch.
+- Oddaljeni strukturirani viri (NASA POWER, Open-Meteo, USGS) z allowlistom,
+  `RemoteSourceResolver` in supervisorjem z meritvijo MTTR; čaka validiran
+  7-dnevni zagon.
 - Revizijski dnevnik vseh odločitev in intervencij.
 - Človek v zanki za akcije z zunanjimi učinki.
 
@@ -595,7 +598,7 @@ P1-07 se odpreta šele ob izmerjenem triggerju (5 TB, sočasni dostop).
 | P1-08 | Razporejevalnik in checkpointing | W8 | P1 (zaključeno: lokalni scheduler) | obnovitev |
 | P1-09 | Varnostni nadzornik in odobritvena vrata | W8 | P1 (delno: odobritve, revizija) | revizijski dnevnik |
 | P1-14 | Dolgotrajni razporejevalnik in obnovitev po padcu | W8 | P1 (delno: lokalni scheduler + recovery) | 7 dni neprekinjenega delovanja |
-| P1-15 | 7-dnevni supervisor, samodejna obnovitev in MTTR | W8 | P1 | 7 dni uptime, merljiv MTTR |
+| P1-15 | 7-dnevni supervisor, samodejna obnovitev in MTTR | W8 | P1 (delno: supervisor + MTTR; čaka validiran 7-dnevni zagon) | 7 dni uptime, merljiv MTTR |
 | P1-10 | Medpodročni benchmark prenosa | W9 | P1 (zaključeno) | merljiv prenos |
 | P1-11 | Kompresija in konsolidacija mehanizmov | W1/W3 | P1 (zaključeno) | manjši model z enako/boljšo NIA* oceno |
 | P1-12 | Medpodročna unifikacija in prenos | W9 | P1 (zaključeno) | merljiv prenos brez ročnega prilagajanja |

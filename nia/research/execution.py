@@ -39,6 +39,18 @@ class ExperimentAdapter(Protocol):
                 rng: np.random.Generator | None = None) -> dict[str, np.ndarray]: ...
 
 
+class AdapterResolver(Protocol):
+    """Choose the observation source that matches a mechanism.
+
+    A resolver returns ``None`` when no allowlisted source covers the
+    mechanism's inputs and output.  The executor then blocks honestly instead
+    of gathering evidence from an unrelated source.
+    """
+
+    def resolve(self, question: ResearchQuestion,
+                mechanism: Mechanism) -> ExperimentAdapter | None: ...
+
+
 @dataclass
 class ResearchOutcome:
     question: ResearchQuestion
@@ -56,12 +68,24 @@ class ResearchOutcome:
 class ResearchExecutor:
     def __init__(self, network: MechanismNetwork, memory: MemoryStore,
                  adapter: ExperimentAdapter | None = None,
-                 rng: np.random.Generator | None = None) -> None:
+                 rng: np.random.Generator | None = None,
+                 resolver: AdapterResolver | None = None) -> None:
         self.network = network
         self.memory = memory
         self.adapter = adapter
         self.rng = rng or np.random.default_rng(0)
+        self.resolver = resolver
         self._counter = 0
+
+    def adapter_for(self, question: ResearchQuestion) -> ExperimentAdapter | None:
+        """Return the source selected for this question, if any."""
+        if self.resolver is None:
+            return self.adapter
+        try:
+            mechanism = self.network.get(question.target)
+        except KeyError:
+            return self.adapter
+        return self.resolver.resolve(question, mechanism)
 
     def execute(self, question: ResearchQuestion) -> ResearchOutcome:
         handlers = {

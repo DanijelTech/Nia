@@ -4,12 +4,18 @@ from typing import Any
 import numpy as np
 import pytest
 
-from nia.data import ColumnSpec, DatasetSchema
+from nia.data import (
+    ColumnSpec,
+    DatasetSchema,
+    RemoteDatasetAdapter,
+    SourceRegistry,
+)
 from nia.data.io import CsvLayout
 from nia.data.sources import (
     RemoteSource,
-    SourceRegistry,
     nasa_power_daily_source,
+    open_meteo_archive_source,
+    usgs_water_source,
 )
 
 
@@ -116,6 +122,80 @@ def test_nasa_power_source_supports_verified_wind_levels():
     assert source.schema.column("WS50M").unit == "m/s"
     assert source.schema.column("WS2M").role == "input"
     assert source.schema.column("WS50M").role == "input"
+
+
+def test_open_meteo_source_declares_canonical_names_and_layout():
+    source = open_meteo_archive_source(52.52, 13.41, "2024-01-01", "2024-01-03")
+    assert source.host == "archive-api.open-meteo.com"
+    assert source.schema.target == "T2M"
+    assert source.schema.column("T2M").unit == "degC"
+    assert source.schema.column("T2M").role == "target"
+    assert source.schema.column("RH2M").role == "input"
+    assert source.schema.column("WS10M").unit == "m/s"
+    assert source.layout is not None
+    assert source.layout.header_prefix == "time,"
+    assert source.layout.strip_header_units is True
+    assert source.layout.keep_columns == ("T2M", "RH2M", "WS10M")
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(source.url).query)
+    assert query["hourly"] == [
+        "temperature_2m,relative_humidity_2m,wind_speed_10m"]
+    assert query["format"] == ["csv"]
+    assert query["wind_speed_unit"] == ["ms"]
+
+
+def test_open_meteo_source_rejects_unknown_variable_and_target():
+    with pytest.raises(ValueError):
+        open_meteo_archive_source(
+            0.0, 0.0, "2024-01-01", "2024-01-02", hourly=("bogus",))
+    with pytest.raises(ValueError):
+        open_meteo_archive_source(
+            0.0, 0.0, "2024-01-01", "2024-01-02", target="WS100M")
+
+
+def test_usgs_source_declares_rdb_layout_and_rating_curve_schema():
+    source = usgs_water_source()
+    assert source.host == "waterservices.usgs.gov"
+    assert source.schema.target == "discharge_cfs"
+    assert source.schema.column("gage_height_ft").role == "input"
+    assert source.layout is not None
+    assert source.layout.delimiter == "\t"
+    assert source.layout.header_prefix == "agency_cd"
+    assert source.layout.skip_rows == 1
+    assert source.layout.keep_columns == ("discharge_cfs", "gage_height_ft")
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(source.url).query)
+    assert query["format"] == ["rdb"]
+    assert query["sites"] == ["01646500"]
+
+
+def test_usgs_source_rejects_invalid_parameters():
+    with pytest.raises(ValueError):
+        usgs_water_source(parameter_codes=("00060",))
+    with pytest.raises(ValueError):
+        usgs_water_source(parameter_codes=("00060", "00060"))
+    with pytest.raises(ValueError):
+        usgs_water_source(parameter_codes=("00065", "00065"))
+    with pytest.raises(ValueError):
+        usgs_water_source(period="7D")
+
+
+def test_remote_dataset_adapter_fetches_lazily_and_refreshes():
+    transport = FakeTransport(b"x,y\n1,2\n3,4\n")
+    adapter = RemoteDatasetAdapter(_source(), transport=transport)
+    assert adapter.is_external is True
+    assert adapter.can_intervene is False
+    assert adapter.inputs == ["x"]
+    assert adapter.output == "y"
+    assert adapter.snapshot is None
+    observed = adapter.observe(4, np.random.default_rng(0))
+    assert len(observed["x"]) == 4
+    assert transport.calls == ["https://data.example.org/toy.csv"]
+    assert adapter.snapshot is not None
+    adapter.refresh()
+    assert adapter.snapshot is None
+    adapter.observe(2, np.random.default_rng(1))
+    assert len(transport.calls) == 2
+    with pytest.raises(RuntimeError):
+        adapter.run({"x": 1.0})
 
 
 def test_nasa_power_source_rejects_unknown_parameter_and_bad_dates():

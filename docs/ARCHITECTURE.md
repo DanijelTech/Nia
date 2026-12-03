@@ -225,10 +225,12 @@ engine.  It never uses a ground-truth mechanism to fit.
   (`input`/`target`/`context`/`time`) and optional hard bounds.  Missing,
   extra, non-finite or out-of-range data is rejected.
 - **Readers** (`io.py`): CSV and whitespace tables use the standard library;
-  `CsvLayout` handles a metadata preamble (`header_marker`), comment lines and
-  literal missing-value sentinels, which real scientific sources emit.
-  Parquet, Arrow IPC and Feather use the optional `pyarrow` dependency and
-  raise a precise error when it is absent.
+  `CsvLayout` handles a metadata preamble (`header_marker`), comment lines,
+  header renaming, column selection and literal missing-value sentinels, which
+  real scientific sources emit.  `skip_missing_rows` drops such rows and
+  records the count in `Dataset.metadata`.  Parquet, Arrow IPC and Feather use
+  the optional `pyarrow` dependency and raise a precise error when it is
+  absent.
 - **Registry** (`registry.py`): SQLite metadata store with schema, path,
   provenance and creation time; measured rows are not duplicated into it.
 - **Leakage** (`leakage.py`): forbidden/target-derived input names, near-perfect
@@ -435,9 +437,42 @@ On restart, a task left in `started` state is recovered: an internal task is
 requeued because it is safe to retry, while an external task is moved to
 `needs_review` and is not retried automatically.  `pending_reviews()` and
 `resolve_review()` implement the human-in-the-loop decision.  Stale queued
-questions are cancelled when they no longer appear in the agenda.  This is the
-first persistent scheduler; a 7-day supervisor and automated recovery loop
-remain future work.
+questions are cancelled when they no longer appear in the agenda.
+
+### 3.18 Multi-source remote research and the supervisor
+
+The remote path is deliberately narrow:
+
+- `bootstrap_from_source()` is an explicit operator action: it fetches one
+  allowlisted source, induces a mechanism with `DataResearchPipeline`, and
+  registers the mechanism in the network and memory.
+- `RemoteDatasetAdapter` is lazy and marked external.  It does not fetch in its
+  constructor; `observe()` performs the fetch, so the approval gate runs before
+  any request.  `refresh()` invalidates the snapshot.
+- `RemoteSourceResolver` maps a question to a source only when the source
+  covers the mechanism's inputs and produces its output.  When several sources
+  qualify, the one with the fewest extra columns wins, then the name.
+  `refresh_all()` invalidates every cached snapshot for the next cycle.
+- `ResearchAgenda` adds a `gather_evidence` question when the newest evidence
+  is older than `evidence_max_age_seconds`.  The question carries a stable
+  `stale_bucket`, not a per-call timestamp, so the queue does not accumulate
+  duplicate tasks.
+- `Supervisor` runs bounded scheduler cycles, records errors, continues, and
+  reports MTTR from a failure to the next successful cycle.  It requires a
+  bound (`max_cycles` or `max_seconds`).  `nia/supervise.py` wires the registry,
+  resolver, journal, memory, stop file and a 7-day default horizon.
+- `transfer_error()` evaluates an existing mechanism on another dataset and
+  compares it with a constant baseline, so cross-source transfer is measured
+  rather than asserted.
+- The correlation guard is explicit.  A near-perfect correlation is normally
+  rejected as possible target leakage; the USGS rating curve is a documented
+  physical relation, so its bootstrap raises the threshold to 0.9999 while
+  name-based and temporal leakage checks remain active.
+
+There is no browser automation, HTML scraping or headless login.  NIA reads
+structured APIs and files over direct HTTPS; a source that needs a browser is
+not an acceptable evidence source.  A validated 7-day uptime run and automated
+MTTR reporting from a real deployment remain the next milestone.
 
 ## 4. Quality gates
 

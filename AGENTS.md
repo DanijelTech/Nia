@@ -43,6 +43,7 @@ python -m nia --domain pendulum
 python -m nia --domain ideal_gas --execute-next
 python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
+python -m nia.supervise --allow-external --days 7  # long-running remote loop
 python -m benchmarks.run            # baseline JSON
 python -m benchmarks.run --check    # compare functional metrics with baseline.json
 python -m benchmarks.run --check-performance  # enforce p95 ceilings in budgets.json
@@ -84,14 +85,19 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   that executes prediction tests, evidence gathering, prediction derivation,
   shared-structure checks, uncertainty reduction by refitting and model repair
   by refitting, `autonomy.py` (journal, checkpoints, approval gate, kill
-  switch) and `scheduler.py` (persistent priority queue and crash recovery).
+  switch), `scheduler.py` (persistent priority queue and crash recovery),
+  `remote.py` (resolve a mechanism to its allowlisted source) and
+  `supervisor.py` (bounded long-running cycles, restart and MTTR).
+- `nia/supervise.py` — CLI for the long-running supervisor with explicit
+  `--allow-external`, a stop file and a 7-day default horizon.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
   with `CsvLayout`, bounded remote acquisition (`remote.py`), allowlisted
-  source registry (`sources.py`), SQLite registry, leakage checks, experiment
-  adapters and the data-only research pipeline; bundled real data lives in
-  `nia/data/files/`.
+  source registry (`sources.py`), remote bootstrap (`bootstrap.py`),
+  cross-source transfer (`crosscheck.py`), SQLite registry, leakage checks,
+  experiment adapters and the data-only research pipeline; bundled real data
+  lives in `nia/data/files/`.
 - `benchmarks/run.py` — deterministic baseline harness; `benchmarks/baseline.json`
   is the committed baseline artefact; `--check` compares functional metrics
   against it and fails on drift.  `benchmarks/budgets.json` holds an explicit
@@ -298,9 +304,29 @@ harder dataset where the simple grammar honestly fails the tolerance.
   unknown content types.  A fetch is evidence with a SHA-256 snapshot, not a
   licence to archive raw data; do not add a crawler or a default allowlist.
 - `CsvLayout.header_marker` names the last metadata line (NASA POWER uses
-  `-END HEADER-`); `missing_values` sentinels such as `-999` are rejected, never
-  parsed.  `SourceRegistry` derives its allowlist from `RemoteSource`
-  declarations and refuses a source without a licence or citation.
+  `-END HEADER-`); `header_prefix` finds the header itself (Open-Meteo, USGS);
+  `column_patterns` and `keep_columns` select numeric columns from RDB files;
+  `missing_values` sentinels such as `-999` are rejected, never parsed.
+  `SourceRegistry` derives its allowlist from `RemoteSource` declarations and
+  refuses a source without a licence or citation.
+- `CsvLayout.skip_missing_rows=True` drops rows with a declared missing
+  sentinel and records `dropped_rows`/`total_rows` in `Dataset.metadata`; it is
+  never silent.  `DataResearchPipeline.correlation_threshold` is explicit;
+  relax it only for a documented physical relation (the USGS rating curve uses
+  0.9999), never to hide target leakage.
+- `RemoteDatasetAdapter` is lazy and external: the approval gate runs before
+  `observe` performs the fetch.  `RemoteSourceResolver` matches a mechanism to
+  a source by covering its inputs and target; it never gathers evidence from an
+  unrelated schema.  `refresh_all()` invalidates snapshots for the next cycle.
+- `ResearchAgenda` requests fresh evidence only after
+  `evidence_max_age_seconds`; the question carries a stable `stale_bucket`, not
+  a per-call timestamp, so the scheduler does not enqueue endless duplicates.
+- The supervisor needs a bound (`max_cycles` or `max_seconds`).  It records
+  errors, continues, and reports MTTR from the failure to the next successful
+  cycle.  A 7-day run is `--days 7`; a stop file ends it cleanly.
+- Do not add browser automation, HTML scraping or a headless login.  NIA reads
+  structured APIs and files over direct HTTPS; a source that needs a browser is
+  not an acceptable evidence source.
 - NIA-Bench thresholds are part of the contract. Do not loosen a threshold to
   hide a regression; change it only with a documented measurement reason.
 - Every NIA-Bench `TaskResult` must declare `category` explicitly
@@ -489,6 +515,9 @@ ODE fitting path stays wired and testable.
 | real data layer | `tests/test_data.py` |
 | remote evidence acquisition | `tests/test_remote.py` |
 | allowlisted remote sources | `tests/test_sources.py` |
+| remote scheduler resolution | `tests/test_remote_scheduler.py` |
+| long-running supervisor | `tests/test_supervisor.py` |
+| cross-source transfer | `tests/test_crosscheck.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |

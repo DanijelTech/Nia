@@ -53,8 +53,8 @@ _CONTENT_FORMATS: dict[str, str | None] = {
     "application/octet-stream": None,
     "text/plain": None,
 }
-_ALLOWED_SUFFIXES = frozenset({".csv", ".tsv", ".parquet", ".arrow", ".ipc",
-                               ".feather", ".dat", ".txt"})
+_ALLOWED_SUFFIXES = frozenset({".csv", ".tsv", ".rdb", ".parquet", ".arrow",
+                               ".ipc", ".feather", ".dat", ".txt"})
 
 
 class RemoteFetchError(RuntimeError):
@@ -146,7 +146,13 @@ def validate_url(url: str, policy: RemotePolicy) -> urllib.parse.SplitResult:
     return parsed
 
 
-def _suffix_for(content_type: str, url: str) -> str:
+def _suffix_for(content_type: str, url: str,
+                override: str | None = None) -> str:
+    if override is not None:
+        if override not in _ALLOWED_SUFFIXES:
+            raise RemoteFetchError(
+                f"unsupported format suffix {override!r}")
+        return override
     media_type = content_type.split(";", 1)[0].strip().lower()
     if media_type not in _CONTENT_FORMATS:
         raise RemoteFetchError(
@@ -230,7 +236,8 @@ class HttpClientTransport:
 
 def fetch_dataset(url: str, schema: DatasetSchema, policy: RemotePolicy,
                   transport: HttpTransport | None = None,
-                  layout: CsvLayout | None = None) -> RemoteDataset:
+                  layout: CsvLayout | None = None,
+                  suffix: str | None = None) -> RemoteDataset:
     """Fetch, bound, hash and validate one remote dataset."""
     validate_url(url, policy)
     active = transport or HttpClientTransport()
@@ -243,13 +250,13 @@ def fetch_dataset(url: str, schema: DatasetSchema, policy: RemotePolicy,
         raise RemoteFetchError(
             f"response body {len(body)} exceeds max_bytes {policy.max_bytes}")
     content_type = headers.get("content-type", "")
-    suffix = _suffix_for(content_type, url)
+    resolved_suffix = _suffix_for(content_type, url, suffix)
     digest = hashlib.sha256(body).hexdigest()
     fetched_at = datetime.now(timezone.utc).isoformat()
     provenance = (
         f"remote:{url} sha256={digest} fetched_at={fetched_at} "
         f"content_type={content_type}")
-    with tempfile.NamedTemporaryFile(suffix=suffix) as handle:
+    with tempfile.NamedTemporaryFile(suffix=resolved_suffix) as handle:
         handle.write(body)
         handle.flush()
         dataset = read_dataset(handle.name, schema, provenance=provenance,

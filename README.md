@@ -394,6 +394,43 @@ Priložena sta dva resnična dataseta z virom in citatom:
   zadosti toleranci, zato krog pošteno poroča neuspeh falsifikacije in visoko
   napako napovedi, namesto da bi jo prikril.
 
+## Oddaljeni viri in 7-dnevni supervisor
+
+NIA zna brati strukturirane vire prek neposrednega HTTPS, brez brskalnika in
+brez HTML-ja. Vsak vir mora biti na eksplicitnem allowlistu, imeti shemo z
+enotami, licenco in citat. Prevzem je omejen z `max_bytes`, brez preusmeritev,
+brez poverilnic in z zapisom SHA-256 v provenance.
+
+Vgrajeni viri:
+
+- **NASA POWER** (`nasa_power_daily`) — dnevne fizikalne meritve.
+- **Open-Meteo** (`open_meteo_archive`) — urne vremenske meritve, CC BY 4.0,
+  nekomercialna uporaba z navedbo vira.
+- **USGS Water Services** (`usgs_water`) — RDB tabele z meritvami pretoka in
+  višine vodostaja.
+
+```bash
+python -m nia.supervise --allow-external --days 7
+```
+
+Supervisor ob zagonu iz vsakega vira inducira mehanizem, nato pa v ciklih
+poganja `ResearchScheduler`. Ko dokazi postanejo starejši od
+`--evidence-max-age`, agenda zahteva sveže dokaze, `RemoteSourceResolver`
+izbere ujemajoč vir, odobritvena vrata pa se izvedejo **pred** omrežnim
+klicem. Supervisor beleži napake, nadaljuje z naslednjim ciklom in poroča
+MTTR. Zaustavitev je nadzorovana z datoteko `NIA_STOP`.
+
+Pomembne omejitve:
+
+- ni brskalnika, headless prijave, crawlerja ali branja proze;
+- surovi podatki se ne shranjujejo; hrani se le SHA-256 in provenance;
+- observacijski viri ne dopuščajo `do()`; vzročne trditve ostanejo pogojne;
+- USGS rating curve (`discharge` iz `gage_height`) ima skoraj popolno
+  korelacijo (r≈0.9993). Za ta vir je correlation guard eksplicitno popuščen
+  na 0.9999; preverjanje imen in časovnega uhajanja ostane aktivno. Vrstice z
+  manjkajočimi vrednostmi se zavržejo in preštejejo v `Dataset.metadata`
+  (`dropped_rows`, `total_rows`), ne izginejo tiho.
+
 ## NIA-Bench
 
 `benchmarks/nia_bench.py` je reproducibilni NIA-Bench z **11 nalogami**:

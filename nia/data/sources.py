@@ -49,6 +49,21 @@ _NASA_POWER_BOUNDS: dict[str, tuple[float, float]] = {
     "PRECTOTCORR": (0.0, 2000.0),
 }
 
+# Open-Meteo hourly names are mapped to the same canonical names as NASA POWER
+# so a mechanism induced on one source can be evaluated on the other.
+_OPEN_METEO_CANONICAL: dict[str, tuple[str, str, tuple[float, float]]] = {
+    "temperature_2m": ("T2M", "degC", (-90.0, 60.0)),
+    "relative_humidity_2m": ("RH2M", "%", (0.0, 100.0)),
+    "wind_speed_10m": ("WS10M", "m/s", (0.0, 100.0)),
+    "wind_speed_100m": ("WS100M", "m/s", (0.0, 100.0)),
+}
+
+# USGS parameter codes supported by the water-services source.
+_USGS_PARAMETERS: dict[str, tuple[str, str, tuple[float, float]]] = {
+    "00060": ("discharge_cfs", "ft^3/s", (0.0, 1.0e7)),
+    "00065": ("gage_height_ft", "ft", (0.0, 100.0)),
+}
+
 
 @dataclass(frozen=True)
 class RemoteSource:
@@ -60,6 +75,7 @@ class RemoteSource:
     license: str
     citation: str
     layout: CsvLayout | None = None
+    format_suffix: str | None = None
     max_bytes: int = DEFAULT_MAX_BYTES
     description: str = ""
 
@@ -72,6 +88,8 @@ class RemoteSource:
             raise ValueError(f"source {self.name!r} must declare a citation")
         if self.max_bytes <= 0:
             raise ValueError("max_bytes must be positive")
+        if self.format_suffix is not None and not self.format_suffix.startswith("."):
+            raise ValueError("format_suffix must start with a dot")
         if urllib.parse.urlsplit(self.url).hostname is None:
             raise ValueError(f"source {self.name!r} has no host in its URL")
 
@@ -125,7 +143,8 @@ class SourceRegistry:
         source = self.source(name)
         return fetch_dataset(
             source.url, source.schema, source.policy(),
-            transport=transport, layout=source.layout)
+            transport=transport, layout=source.layout,
+            suffix=source.format_suffix)
 
 
 def _validate_date(value: str, label: str) -> None:
@@ -215,4 +234,170 @@ def nasa_power_daily_source(
         description=(
             f"NASA POWER daily point at lat={latitude:g}, lon={longitude:g}, "
             f"{start}..{end}"),
+    )
+
+
+def _validate_iso_date(value: str, label: str) -> None:
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError(f"{label} must use YYYY-MM-DD, got {value!r}") from exc
+
+
+def open_meteo_archive_source(
+    latitude: float,
+    longitude: float,
+    start_date: str,
+    end_date: str,
+    hourly: tuple[str, ...] = (
+        "temperature_2m", "relative_humidity_2m", "wind_speed_10m"),
+    target: str = "T2M",
+) -> RemoteSource:
+    """Build an Open-Meteo historical archive source with canonical names."""
+    if not -90.0 <= latitude <= 90.0:
+        raise ValueError("latitude must be in [-90, 90]")
+    if not -180.0 <= longitude <= 180.0:
+        raise ValueError("longitude must be in [-180, 180]")
+    _validate_iso_date(start_date, "start_date")
+    _validate_iso_date(end_date, "end_date")
+    if start_date > end_date:
+        raise ValueError("start_date must not be after end_date")
+    if not hourly:
+        raise ValueError("hourly must not be empty")
+    if len(set(hourly)) != len(hourly):
+        raise ValueError("hourly variables must be unique")
+    for name in hourly:
+        if name not in _OPEN_METEO_CANONICAL:
+            raise ValueError(f"unsupported Open-Meteo variable {name!r}")
+    canonical = [_OPEN_METEO_CANONICAL[name][0] for name in hourly]
+    if target not in canonical:
+        raise ValueError(f"target {target!r} is not one of the hourly variables")
+
+    columns: list[ColumnSpec] = []
+    for name in hourly:
+        canonical_name, unit, (low, high) = _OPEN_METEO_CANONICAL[name]
+        columns.append(ColumnSpec(
+            canonical_name, unit,
+            role="target" if canonical_name == target else "input",
+            minimum=low, maximum=high))
+    schema = DatasetSchema(
+        name="open_meteo_archive",
+        columns=columns,
+        target=target,
+        description="Open-Meteo historical weather archive",
+        source="https://open-meteo.com/",
+        license=(
+            "CC BY 4.0; free for non-commercial use with attribution "
+            "(Open-Meteo)"),
+        citation="Open-Meteo.com historical weather API (CC BY 4.0).",
+    )
+    query = urllib.parse.urlencode(
+        {
+            "latitude": f"{latitude:g}",
+            "longitude": f"{longitude:g}",
+            "start_date": start_date,
+            "end_date": end_date,
+            "hourly": ",".join(hourly),
+            "format": "csv",
+            "timezone": "UTC",
+            "temperature_unit": "celsius",
+            "wind_speed_unit": "ms",
+            "precipitation_unit": "mm",
+        },
+        safe=",",
+    )
+    return RemoteSource(
+        name="open_meteo_archive",
+        url=f"https://archive-api.open-meteo.com/v1/archive?{query}",
+        schema=schema,
+        license=schema.license,
+        citation=schema.citation,
+        layout=CsvLayout(
+            header_prefix="time,",
+            strip_header_units=True,
+            header_renames={name: _OPEN_METEO_CANONICAL[name][0]
+                            for name in hourly},
+            keep_columns=tuple(canonical),
+            missing_values=frozenset({"", "nan", "NaN"})),
+        description=(
+            f"Open-Meteo archive at lat={latitude:g}, lon={longitude:g}, "
+            f"{start_date}..{end_date}"),
+    )
+
+
+def usgs_water_source(
+    site: str = "01646500",
+    parameter_codes: tuple[str, ...] = ("00060", "00065"),
+    period: str = "P1D",
+) -> RemoteSource:
+    """Build a USGS NWIS instantaneous-values source (RDB tab-separated)."""
+    if not site.isdigit():
+        raise ValueError("site must be a numeric USGS site number")
+    if len(parameter_codes) < 2:
+        raise ValueError("at least two parameters are needed for input and target")
+    if len(set(parameter_codes)) != len(parameter_codes):
+        raise ValueError("parameter codes must be unique")
+    for code in parameter_codes:
+        if code not in _USGS_PARAMETERS:
+            raise ValueError(f"unsupported USGS parameter code {code!r}")
+    if "00060" not in parameter_codes:
+        raise ValueError("parameter 00060 (discharge) is required as the target")
+    if (not period.startswith("P") or not period[1:-1].isdigit()
+            or period[-1] not in {"D", "H"}):
+        raise ValueError(f"period must look like P1D or P24H, got {period!r}")
+
+    columns: list[ColumnSpec] = []
+    canonical: list[str] = []
+    for code in parameter_codes:
+        name, unit, (low, high) = _USGS_PARAMETERS[code]
+        canonical.append(name)
+        columns.append(ColumnSpec(
+            name, unit,
+            role="target" if code == "00060" else "input",
+            minimum=low, maximum=high))
+    schema = DatasetSchema(
+        name="usgs_water",
+        columns=columns,
+        target="discharge_cfs",
+        description="USGS NWIS instantaneous water measurements",
+        source="https://waterservices.usgs.gov/",
+        license=(
+            "USGS Water Services data are provisional and subject to revision; "
+            "public domain (U.S. Government)"),
+        citation=(
+            f"U.S. Geological Survey, National Water Information System "
+            f"(NWIS), site {site}."),
+    )
+    query = urllib.parse.urlencode(
+        {
+            "format": "rdb",
+            "sites": site,
+            "parameterCd": ",".join(parameter_codes),
+            "period": period,
+        },
+        safe=",",
+    )
+    return RemoteSource(
+        name="usgs_water",
+        url=f"https://waterservices.usgs.gov/nwis/iv/?{query}",
+        schema=schema,
+        license=schema.license,
+        citation=schema.citation,
+        layout=CsvLayout(
+            delimiter="\t",
+            header_prefix="agency_cd",
+            comment_prefix="#",
+            column_patterns=(
+                (r"^\d+_00060$", "discharge_cfs"),
+                (r"^\d+_00065$", "gage_height_ft"),
+            ),
+            keep_columns=tuple(canonical),
+            skip_rows=1,
+            skip_missing_rows=True,
+            missing_values=frozenset({
+                "", "-999", "Ice", "Eqp", "Ssn", "Bkw", "Fld", "Mnt",
+                "Rat", "Zfl"}),
+        ),
+        format_suffix=".rdb",
+        description=f"USGS NWIS site {site} over {period}",
     )

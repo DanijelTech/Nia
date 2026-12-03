@@ -85,7 +85,10 @@ class DataResearchPipeline:
         registry: DatasetRegistry | None = None,
         dataset_path: str = "",
         stratify_by: str | None = None,
+        correlation_threshold: float = 0.999,
     ) -> None:
+        if not 0.0 < correlation_threshold <= 1.0:
+            raise ValueError("correlation_threshold must lie in (0, 1]")
         self.dataset = dataset
         self.rng = rng or np.random.default_rng(0)
         self.test_fraction = test_fraction
@@ -97,6 +100,7 @@ class DataResearchPipeline:
         self.registry = registry
         self.dataset_path = dataset_path
         self.stratify_by = stratify_by
+        self.correlation_threshold = correlation_threshold
         self._steps: list[DataResearchStep] = []
         self._hypotheses: list[GaussianHypothesis] = []
         self._models: list[SymbolicModel] = []
@@ -189,6 +193,7 @@ class DataResearchPipeline:
                    {"rows": dataset.n_rows, "inputs": dataset.inputs(),
                     "target": dataset.schema.target,
                     "units": {c.name: c.unit for c in dataset.schema.columns},
+                    "metadata": dict(dataset.metadata),
                     "provenance": dataset.provenance,
                     "can_intervene": adapter.can_intervene,
                     "registry_record": None if record is None else record.to_dict()})
@@ -208,7 +213,8 @@ class DataResearchPipeline:
                 self.test_fraction, self.validation_fraction, self.rng)
             split_kind = "random"
         leakage: LeakageReport = run_leakage_checks(
-            dataset, train_idx, test_idx)
+            dataset, train_idx, test_idx,
+            correlation_threshold=self.correlation_threshold)
         self._step("validate",
                    f"leakage checks passed={leakage.passed} "
                    f"({leakage.checks} checks, {len(leakage.findings)} findings)",

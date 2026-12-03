@@ -1,0 +1,178 @@
+"""Long-running supervisor for the persistent research scheduler.
+
+The supervisor runs scheduler cycles until a deadline, a stop switch or a
+cycle cap.  A failed cycle is recorded and the next cycle continues; the mean
+time to recovery (MTTR) is measured from the failure to the next successful
+cycle.  The supervisor itself never fabricates a question: it only refreshes
+sources and delegates to the deterministic scheduler.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from .autonomy import ResearchJournal
+from .scheduler import ResearchScheduler
+
+
+@dataclass
+class SupervisorReport:
+    cycles: int
+    completed: int
+    blocked: int
+    needs_review: int
+    cancelled: int
+    recovered: int
+    errors: int
+    recoveries: int
+    uptime_seconds: float
+    mttr_seconds: float | None
+    stopped_because: str
+    started_at: str
+    finished_at: str
+    cycle_reports: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "cycles": self.cycles,
+            "completed": self.completed,
+            "blocked": self.blocked,
+            "needs_review": self.needs_review,
+            "cancelled": self.cancelled,
+            "recovered": self.recovered,
+            "errors": self.errors,
+            "recoveries": self.recoveries,
+            "uptime_seconds": self.uptime_seconds,
+            "mttr_seconds": self.mttr_seconds,
+            "stopped_because": self.stopped_because,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "cycle_reports": self.cycle_reports,
+        }
+
+
+class Supervisor:
+    """Run scheduler cycles with restart, audit and MTTR measurement."""
+
+    def __init__(
+        self,
+        scheduler: ResearchScheduler,
+        journal: ResearchJournal,
+        refresher: Callable[[], None] | None = None,
+        stop_requested: Callable[[], bool] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+        cycle_seconds: float = 3600.0,
+        max_cycles: int | None = None,
+        max_seconds: float | None = None,
+        max_steps_per_cycle: int | None = None,
+        max_seconds_per_cycle: float | None = None,
+    ) -> None:
+        if cycle_seconds < 0.0:
+            raise ValueError("cycle_seconds must be non-negative")
+        if max_cycles is None and max_seconds is None:
+            raise ValueError("supervisor needs max_cycles or max_seconds")
+        if max_cycles is not None and max_cycles < 0:
+            raise ValueError("max_cycles must be non-negative")
+        if max_seconds is not None and max_seconds <= 0.0:
+            raise ValueError("max_seconds must be positive")
+        if max_steps_per_cycle is not None and max_steps_per_cycle < 0:
+            raise ValueError("max_steps_per_cycle must be non-negative")
+        if max_seconds_per_cycle is not None and max_seconds_per_cycle <= 0.0:
+            raise ValueError("max_seconds_per_cycle must be positive")
+        self.scheduler = scheduler
+        self.journal = journal
+        self.refresher = refresher
+        self.stop_requested = stop_requested or (lambda: False)
+        self.sleep = sleep
+        self.clock = clock
+        self.cycle_seconds = cycle_seconds
+        self.max_cycles = max_cycles
+        self.max_seconds = max_seconds
+        self.max_steps_per_cycle = max_steps_per_cycle
+        self.max_seconds_per_cycle = max_seconds_per_cycle
+
+    def run(self) -> SupervisorReport:
+        started_at = datetime.now(timezone.utc).isoformat()
+        start = self.clock()
+        cycles = completed = blocked = needs_review = cancelled = recovered = 0
+        errors = recoveries = 0
+        recovery_times: list[float] = []
+        last_error_at: float | None = None
+        cycle_reports: list[dict[str, Any]] = []
+        reason = "max_cycles" if self.max_cycles is not None else "time_budget"
+
+        while True:
+            if self.stop_requested():
+                reason = "kill_switch"
+                break
+            if self.max_cycles is not None and cycles >= self.max_cycles:
+                reason = "max_cycles"
+                break
+            if (self.max_seconds is not None
+                    and self.clock() - start >= self.max_seconds):
+                reason = "time_budget"
+                break
+            try:
+                if self.refresher is not None:
+                    self.refresher()
+                result = self.scheduler.run(
+                    max_steps=self.max_steps_per_cycle,
+                    max_seconds=self.max_seconds_per_cycle)
+            except Exception as exc:
+                errors += 1
+                cycles += 1
+                last_error_at = self.clock()
+                detail = f"{type(exc).__name__}: {exc}"
+                self.journal.record(
+                    "supervisor_error", None, None, "error", detail, {})
+                cycle_reports.append(
+                    {"cycle": cycles, "status": "error", "error": detail})
+            else:
+                cycles += 1
+                completed += result.completed
+                blocked += result.blocked
+                needs_review += result.needs_review
+                cancelled += result.cancelled
+                recovered += result.recovered
+                if last_error_at is not None:
+                    recovery_times.append(self.clock() - last_error_at)
+                    recoveries += 1
+                    last_error_at = None
+                self.journal.record(
+                    "supervisor_cycle", None, None, "completed",
+                    f"cycle {cycles}", result.to_dict())
+                cycle_reports.append(
+                    {"cycle": cycles, "status": "completed",
+                     "scheduler": result.to_dict()})
+
+            if self.max_cycles is not None and cycles >= self.max_cycles:
+                reason = "max_cycles"
+                break
+            if (self.max_seconds is not None
+                    and self.clock() - start >= self.max_seconds):
+                reason = "time_budget"
+                break
+            if self.stop_requested():
+                reason = "kill_switch"
+                break
+            if self.cycle_seconds > 0.0:
+                self.sleep(self.cycle_seconds)
+
+        uptime = self.clock() - start
+        mttr = (sum(recovery_times) / len(recovery_times)
+                if recovery_times else None)
+        report = SupervisorReport(
+            cycles=cycles, completed=completed, blocked=blocked,
+            needs_review=needs_review, cancelled=cancelled,
+            recovered=recovered, errors=errors, recoveries=recoveries,
+            uptime_seconds=uptime, mttr_seconds=mttr,
+            stopped_because=reason, started_at=started_at,
+            finished_at=datetime.now(timezone.utc).isoformat(),
+            cycle_reports=cycle_reports)
+        self.journal.record(
+            "supervisor_stop", None, None, reason, f"stopped: {reason}",
+            report.to_dict())
+        return report
