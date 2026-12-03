@@ -270,6 +270,11 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `MechanismNetwork.replace()` keeps the same id, increments `revision`, archives
   the old model and invalidates dependents.  Do not mutate a mechanism in place
   to pretend a correction happened.
+- `MechanismNetwork.abstract()` resolves producing laws and eliminates internal
+  variables.  Use it to expose an interface, not to hide a copy of the model.
+- `law_dimensionless_groups()` ignores single-symbol trivial invariants; the
+  role-level signature compares output/input exponent patterns, so a ratio law
+  and a product law remain distinguishable.
 - `Mechanism.unit_map` is optional, but once declared it must cover every law
   input, output and parameter; incomplete maps are reported, not ignored.
 - `ResearchAgenda` is deterministic and rule-based; it must not be replaced by

@@ -13,9 +13,10 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Any
 
-from ..expression import Binary, Const, Expr, Param, Unary, Var
+from ..expression import Binary, Const, Expr, Param, Unary, Var, substitute
 from ..serialization import dist_to_dict
-from .mechanism import Entity, Mechanism, Relation, ValidityCondition
+from ..uncertainty import Distribution
+from .mechanism import Entity, Law, Mechanism, Relation, ValidityCondition
 
 
 def _entity_signature(entity: Entity) -> dict[str, Any]:
@@ -56,6 +57,7 @@ class SharedStructure:
     common_law_forms: set[str] = field(default_factory=set)
     common_motif_kinds: dict[str, int] = field(default_factory=dict)
     common_expression_shapes: set[str] = field(default_factory=set)
+    common_dimensionless_signatures: set[tuple[Any, ...]] = field(default_factory=set)
     score: float = 0.0
     explanation: str = ""
 
@@ -311,6 +313,112 @@ class MechanismNetwork:
             archived.append(self._mechanisms[mechanism_id])
         return archived
 
+    def abstract(self, mechanism_id: str, inputs: list[str], outputs: list[str],
+                 new_id: str | None = None,
+                 new_name: str | None = None) -> Mechanism:
+        """Eliminate internal variables and expose a reduced mechanism.
+
+        Every desired output is resolved by substituting the producing laws
+        until only the declared external inputs remain.  The result is a new
+        mechanism whose laws are an explicit interface, not a hidden copy.
+        """
+        source = self.get(mechanism_id)
+        if source.status != "active":
+            raise ValueError("only an active mechanism can be abstracted")
+        external = list(dict.fromkeys(inputs))
+        desired = list(dict.fromkeys(outputs))
+        if not desired:
+            raise ValueError("abstraction needs at least one output")
+        known = source.entity_names()
+        for name in external:
+            if name not in known:
+                raise KeyError(f"unknown external input {name!r}")
+        for name in desired:
+            if name not in known:
+                raise KeyError(f"unknown output {name!r}")
+            if name in external:
+                raise ValueError(f"output {name!r} cannot also be an external input")
+
+        definitions: dict[str, Expr] = {}
+        parameter_map: dict[str, Distribution] = {}
+        for law in source.laws:
+            for output in law.outputs:
+                definitions[output] = law.expressions[output]
+            for name, distribution in law.params.items():
+                if (name in parameter_map
+                        and dist_to_dict(parameter_map[name]) != dist_to_dict(distribution)):
+                    raise ValueError(f"parameter {name!r} has conflicting distributions")
+                parameter_map[name] = distribution
+
+        def resolve(name: str, stack: list[str]) -> Expr:
+            if name in external:
+                return Var(name)
+            if name in stack:
+                raise ValueError(f"cyclic law dependency at {name!r}")
+            if name not in definitions:
+                raise KeyError(f"no law produces {name!r}")
+            expression = definitions[name]
+            replacements = {
+                variable: resolve(variable, stack + [name])
+                for variable in expression.variables()
+                if variable not in external
+            }
+            return substitute(expression, replacements)
+
+        resolved = {output: resolve(output, []) for output in desired}
+        used_variables = set().union(*(expr.variables() for expr in resolved.values()))
+        extra = used_variables - set(external)
+        if extra:
+            raise ValueError(f"abstraction left unresolved variables {sorted(extra)}")
+        used_parameters = set().union(*(expr.parameters() for expr in resolved.values()))
+        missing = used_parameters - set(parameter_map)
+        if missing:
+            raise KeyError(f"missing parameter distributions for {sorted(missing)}")
+
+        identifier = new_id or f"{source.id}_abstract"
+        if identifier in self._mechanisms:
+            raise ValueError(f"mechanism {identifier!r} already present")
+        laws: list[Law] = []
+        for output, expression in resolved.items():
+            law_parameters = {name: parameter_map[name]
+                              for name in expression.parameters()}
+            law_inputs = sorted(expression.variables() & set(external))
+            laws.append(Law(
+                f"{identifier}_{output}", law_inputs, [output],
+                {output: expression}, law_parameters, form="abstracted",
+                description=str(expression)))
+        used_symbols = set(external) | set(desired) | used_parameters
+        conditions = [condition for condition in source.validity_conditions
+                      if condition.variable is None or condition.variable in used_symbols]
+        unit_map = {name: unit for name, unit in source.unit_map.items()
+                    if name in used_symbols}
+        predictions = [prediction for prediction in source.predictions
+                       if set(prediction.inputs) <= set(external)]
+        abstracted = Mechanism(
+            id=identifier,
+            name=new_name or f"Abstracted {source.name}",
+            domain=source.domain,
+            description=f"Abstracted from {source.id}: inputs {external}, outputs {desired}",
+            entities=[Entity(name) for name in dict.fromkeys(external + desired)],
+            laws=laws,
+            causal_edges=[(name, output) for output in desired
+                          for name in sorted(resolved[output].variables() & set(external))],
+            initial_conditions={name: value for name, value in source.initial_conditions.items()
+                                if name in used_symbols},
+            boundary_conditions={name: value for name, value in source.boundary_conditions.items()
+                                 if name in used_symbols},
+            validity_conditions=conditions,
+            predictions=predictions,
+            evidence_ids=list(source.evidence_ids),
+            limitations=list(source.limitations) + [
+                f"internal variables abstracted from {source.id}"],
+            counter_evidence=list(source.counter_evidence),
+            unit_map=unit_map,
+        )
+        self.add(abstracted)
+        self._composition.append((source.id, identifier))
+        return abstracted
+
     # -- analogy -------------------------------------------------------------
     def motifs(self, mechanism_id: str) -> list[dict[str, Any]]:
         return causal_motifs(self.get(mechanism_id))
@@ -340,7 +448,29 @@ class MechanismNetwork:
         )
         union_shapes = shapes_a | shapes_b
         shape_score = len(common_shapes) / len(union_shapes) if union_shapes else 0.0
-        score = 0.35 * form_score + 0.25 * motif_score + 0.40 * shape_score
+
+        from ..discovery.units import UnitError, law_dimensionless_signature
+
+        def dimension_signatures(mechanism: Mechanism) -> set[tuple[Any, ...]]:
+            signatures: set[tuple[Any, ...]] = set()
+            for law in mechanism.laws:
+                try:
+                    signatures |= law_dimensionless_signature(law, mechanism.unit_map)
+                except UnitError:
+                    continue
+            return signatures
+
+        dimensions_a = dimension_signatures(a)
+        dimensions_b = dimension_signatures(b)
+        common_dimensions = dimensions_a & dimensions_b
+        if dimensions_a and dimensions_b:
+            union_dimensions = dimensions_a | dimensions_b
+            dimension_score = len(common_dimensions) / len(union_dimensions)
+            score = (0.30 * form_score + 0.20 * motif_score
+                     + 0.30 * shape_score + 0.20 * dimension_score)
+        else:
+            dimension_score = 0.0
+            score = 0.35 * form_score + 0.25 * motif_score + 0.40 * shape_score
         parts = []
         if common_forms:
             parts.append(f"shared law forms: {sorted(common_forms)}")
@@ -348,9 +478,11 @@ class MechanismNetwork:
             parts.append(f"shared causal motifs: {common_motifs}")
         if common_shapes:
             parts.append(f"shared expression shapes: {sorted(common_shapes)}")
+        if common_dimensions:
+            parts.append(f"shared dimensionless signatures: {sorted(common_dimensions)}")
         explanation = "; ".join(parts) if parts else "no shared structure above threshold"
         return SharedStructure(common_forms, common_motifs, common_shapes,
-                               float(score), explanation)
+                               common_dimensions, float(score), explanation)
 
     def cross_domain_links(self, threshold: float = 0.5) -> list[tuple[str, str, SharedStructure]]:
         """All mechanism pairs from different domains sharing structure."""

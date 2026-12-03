@@ -13,7 +13,8 @@ from .symbolic import (
 )
 from .units import (
     DIMENSIONLESS, JOULE, KELVIN, METRE, PASCAL, SECOND, Unit, UnitError,
-    assert_unit, infer_unit, law_unit_consistent, parse_unit,
+    assert_unit, infer_unit, law_dimensionless_groups,
+    law_dimensionless_signature, law_unit_consistent, parse_unit,
 )
 
 __all__ = [
@@ -24,6 +25,7 @@ __all__ = [
     "select_parametric", "templates", "SINDyModel", "polynomial_library",
     "sindy", "sindy_from_segments", "DIMENSIONLESS", "JOULE", "KELVIN",
     "METRE", "PASCAL", "SECOND", "Unit", "UnitError", "assert_unit",
-    "infer_unit", "law_unit_consistent", "parse_unit",
+    "infer_unit", "law_dimensionless_groups", "law_dimensionless_signature",
+    "law_unit_consistent", "parse_unit",
     "ModelClassCandidate", "select_model_class",
 ]

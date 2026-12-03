@@ -187,3 +187,45 @@ def test_shared_structure_uses_expression_shapes():
     assert same.common_expression_shapes
     assert same.score > different.score
     assert same.score > 0.9
+
+
+def test_abstract_eliminates_internal_variables():
+    from nia.expression import Binary, Param, Var
+    from nia.uncertainty import Gaussian
+
+    first = Law("first", ["x"], ["y"],
+                {"y": Binary("mul", Param("a"), Var("x"))},
+                {"a": Gaussian([2.0], [[0.01]])})
+    second = Law("second", ["y"], ["z"],
+                 {"z": Binary("mul", Param("b"), Var("y"))},
+                 {"b": Gaussian([3.0], [[0.01]])})
+    source = Mechanism(
+        id="chain", name="chain", domain="d",
+        entities=[Entity("x"), Entity("y"), Entity("z")],
+        laws=[first, second], causal_edges=[("x", "y"), ("y", "z")],
+        unit_map={"x": "m", "y": "m", "z": "m", "a": "1", "b": "1"})
+    net = MechanismNetwork()
+    net.add(source)
+    abstracted = net.abstract("chain", ["x"], ["z"], new_id="chain_io")
+    assert abstracted.id == "chain_io"
+    assert abstracted.validate() == []
+    assert set(abstracted.laws[0].params) == {"a", "b"}
+    assert abstracted.predict({"x": 2.0}).values["z"] == pytest.approx(12.0)
+    assert abstracted.unit_map == {"x": "m", "z": "m", "a": "1", "b": "1"}
+    assert "chain" in net.dependency_closure("chain_io")
+    with pytest.raises(KeyError):
+        net.abstract("chain", ["x"], ["missing"], new_id="bad")
+
+
+def test_cross_domain_dimensionless_signature():
+    from nia.domains import IdealGasDomain, OhmDomain
+
+    net = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    net.add(gas)
+    net.add(ohm)
+    shared = net.find_shared_structure(gas.id, ohm.id)
+    assert shared.common_dimensionless_signatures
+    assert "ratio_law" in shared.common_law_forms
+    assert shared.score > 0.9

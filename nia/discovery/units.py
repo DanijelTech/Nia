@@ -11,6 +11,9 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
 
 from ..expression import Binary, Const, Expr, Param, Unary, Var
 
@@ -227,3 +230,70 @@ def law_unit_consistent(law: object, input_units: Mapping[str, Unit],
         if actual != output_units[output]:
             return False
     return True
+
+
+def law_dimensionless_groups(law: object, unit_map: Mapping[str, str]
+                             ) -> list[dict[str, float]]:
+    """Return a basis of dimensionless exponent vectors for one law.
+
+    Every symbol (outputs, inputs, parameters) must have a declared unit.
+    The nullspace of the dimension matrix is the space of products that are
+    dimensionless; each basis vector is normalised and rounded for stable
+    comparison.
+    """
+    from ..core.mechanism import Law
+
+    if not isinstance(law, Law):
+        raise TypeError("law_dimensionless_groups expects a Law")
+    symbols: list[str] = []
+    for name in list(law.outputs) + list(law.inputs) + list(law.params):
+        if name not in symbols:
+            symbols.append(name)
+    missing = [name for name in symbols if name not in unit_map]
+    if missing:
+        raise UnitError(f"missing units for {missing}")
+    units = [parse_unit(unit_map[name]) for name in symbols]
+    matrix = np.array([unit.dimensions for unit in units], dtype=float).T
+    _, singular, vh = np.linalg.svd(matrix)
+    tolerance = float(singular[0]) * 1e-9 if singular.size else 0.0
+    rank = int(np.sum(singular > tolerance))
+    groups: list[dict[str, float]] = []
+    for row in vh[rank:]:
+        values = np.asarray(row, dtype=float)
+        if not np.any(np.abs(values) > 1e-9):
+            continue
+        first = values[np.flatnonzero(np.abs(values) > 1e-9)[0]]
+        if first < 0.0:
+            values = -values
+        values = np.round(values / abs(first), 10)
+        group = {name: float(value) for name, value in zip(symbols, values)
+                 if abs(float(value)) > 1e-9}
+        if len(group) == 1 and abs(next(iter(group.values()))) == 1.0:
+            # A single dimensionless symbol is a trivial invariant, not a
+            # structural relation between quantities.
+            continue
+        if group not in groups:
+            groups.append(group)
+    return groups
+
+
+def law_dimensionless_signature(law: object, unit_map: Mapping[str, str]
+                                ) -> set[tuple[Any, ...]]:
+    """Role-level signature of the law's dimensionless groups.
+
+    Variable names are abstracted; only the exponent pattern by role remains.
+    This lets a ratio law in thermodynamics and a ratio law in electronics
+    share the same dimensionless structure.
+    """
+    from ..core.mechanism import Law
+
+    if not isinstance(law, Law):
+        raise TypeError("law_dimensionless_signature expects a Law")
+    signatures: set[tuple[Any, ...]] = set()
+    for group in law_dimensionless_groups(law, unit_map):
+        output_exponents = tuple(sorted(round(group.get(name, 0.0), 8)
+                                        for name in law.outputs))
+        input_exponents = tuple(sorted(round(group.get(name, 0.0), 8)
+                                       for name in law.inputs))
+        signatures.add((output_exponents, input_exponents))
+    return signatures

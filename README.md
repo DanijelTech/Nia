@@ -119,6 +119,26 @@ docs/VISION.md         vrhovna vizija in smer projekta
 docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003)
 ```
 
+### Mreža razumevanja
+
+`MechanismNetwork` ni le seznam modelov:
+
+- `replace()` ustvari novo revizijo, arhivira staro in rekurzivno invalidira
+  odvisnike;
+- `invalidate()` označi model in vse, kar je od njega odvisno;
+- `history()` razkrije arhiv revizij;
+- `explain(quantity)` pove, kateri mehanizmi proizvajajo količino, od česa so
+  odvisni in kateri dokazi jih podpirajo;
+- `hierarchy()` pokaže kompozite in njihove dele;
+- `abstract()` simbolično eliminira notranje spremenljivke in ustvari
+  eksplicitni vmesnik (npr. `x -> y -> z` v eno zakonito zvezo `z = f(x)`).
+
+Medpodročna podobnost ne primerja le oznak zakonov, ampak tudi kanonično obliko
+izrazov in brezdimenzijske skupine. Tako idealni plin in Ohmov zakon delita
+`ratio_law`, obliko `(param * (var / var))` in isto brezdimenzijsko signaturo,
+produktni zakon pa se od njiju razlikuje. Enote se preverjajo z
+`check_mechanism_units()`.
+
 ### Mehanizem
 
 `nia/core/mechanism.py` implementira dvanajstdelno enoto znanja iz vizije:
@@ -354,7 +374,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 160 testov, vključno s Hypothesis
+python -m pytest -q                  # 163 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -473,7 +493,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 160 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 163 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -493,8 +513,9 @@ importance-sampling kontrafaktuali, front-door/IV identifikacija in meje
 občutljivosti.
 
 Sledi uskladitev z vrhovno vizijo: `docs/VISION.md` je zakon; mreža mehanizmov
-ima revizije, arhiv in propagacijo invalidacije; medpodročna podobnost uporablja
-tudi obliko izrazov; konsistenca preverja enote; `ResearchAgenda` izbere
-naslednje raziskovalno vprašanje; `ResourceGovernor` izvršuje 32 GB / 5 TB /
-4 GB; NIA-Bench poroča `understanding_pass_rate`. Faza 4 (DuckDB/Parquet) je
-infrastruktura, podrejena temu jedru razumevanja.
+ima revizije, arhiv, propagacijo invalidacije in simbolično abstrakcijo;
+medpodročna podobnost uporablja obliko izrazov in brezdimenzijske skupine;
+konsistenca preverja enote; `ResearchAgenda` izbere naslednje raziskovalno
+vprašanje; `ResourceGovernor` izvršuje 32 GB / 5 TB / 4 GB; NIA-Bench poroča
+`understanding_pass_rate`. Faza 4 (DuckDB/Parquet) je infrastruktura,
+podrejena temu jedru razumevanja.

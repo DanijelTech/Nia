@@ -71,10 +71,10 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 160 passed |
-| Čas testov | ~43 s |
-| Koda `nia/` | ~8.005 vrstic |
-| Testi `tests/` | ~2.224 vrstic |
+| Testi | 163 passed |
+| Čas testov | ~44 s |
+| Koda `nia/` | ~8.223 vrstic |
+| Testi `tests/` | ~2.291 vrstic |
 | Benchmarki `benchmarks/` | ~1.063 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
@@ -371,7 +371,10 @@ jedro razumevanja pred infrastrukturo.
 - [x] `docs/VISION.md` kot vrhovna, nezamenljiva usmeritev.
 - [x] `Mechanism` revizije/status/unit_map in `MechanismNetwork.replace()`,
   `invalidate()`, `history()`, `explain()`, `hierarchy()`.
-- [x] Globja medpodročna podobnost prek kanonične oblike izrazov.
+- [x] `MechanismNetwork.abstract()` — simbolična eliminacija notranjih
+  spremenljivk in eksplicitni vmesnik.
+- [x] Globja medpodročna podobnost prek kanonične oblike izrazov in
+  brezdimenzijskih skupin (`law_dimensionless_signature`).
 - [x] `check_mechanism_units()` in vključitev v raziskovalni krog.
 - [x] `ResearchAgenda` in `next_question` v rezultatu kroga.
 - [x] `ResourceGovernor` (32 GB / 5 TB / 4 GB) in `MemoryStore.enforce_budget()`.

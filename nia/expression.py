@@ -197,6 +197,20 @@ def _render(e: Expr) -> str:
     return "<?>"
 
 
+def substitute(expr: Expr, mapping: Mapping[str, Expr]) -> Expr:
+    """Return ``expr`` with variables replaced by expressions in ``mapping``."""
+    if isinstance(expr, Var):
+        return mapping.get(expr.name, expr)
+    if isinstance(expr, (Const, Param)):
+        return expr
+    if isinstance(expr, Unary):
+        return Unary(expr.op, substitute(expr.arg, mapping))
+    if isinstance(expr, Binary):
+        return Binary(expr.op, substitute(expr.left, mapping),
+                      substitute(expr.right, mapping))
+    raise TypeError(f"cannot substitute in {type(expr).__name__}")
+
+
 def evaluate_arrays(
     expr: Expr, variables: Mapping[str, np.ndarray],
     params: Mapping[str, float] | None = None,

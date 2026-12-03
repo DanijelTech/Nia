@@ -54,3 +54,28 @@ def test_assert_unit_and_law_consistency():
     assert law_unit_consistent(
         law, {"V": VOLT, "R": OHM}, {"p0": DIMENSIONLESS},
         {"I": VOLT / OHM})
+
+
+def test_dimensionless_groups_and_signatures():
+    from nia.discovery.units import (
+        law_dimensionless_groups, law_dimensionless_signature,
+    )
+    from nia.domains import IdealGasDomain, OhmDomain
+    from nia.uncertainty import Gaussian
+
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    gas_groups = law_dimensionless_groups(gas.laws[0], gas.unit_map)
+    ohm_groups = law_dimensionless_groups(ohm.laws[0], ohm.unit_map)
+    assert len(gas_groups) == 1
+    assert len(ohm_groups) == 1
+    assert law_dimensionless_signature(gas.laws[0], gas.unit_map) == \
+        law_dimensionless_signature(ohm.laws[0], ohm.unit_map)
+
+    product_law = Law(
+        "product", ["T", "V"], ["P"],
+        {"P": Binary("mul", Param("k"), Binary("mul", Var("T"), Var("V")))},
+        {"k": Gaussian([1.0], [[0.01]])})
+    product_units = {"T": "K", "V": "m^3", "P": "Pa", "k": "Pa/(K*m^3)"}
+    assert law_dimensionless_signature(product_law, product_units) != \
+        law_dimensionless_signature(gas.laws[0], gas.unit_map)

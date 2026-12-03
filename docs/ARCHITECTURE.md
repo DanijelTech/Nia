@@ -297,12 +297,16 @@ understanding.  The implementation adds:
   `supersedes`, `invalidated_by` and `unit_map`.  `MechanismNetwork.replace()`
   keeps the id, increments the revision, archives the old model and recursively
   invalidates dependent mechanisms.  `history()` exposes the archive.
-- **Queries and hierarchy.** `producers_of()`, `explain()` and `hierarchy()`
-  answer which mechanisms produce a quantity, what they depend on, and which
-  composites contain which parts.
+- **Queries, hierarchy and abstraction.** `producers_of()`, `explain()` and
+  `hierarchy()` answer which mechanisms produce a quantity, what they depend on,
+  and which composites contain which parts.  `abstract()` substitutes the
+  producing laws to eliminate internal variables and expose an explicit
+  external interface.
 - **Deeper analogy.** `find_shared_structure()` combines law forms, causal
-  motifs and canonical expression shapes (variable/parameter names abstracted),
-  so surface form alone is not enough.
+  motifs, canonical expression shapes (variable/parameter names abstracted) and
+  dimensionless signatures from `law_dimensionless_signature()`.  Surface form
+  alone is not enough; a ratio law and a product law are distinguished even
+  when both use the same number of symbols.
 - **Unit-aware consistency.** `check_mechanism_units()` validates every law of a
   mechanism with a declared `unit_map`; missing or mismatched units are
   reported, not ignored.
