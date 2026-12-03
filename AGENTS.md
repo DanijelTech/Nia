@@ -43,7 +43,8 @@ python -m nia --domain pendulum
 python -m nia --domain ideal_gas --execute-next
 python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
-python -m nia.supervise --allow-external --days 7  # long-running remote loop
+python -m nia.supervise --allow-external --duration 7d  # long-running remote loop
+python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite
 make install                         # venv + runtime dependencies
 make run                             # foreground 7-day run
 make status                          # systemd status and recent log
@@ -79,7 +80,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   dimensional analysis `units.py` and SINDy `sindy.py`.
 - `nia/models/` — `BayesianLinearRegression`, `ODEModel`.
 - `nia/exploration/` — `HypothesisSet`, expected information gain, design.
-- `nia/metacognition/` — calibration, conformal prediction, novelty, conflict.
+- `nia/metacognition/` — calibration, conformal prediction, novelty, conflict
+  and the read-only `growth.py` understanding snapshot.
 - `nia/consistency/` — claim and prediction agreement checks.
 - `nia/memory/` — SQLite four-tier store.
 - `nia/optimize/` — NIA* objective and component metrics.
@@ -92,8 +94,10 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `remote.py` (resolve a mechanism to its allowlisted source) and
   `supervisor.py` (bounded long-running cycles, restart and MTTR).
 - `nia/supervise.py` — CLI for the long-running supervisor with explicit
-  `--allow-external`, rotating logs, SIGTERM/SIGINT handling, a stop file and a
-  7-day default horizon.
+  `--allow-external`, `--duration` (`1h`…`7d`), rotating logs, SIGTERM/SIGINT
+  handling, a stop file and a 7-day default horizon.
+- `nia/status.py` — read-only CLI that prints mechanisms, evidence, prediction
+  outcomes and mean parameter uncertainty from a memory/journal pair.
 - `deploy/` — production install (`install.sh`), systemd unit and wrapper
   (`nia-supervisor.service`, `run-supervisor.sh`), start/stop/status scripts
   and an optional logrotate policy.
@@ -334,13 +338,18 @@ harder dataset where the simple grammar honestly fails the tolerance.
   a per-call timestamp, so the scheduler does not enqueue endless duplicates.
 - The supervisor needs a bound (`max_cycles` or `max_seconds`).  It records
   errors, continues, logs every cycle, and reports MTTR from the failure to the
-  next successful cycle.  A 7-day run is `--days 7`; a stop file or SIGTERM
+  next successful cycle.  A 7-day run is `--duration 7d`; a stop file or SIGTERM
   ends it cleanly after the current cycle.
 - `deploy/run-supervisor.sh` adds `--no-bootstrap` when memory already holds
   mechanisms, so a systemd restart does not re-bootstrap every source.  The
   unit uses `Restart=on-failure`; a clean 7-day completion is not restarted.
 - `--log-file` uses a rotating handler (10 MiB × 5 by default); do not combine
   it with the optional logrotate policy on the same file.
+- `--duration` accepts `m`, `h` and `d` (`30m`, `1h`, `6h`, `1d`, `7d`);
+  `--days` is the legacy alternative.  The supervisor logs a read-only
+  `understanding:` snapshot after every cycle, and `nia.status` prints the same
+  fields on demand.  Neither is a progress score; falsification remains the
+  gate.
 - Do not add browser automation, HTML scraping or a headless login.  NIA reads
   structured APIs and files over direct HTTPS; a source that needs a browser is
   not an acceptable evidence source.
@@ -534,6 +543,7 @@ ODE fitting path stays wired and testable.
 | allowlisted remote sources | `tests/test_sources.py` |
 | remote scheduler resolution | `tests/test_remote_scheduler.py` |
 | long-running supervisor | `tests/test_supervisor.py` |
+| understanding growth snapshot | `tests/test_growth.py` |
 | cross-source transfer | `tests/test_crosscheck.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |

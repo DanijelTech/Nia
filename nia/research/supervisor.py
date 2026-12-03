@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
 
+from ..metacognition.growth import understanding_snapshot
 from .autonomy import ResearchJournal
 from .scheduler import ResearchScheduler
 
@@ -160,6 +161,20 @@ class Supervisor:
                     cycles, result.completed, result.blocked,
                     result.needs_review, result.cancelled, result.recovered,
                     result.queued_remaining)
+                network = getattr(self.scheduler, "network", None)
+                memory = getattr(self.scheduler, "memory", None)
+                if memory is not None:
+                    snapshot = understanding_snapshot(network, memory)
+                    mean = snapshot.mean_parameter_relative_uncertainty
+                    logger.info(
+                        "understanding: mechanisms=%d evidence=%d "
+                        "predictions=%d supported=%d refuted=%d untested=%d "
+                        "mean_rel_uncertainty=%s",
+                        snapshot.mechanisms, snapshot.evidence_items,
+                        snapshot.predictions, snapshot.supported_predictions,
+                        snapshot.refuted_predictions,
+                        snapshot.untested_predictions,
+                        "n/a" if mean is None else f"{mean:.3g}")
 
             if self.max_cycles is not None and cycles >= self.max_cycles:
                 reason = "max_cycles"

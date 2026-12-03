@@ -5,6 +5,7 @@ import pytest
 from nia.research.autonomy import ResearchJournal
 from nia.research.scheduler import SchedulerResult
 from nia.research.supervisor import Supervisor
+from nia.supervise import parse_duration
 
 
 class FakeClock:
@@ -117,6 +118,18 @@ def test_supervisor_logs_errors(caplog):
         cycle_seconds=0.0, max_cycles=2)
     supervisor.run()
     assert "cycle 1 failed" in caplog.text
+
+
+def test_parse_duration_supports_minutes_hours_and_days():
+    assert parse_duration("30m") == 1800.0
+    assert parse_duration("1h") == 3600.0
+    assert parse_duration("6h") == 21600.0
+    assert parse_duration("1d") == 86400.0
+    assert parse_duration("7d") == 604800.0
+    with pytest.raises(ValueError):
+        parse_duration("7")
+    with pytest.raises(ValueError):
+        parse_duration("0h")
 
 
 def test_supervisor_requires_a_bound():

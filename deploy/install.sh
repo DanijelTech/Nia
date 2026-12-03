@@ -37,4 +37,4 @@ echo
 echo "installed into $ROOT/.venv"
 echo "activate:  . .venv/bin/activate"
 echo "verify:    python -m pytest -q          (needs --with-test)"
-echo "run:       python -m nia.supervise --allow-external --days 7"
+echo "run:       python -m nia.supervise --allow-external --duration 7d"

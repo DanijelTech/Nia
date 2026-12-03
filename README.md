@@ -410,7 +410,7 @@ Vgrajeni viri:
   višine vodostaja.
 
 ```bash
-python -m nia.supervise --allow-external --days 7
+python -m nia.supervise --allow-external --duration 7d
 ```
 
 Supervisor ob zagonu iz vsakega vira inducira mehanizem, nato pa v ciklih
@@ -440,8 +440,12 @@ Podrobni ukazi za namestitev, systemd, Docker, spremljanje in obnovitev so v
 ./deploy/install.sh --with-test
 . .venv/bin/activate
 python -m pytest -q
-python -m nia.supervise --allow-external --days 7
+python -m nia.supervise --allow-external --duration 7d
 ```
+
+Trajanje izbereš z `--duration`: `1h`, `6h`, `1d`, `7d`. Rast razumevanja
+spremljaš v logu (`understanding: mechanisms=... evidence=... predictions=...`)
+in z `python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite`.
 
 Za neprekinjeno delovanje pod systemd:
 

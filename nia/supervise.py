@@ -60,6 +60,24 @@ def _configure_logging(log_file: Path | None, level: str,
         force=True)
 
 
+def parse_duration(value: str) -> float:
+    """Parse ``30m``, ``1h``, ``6h``, ``1d`` or ``7d`` into seconds."""
+    text = value.strip().lower()
+    if not text:
+        raise ValueError("duration must not be empty")
+    unit = text[-1]
+    factors = {"m": 60.0, "h": 3600.0, "d": 86400.0}
+    if unit not in factors:
+        raise ValueError(f"duration unit must be m, h or d, got {value!r}")
+    try:
+        amount = float(text[:-1])
+    except ValueError as exc:
+        raise ValueError(f"invalid duration {value!r}") from exc
+    if amount <= 0.0:
+        raise ValueError("duration must be positive")
+    return amount * factors[unit]
+
+
 def _build_sources(names: list[str], latitude: float, longitude: float,
                    window_days: int) -> list[RemoteSource]:
     today = datetime.now(timezone.utc).date()
@@ -119,7 +137,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", action="append", dest="sources",
                         choices=["nasa_power", "open_meteo", "usgs"],
                         help="source to register (repeatable)")
-    parser.add_argument("--days", type=float, default=7.0)
+    duration_group = parser.add_mutually_exclusive_group()
+    duration_group.add_argument(
+        "--duration", help="run length, e.g. 1h, 6h, 1d, 7d")
+    duration_group.add_argument(
+        "--days", type=float, help="run length in days (legacy)")
     parser.add_argument("--cycle-seconds", type=float, default=3600.0)
     parser.add_argument("--max-steps", type=int, default=5)
     parser.add_argument("--max-seconds", type=float, default=300.0)
@@ -150,11 +172,21 @@ def main(argv: list[str] | None = None) -> int:
     if not args.allow_external:
         logger.error("refusing to fetch remote sources without --allow-external")
         return 2
-    if args.days <= 0.0:
-        print("--days must be positive", file=sys.stderr)
-        return 2
+    if args.duration is not None:
+        try:
+            duration_seconds = parse_duration(args.duration)
+        except ValueError as exc:
+            logger.error("%s", exc)
+            return 2
+    elif args.days is not None:
+        if args.days <= 0.0:
+            logger.error("--days must be positive")
+            return 2
+        duration_seconds = args.days * 86400.0
+    else:
+        duration_seconds = 7 * 86400.0
     if args.cycle_seconds < 0.0:
-        print("--cycle-seconds must be non-negative", file=sys.stderr)
+        logger.error("--cycle-seconds must be non-negative")
         return 2
 
     names = args.sources or ["nasa_power", "open_meteo", "usgs"]
@@ -223,14 +255,16 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(signum, _handle_signal)
 
     stop_file = FileStopSwitch(args.stop_file)
+    logger.info("run duration: %.1f seconds", duration_seconds)
     supervisor = Supervisor(
         scheduler, journal, refresher=resolver.refresh_all,
         stop_requested=lambda: stop_event.is_set() or stop_file(),
         cycle_seconds=args.cycle_seconds,
-        max_seconds=args.days * 86400.0)
+        max_seconds=duration_seconds)
     report = supervisor.run()
 
     payload = {
+        "duration_seconds": duration_seconds,
         "sources": registry.describe(),
         "crosscheck": crosscheck,
         "supervisor": report.to_dict(),

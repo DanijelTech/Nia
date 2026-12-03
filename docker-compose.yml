@@ -7,7 +7,7 @@ services:
       - ./data:/data
     environment:
       - TZ=UTC
-      - NIA_DAYS=7
+      - NIA_DURATION=7d
       - NIA_CYCLE_SECONDS=3600
       - NIA_EVIDENCE_MAX_AGE=3600
       - NIA_MAX_STEPS=5

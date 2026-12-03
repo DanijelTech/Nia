@@ -27,7 +27,7 @@ type:
 check: test lint type
 
 run:
-	$(PY) -m nia.supervise --allow-external --days 7
+	$(PY) -m nia.supervise --allow-external --duration 7d
 
 start:
 	sudo systemctl start nia-supervisor

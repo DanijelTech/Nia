@@ -15,6 +15,9 @@ else
     journalctl -u "$SERVICE" -n 50 --no-pager || true
 fi
 echo
+echo "== understanding =="
+"$(dirname "$0")/understanding.sh" || true
+echo
 echo "== stop file =="
 if [ -e "$STOP" ]; then
     ls -l "$STOP"

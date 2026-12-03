@@ -168,6 +168,9 @@ Podatki ostanejo v `./data` (`journal.sqlite`, `memory.sqlite`, `logs/`).
 
 ## 3. Foreground (ročno)
 
+Trajanje izbereš z `--duration`: `30m`, `1h`, `6h`, `1d`, `7d`. `--days` ostaja
+združljivostna alternativa (`--days 0.0416667` ≈ 1 ura).
+
 ```bash
 cd /pot/do/Nia
 ./deploy/install.sh --with-test
@@ -175,7 +178,7 @@ cd /pot/do/Nia
 
 python -m nia.supervise \
   --allow-external \
-  --days 7 \
+  --duration 7d \
   --cycle-seconds 3600 \
   --evidence-max-age 3600 \
   --max-steps 5 \
@@ -197,7 +200,7 @@ Systemd enota in `deploy/run-supervisor.sh` bereta te spremenljivke:
 
 | Spremenljivka | Privzeto | Pomen |
 |---|---|---|
-| `NIA_DAYS` | `7` | dolžina enega zagona v dneh |
+| `NIA_DURATION` | `7d` | dolžina enega zagona: `1h`, `6h`, `1d`, `7d` |
 | `NIA_CYCLE_SECONDS` | `3600` | premor med cikli |
 | `NIA_EVIDENCE_MAX_AGE` | `3600` | starost dokazov, po kateri agenda zahteva sveže |
 | `NIA_MAX_STEPS` | `5` | nalog na cikel |
@@ -267,6 +270,46 @@ supervisor stop: time_budget uptime=604800.0s cycles=168 completed=... errors=..
 
 `mttr` je povprečni čas od napake do naslednjega uspešnega cikla.
 
+### 5.5 Rast razumevanja
+
+Vsak cikel zapiše v log tudi snapshot razumevanja:
+
+```text
+understanding: mechanisms=3 evidence=3 predictions=3 supported=0 refuted=0 untested=3 mean_rel_uncertainty=0.0136
+```
+
+Pomen polj:
+
+- `mechanisms` — število mehanizmov v mreži;
+- `evidence` — število dokaznih zapisov v pomnilniku;
+- `predictions` — število napovedi, s `supported`, `refuted` in `untested`;
+- `mean_rel_uncertainty` — povprečna relativna negotovost parametrov
+  (`std/|mean|`); manjša vrednost pomeni ostrejše parametre.
+
+Enkratni pregled:
+
+```bash
+python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite
+python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite --json
+```
+
+Na systemd namestitvi:
+
+```bash
+sudo /opt/nia/deploy/understanding.sh
+sudo /opt/nia/deploy/understanding.sh --json
+```
+
+Spremljanje vsakih 60 sekund:
+
+```bash
+watch -n 60 'python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite'
+```
+
+Rast je vidna kot povečanje `mechanisms`, `evidence` in `predictions`, ter kot
+upadanje `mean_rel_uncertainty`. To ni nadomestilo za falsifikacijo: mehanizem,
+ki ne prestane falsifikacije, ostane viden kot neuspeh, ne kot rast.
+
 ---
 
 ## 6. Podatki in varnostne kopije
@@ -320,13 +363,13 @@ sudo tail -n 100 /var/log/nia/supervisor.log
 ```
 
 **Po 7 dneh se storitev ustavi**
-To je načrtovan čist izhod (`--days 7`). Za nov blok:
+To je načrtovan čist izhod (`--duration 7d`). Za nov blok:
 
 ```bash
 sudo /opt/nia/deploy/start.sh
 ```
 
-Za daljši neprekinjen blok povečaj `NIA_DAYS` (npr. `30`).
+Za daljši neprekinjen blok povečaj `NIA_DURATION` (npr. `30d`).
 
 **Stop datoteka blokira zagon**
 `deploy/start.sh` jo odstrani. Ročno: `sudo rm -f /var/lib/nia/NIA_STOP`.

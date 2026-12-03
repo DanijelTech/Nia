@@ -43,9 +43,18 @@ if [ "${NIA_CROSSCHECK:-0}" = "1" ]; then
     EXTRA="$EXTRA --crosscheck"
 fi
 
+DURATION="${NIA_DURATION:-}"
+if [ -z "$DURATION" ]; then
+    if [ -n "${NIA_DAYS:-}" ]; then
+        DURATION="${NIA_DAYS}d"
+    else
+        DURATION="7d"
+    fi
+fi
+
 exec "$PYTHON" -m nia.supervise \
     --allow-external \
-    --days "${NIA_DAYS:-7}" \
+    --duration "$DURATION" \
     --cycle-seconds "${NIA_CYCLE_SECONDS:-3600}" \
     --evidence-max-age "${NIA_EVIDENCE_MAX_AGE:-3600}" \
     --max-steps "${NIA_MAX_STEPS:-5}" \
