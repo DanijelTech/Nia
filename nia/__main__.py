@@ -22,7 +22,8 @@ from .domains import IdealGasDomain, OhmDomain, PendulumDomain
 from .memory import MemoryStore
 from .research import (
     AutonomousResearcher, DenyExternalActions, FileStopSwitch, ResearchJournal,
-    ResearchLoop, ResearchResult, SessionResult,
+    ResearchLoop, ResearchResult, ResearchScheduler, SchedulerResult,
+    SessionResult,
 )
 
 
@@ -84,6 +85,22 @@ def _human_autonomy_report(result: SessionResult) -> str:
              f"audit events: {result.audit_events}"]
     for index, step in enumerate(result.steps, 1):
         approval = "approved" if step["approved"] else "denied"
+        lines.append(f"  {index}. {step['kind']} -> {step['target']}: "
+                     f"{step['status']} ({approval})")
+        lines.append(f"     {step['summary']}")
+    return "\n".join(lines)
+
+
+def _human_scheduler_report(result: SchedulerResult) -> str:
+    lines = [f"Research scheduler: {len(result.steps)} step(s)",
+             f"  stopped: {result.stopped_because}",
+             f"  completed: {result.completed}, blocked: {result.blocked}, "
+             f"needs_review: {result.needs_review}, cancelled: {result.cancelled}, "
+             f"recovered: {result.recovered}",
+             f"  queued remaining: {result.queued_remaining}, "
+             f"audit events: {result.audit_events}"]
+    for index, step in enumerate(result.steps, 1):
+        approval = "approved" if step.get("approved", True) else "denied"
         lines.append(f"  {index}. {step['kind']} -> {step['target']}: "
                      f"{step['status']} ({approval})")
         lines.append(f"     {step['summary']}")
@@ -167,6 +184,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="execute the agenda's next research question")
     parser.add_argument("--autonomous-steps", type=int, default=0, metavar="N",
                         help="run N audited autonomous research steps after the loop")
+    parser.add_argument("--scheduler-steps", type=int, default=0, metavar="N",
+                        help="run N persistent scheduler steps with crash recovery")
     parser.add_argument("--journal", type=Path, default=None,
                         help="SQLite journal path for autonomous checkpoints and audit")
     parser.add_argument("--allow-external", action="store_true",
@@ -177,10 +196,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.autonomous_steps < 0:
         parser.error("--autonomous-steps must be non-negative")
-    if args.autonomous_steps and args.execute_next:
-        parser.error("--autonomous-steps and --execute-next are mutually exclusive")
-    if args.autonomous_steps and (args.dataset is not None or args.domain == "pendulum"):
-        parser.error("--autonomous-steps is available for ideal_gas and electrical loops")
+    if args.scheduler_steps < 0:
+        parser.error("--scheduler-steps must be non-negative")
+    if sum(bool(value) for value in (args.autonomous_steps, args.scheduler_steps,
+                                     args.execute_next)) > 1:
+        parser.error("--autonomous-steps, --scheduler-steps and --execute-next "
+                     "are mutually exclusive")
+    if (args.autonomous_steps or args.scheduler_steps) and (
+            args.dataset is not None or args.domain == "pendulum"):
+        parser.error("autonomy is available for ideal_gas and electrical loops")
     if args.execute_next and (args.dataset is not None or args.domain == "pendulum"):
         parser.error("--execute-next is available for ideal_gas and electrical loops")
 
@@ -206,6 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     result = loop.run()
     outcome = loop.run_next() if args.execute_next else None
     autonomy = None
+    scheduler_session = None
     if args.autonomous_steps:
         journal = ResearchJournal(args.journal or ":memory:")
         try:
@@ -220,12 +245,28 @@ def main(argv: list[str] | None = None) -> int:
             autonomy = session.run()
         finally:
             journal.close()
+    if args.scheduler_steps:
+        journal = ResearchJournal(args.journal or ":memory:")
+        try:
+            scheduler = ResearchScheduler(
+                loop.network, loop.memory, SimulationAdapter(domain), journal,
+                approval=DenyExternalActions(allow_external=args.allow_external),
+                consistency=loop.consistency,
+                rng=np.random.default_rng(args.seed),
+                max_steps=args.scheduler_steps,
+                stop_requested=FileStopSwitch(args.stop_file) if args.stop_file else None,
+            )
+            scheduler_session = scheduler.run()
+        finally:
+            journal.close()
     if args.json:
         payload = result.to_dict()
         if outcome is not None:
             payload["execution_outcome"] = outcome.to_dict()
         if autonomy is not None:
             payload["autonomous_session"] = autonomy.to_dict()
+        if scheduler_session is not None:
+            payload["scheduler_session"] = scheduler_session.to_dict()
         print(json.dumps(payload, indent=2, default=_json_default))
     else:
         print(_human_report(result))
@@ -236,6 +277,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {outcome.summary}")
         if autonomy is not None:
             print("\n" + _human_autonomy_report(autonomy))
+        if scheduler_session is not None:
+            print("\n" + _human_scheduler_report(scheduler_session))
     return 0
 
 

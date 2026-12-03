@@ -410,6 +410,17 @@ The journal is a small audit trail, not a data store.  A blocked task is not
 marked completed, so a later session can retry it; a completed task is skipped
 idempotently.
 
+`ResearchScheduler` adds a persistent priority queue over the same journal.
+It merges newly generated agenda questions into the queue, executes the
+highest-priority queued task, and checkpoints the queue state after every step.
+On restart, a task left in `started` state is recovered: an internal task is
+requeued because it is safe to retry, while an external task is moved to
+`needs_review` and is not retried automatically.  `pending_reviews()` and
+`resolve_review()` implement the human-in-the-loop decision.  Stale queued
+questions are cancelled when they no longer appear in the agenda.  This is the
+first persistent scheduler; a 7-day supervisor and automated recovery loop
+remain future work.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

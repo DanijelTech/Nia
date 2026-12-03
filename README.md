@@ -110,8 +110,8 @@ nia/
   consistency/         preverjanje trditev in napovedi med mehanizmi
   memory/              štiristopenjska shramba SQLite z iskanjem in promocijo
   optimize/            ciljna funkcija NIA* in vseh osem členov napake
-  research/            falsifikacija, zaprti raziskovalni krog, agenda
-                       naslednjega vprašanja in izvrševalnik
+  research/            falsifikacija, zaprti raziskovalni krog, agenda,
+                       izvrševalnik, varna avtonomija in trajni razporejevalnik
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
   data/                resnični podatki: shema/enote, CSV/Parquet/Arrow, registry,
                        leakage, adapterji in podatkovni raziskovalni krog
@@ -291,6 +291,9 @@ za prilagajanje.
   prekoračitev virov ter checkpoint končanih nalog;
 - `AutonomousResearcher` — izbere naslednje vprašanje iz agende, preveri
   odobritev, izvede korak in zabeleži izid;
+- `ResearchScheduler` — trajna prioritetna čakalna vrsta z obnovitvijo po
+  padcu; prekinjene interne naloge varno ponovi, prekinjene zunanje akcije
+  prestavi v `needs_review` in zahteva človeško odobritev;
 - `task_id_for_question()` — deterministični ID naloge za idempotentno
   nadaljevanje po ponovnem zagonu;
 - `DenyExternalActions` — privzeto zavrne zunanje poskuse; interne simulacije
@@ -300,13 +303,15 @@ za prilagajanje.
 
 ```bash
 python -m nia --domain ideal_gas --autonomous-steps 3
-python -m nia --domain ideal_gas --autonomous-steps 3 --journal /tmp/nia.db
-python -m nia --domain ideal_gas --autonomous-steps 3 --stop-file /tmp/STOP
+python -m nia --domain ideal_gas --scheduler-steps 3
+python -m nia --domain ideal_gas --scheduler-steps 3 --journal /tmp/nia.db
+python -m nia --domain ideal_gas --scheduler-steps 3 --stop-file /tmp/STOP
 ```
 
-Končane naloge se ob ponovnem zagonu preskočijo; blokirane se ne označijo kot
-končane. Zunanje akcije zahtevajo `--allow-external` ali lastno
-`ApprovalPolicy`. Dnevnik je majhen revizijski artefakt, ne shramba podatkov.
+Končane naloge se ob ponovnem zagonu preskočijo; prekinjene interne naloge se
+varno ponovijo, prekinjene zunanje akcije pa čakajo na `resolve_review()`.
+Zunanje akcije zahtevajo `--allow-external` ali lastno `ApprovalPolicy`.
+Dnevnik je majhen revizijski artefakt, ne shramba podatkov.
 
 ## Ciljna funkcija NIA*
 
@@ -443,7 +448,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 220 testov, vključno s Hypothesis
+python -m pytest -q                  # 228 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -563,7 +568,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 220 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 228 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.

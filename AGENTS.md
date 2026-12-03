@@ -82,8 +82,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `agenda.py` that chooses the next research question, `execution.py`
   that executes prediction tests, evidence gathering, prediction derivation,
   shared-structure checks, uncertainty reduction by refitting and model repair
-  by refitting, and `autonomy.py` (journal, checkpoints, approval gate, kill
-  switch).
+  by refitting, `autonomy.py` (journal, checkpoints, approval gate, kill
+  switch) and `scheduler.py` (persistent priority queue and crash recovery).
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
@@ -397,6 +397,13 @@ harder dataset where the simple grammar honestly fails the tolerance.
   session.  The resource governor is checked before each step.
 - `task_id_for_question()` must stay deterministic; changing its inputs changes
   checkpoint identity and can re-run completed work.
+- `ResearchScheduler` persists a priority queue in the journal.  A task left
+  `started` after a crash is requeued only if it is internal; an interrupted
+  external action moves to `needs_review` and requires `resolve_review()`.
+- Stale queued questions are cancelled when they no longer appear in the
+  agenda.  Do not execute a stale research question just because it is queued.
+- `ResearchScheduler.run()` checkpoints queue state after every step; do not
+  bypass the journal when adding or completing tasks.
 
 ## How to extend
 
@@ -456,6 +463,7 @@ ODE fitting path stays wired and testable.
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |
 | safe autonomy | `tests/test_autonomy.py` |
+| persistent scheduler | `tests/test_scheduler.py` |
 | resource governor | `tests/test_resources.py` |
 | units | `tests/test_units.py` |
 | parametric regression | `tests/test_parametric.py` |

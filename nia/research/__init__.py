@@ -6,6 +6,7 @@ from .autonomy import (
 )
 from .falsification import Counterexample, FalsificationReport, falsify, falsify_against_data
 from .loop import ResearchLoop, ResearchResult, ResearchStep
+from .scheduler import ResearchScheduler, SchedulerResult
 
 __all__ = [
     "Counterexample", "FalsificationReport", "falsify", "falsify_against_data",
@@ -13,4 +14,5 @@ __all__ = [
     "ApprovalDecision", "ApprovalPolicy", "AuditEvent", "AutonomousResearcher",
     "DenyExternalActions", "FileStopSwitch", "ResearchJournal", "SessionResult",
     "load_network_from_memory", "task_id_for_question",
+    "ResearchScheduler", "SchedulerResult",
 ]

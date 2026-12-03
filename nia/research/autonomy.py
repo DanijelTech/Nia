@@ -58,6 +58,9 @@ class AuditEvent:
 class ResearchJournal:
     """Append-only audit events plus idempotent completed-task checkpoints."""
 
+    _QUEUE_STATES = {"queued", "started", "completed", "blocked",
+                     "needs_review", "cancelled"}
+
     def __init__(self, path: str | Path = ":memory:") -> None:
         self._conn = sqlite3.connect(str(path))
         self._conn.row_factory = sqlite3.Row
@@ -82,6 +85,17 @@ class ResearchJournal:
                 summary TEXT NOT NULL,
                 completed_at TEXT NOT NULL,
                 payload TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS task_queue (
+                task_id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                target TEXT NOT NULL,
+                priority REAL NOT NULL,
+                state TEXT NOT NULL,
+                question TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT ''
             );
             """
         )
@@ -125,6 +139,7 @@ class ResearchJournal:
 
     def mark_completed(self, task_id: str, status: str, summary: str,
                        payload: dict[str, Any] | None = None) -> None:
+        now = datetime.now(timezone.utc).isoformat()
         self._conn.execute(
             """INSERT INTO completed_tasks
                (task_id, status, summary, completed_at, payload)
@@ -132,8 +147,11 @@ class ResearchJournal:
                ON CONFLICT(task_id) DO UPDATE SET
                  status=excluded.status, summary=excluded.summary,
                  completed_at=excluded.completed_at, payload=excluded.payload""",
-            (task_id, status, summary, datetime.now(timezone.utc).isoformat(),
+            (task_id, status, summary, now,
              json.dumps(payload or {}, sort_keys=True, default=str)))
+        self._conn.execute(
+            "UPDATE task_queue SET state = 'completed', updated_at = ? WHERE task_id = ?",
+            (now, task_id))
         self._conn.commit()
 
     def is_completed(self, task_id: str) -> bool:
@@ -153,6 +171,96 @@ class ResearchJournal:
         return {"task_id": row["task_id"], "status": row["status"],
                 "summary": row["summary"], "completed_at": row["completed_at"],
                 "payload": json.loads(row["payload"])}
+
+    # -- persistent queue ----------------------------------------------------
+    @staticmethod
+    def _row_to_task(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "task_id": row["task_id"], "kind": row["kind"],
+            "target": row["target"], "priority": float(row["priority"]),
+            "state": row["state"], "question": json.loads(row["question"]),
+            "created_at": row["created_at"], "updated_at": row["updated_at"],
+            "detail": row["detail"],
+        }
+
+    def enqueue(self, question: ResearchQuestion,
+                state: str = "queued", detail: str = "") -> bool:
+        task_id = task_id_for_question(question)
+        if self.is_completed(task_id):
+            return False
+        if state not in self._QUEUE_STATES:
+            raise ValueError(f"unknown queue state {state!r}")
+        existing = self.queue_item(task_id)
+        if existing is not None:
+            if existing["state"] == "cancelled":
+                self.requeue(task_id, "reopened: question is in the current agenda")
+                return True
+            return False
+        now = datetime.now(timezone.utc).isoformat()
+        self._conn.execute(
+            """INSERT INTO task_queue
+               (task_id, kind, target, priority, state, question,
+                created_at, updated_at, detail)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (task_id, question.kind, question.target, float(question.score),
+             state, json.dumps(question.to_dict(), sort_keys=True, default=str),
+             now, now, detail))
+        self._conn.commit()
+        return True
+
+    def queue_item(self, task_id: str) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT * FROM task_queue WHERE task_id = ?", (task_id,)).fetchone()
+        return None if row is None else self._row_to_task(row)
+
+    def queue_items(self, states: set[str] | None = None) -> list[dict[str, Any]]:
+        if states is None:
+            rows = list(self._conn.execute(
+                "SELECT * FROM task_queue ORDER BY priority DESC, created_at ASC"))
+        elif not states:
+            return []
+        else:
+            placeholders = ",".join("?" for _ in states)
+            rows = list(self._conn.execute(
+                f"SELECT * FROM task_queue WHERE state IN ({placeholders}) "
+                "ORDER BY priority DESC, created_at ASC",
+                tuple(sorted(states))))
+        return [self._row_to_task(row) for row in rows]
+
+    def next_queued(self) -> dict[str, Any] | None:
+        items = self.queue_items({"queued"})
+        return items[0] if items else None
+
+    def set_queue_state(self, task_id: str, state: str, detail: str = "") -> None:
+        if state not in self._QUEUE_STATES:
+            raise ValueError(f"unknown queue state {state!r}")
+        now = datetime.now(timezone.utc).isoformat()
+        cursor = self._conn.execute(
+            "UPDATE task_queue SET state = ?, updated_at = ?, detail = ? "
+            "WHERE task_id = ?", (state, now, detail, task_id))
+        self._conn.commit()
+        if cursor.rowcount == 0:
+            raise KeyError(task_id)
+
+    def mark_started(self, task_id: str, detail: str = "") -> None:
+        self.set_queue_state(task_id, "started", detail)
+
+    def mark_blocked(self, task_id: str, detail: str = "") -> None:
+        self.set_queue_state(task_id, "blocked", detail)
+
+    def mark_needs_review(self, task_id: str, detail: str = "") -> None:
+        self.set_queue_state(task_id, "needs_review", detail)
+
+    def resolve_review(self, task_id: str, approve: bool, detail: str = "") -> None:
+        self.set_queue_state(task_id, "queued" if approve else "blocked", detail)
+
+    def requeue(self, task_id: str, detail: str = "") -> None:
+        self.set_queue_state(task_id, "queued", detail)
+
+    def queue_stats(self) -> dict[str, int]:
+        rows = self._conn.execute(
+            "SELECT state, COUNT(*) AS n FROM task_queue GROUP BY state")
+        return {row["state"]: int(row["n"]) for row in rows}
 
     def stats(self) -> dict[str, int]:
         events = self._conn.execute("SELECT COUNT(*) AS n FROM events").fetchone()["n"]
