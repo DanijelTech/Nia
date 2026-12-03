@@ -64,6 +64,12 @@ Prilagodi parametre nihala iz simulirane trajektorije:
 python -m nia --domain pendulum
 ```
 
+Zaženi krog in takoj izvedi naslednje raziskovalno vprašanje iz agende:
+
+```bash
+python -m nia --domain ideal_gas --execute-next
+```
+
 Zaženi vertikalni rez na resničnih meritvah (brez referenčne resnice):
 
 ```bash
@@ -131,7 +137,11 @@ docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003)
   odvisni in kateri dokazi jih podpirajo;
 - `hierarchy()` pokaže kompozite in njihove dele;
 - `abstract()` simbolično eliminira notranje spremenljivke in ustvari
-  eksplicitni vmesnik (npr. `x -> y -> z` v eno zakonito zvezo `z = f(x)`).
+  eksplicitni vmesnik (npr. `x -> y -> z` v eno zakonito zvezo `z = f(x)`);
+- `ResearchExecutor` izvede naslednje vprašanje: testira napoved, zbere dokaze,
+  izpelje nove napovedi ali preveri skupno strukturo. Če vprašanje zahteva nov
+  kandidatni model ali razrešitev konflikta, vrne `blocked` z razlogom, ne
+  ponaredka.
 
 Medpodročna podobnost ne primerja le oznak zakonov, ampak tudi kanonično obliko
 izrazov in brezdimenzijske skupine. Tako idealni plin in Ohmov zakon delita
@@ -374,7 +384,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 163 testov, vključno s Hypothesis
+python -m pytest -q                  # 167 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -493,7 +503,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 163 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 167 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -516,6 +526,6 @@ Sledi uskladitev z vrhovno vizijo: `docs/VISION.md` je zakon; mreža mehanizmov
 ima revizije, arhiv, propagacijo invalidacije in simbolično abstrakcijo;
 medpodročna podobnost uporablja obliko izrazov in brezdimenzijske skupine;
 konsistenca preverja enote; `ResearchAgenda` izbere naslednje raziskovalno
-vprašanje; `ResourceGovernor` izvršuje 32 GB / 5 TB / 4 GB; NIA-Bench poroča
-`understanding_pass_rate`. Faza 4 (DuckDB/Parquet) je infrastruktura,
+vprašanje in `ResearchExecutor` ga izvede; `ResourceGovernor` izvršuje
+32 GB / 5 TB / 4 GB; NIA-Bench poroča `understanding_pass_rate`. Faza 4 (DuckDB/Parquet) je infrastruktura,
 podrejena temu jedru razumevanja.

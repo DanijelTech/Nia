@@ -33,6 +33,7 @@ python -m mypy nia benchmarks       # strict via pyproject.toml
 python -m nia --domain ideal_gas    # run the closed research loop
 python -m nia --domain electrical --json
 python -m nia --domain pendulum
+python -m nia --domain ideal_gas --execute-next
 python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
 python -m benchmarks.run            # baseline JSON
@@ -66,8 +67,10 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/consistency/` — claim and prediction agreement checks.
 - `nia/memory/` — SQLite four-tier store.
 - `nia/optimize/` — NIA* objective and component metrics.
-- `nia/research/` — falsification, the closed research loop and the
-  deterministic `agenda.py` that chooses the next research question.
+- `nia/research/` — falsification, the closed research loop, the deterministic
+  `agenda.py` that chooses the next research question, and `execution.py`
+  that executes prediction tests, evidence gathering, prediction derivation
+  and shared-structure checks.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
@@ -213,10 +216,12 @@ identification, and linear sensitivity bounds.  `benchmarks/causal_bench.py`
 checks seven tasks with known ground truth.
 
 Vision alignment additionally provides: mechanism revisions with dependent
-invalidation (`MechanismNetwork.replace`), expression-shape cross-domain
-similarity, unit-aware semantic consistency, an explicit research agenda, an
-executable resource governor, and an `understanding_pass_rate` in NIA-Bench so
-prediction and calibration cannot dominate the score.
+invalidation (`MechanismNetwork.replace`), symbolic abstraction
+(`MechanismNetwork.abstract`), expression-shape and dimensionless cross-domain
+similarity, unit-aware semantic consistency, an explicit research agenda and
+executor (`ResearchAgenda` + `ResearchExecutor`), an executable resource
+governor, and an `understanding_pass_rate` in NIA-Bench so prediction and
+calibration cannot dominate the score.
 
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
@@ -279,6 +284,8 @@ harder dataset where the simple grammar honestly fails the tolerance.
   input, output and parameter; incomplete maps are reported, not ignored.
 - `ResearchAgenda` is deterministic and rule-based; it must not be replaced by
   an opaque score or an LLM.
+- `ResearchExecutor` must return `blocked` when it lacks an adapter, a
+  candidate model or a conflict resolution; never fabricate an experiment.
 - `ResourceGovernor` defaults to the vision envelope; a smaller budget must be
   explicit in tests or callers.
 - `NonlinearSCM` assumes additive independent Gaussian noise.  Abduction uses
@@ -358,6 +365,7 @@ ODE fitting path stays wired and testable.
 | real data layer | `tests/test_data.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
+| research execution | `tests/test_execution.py` |
 | resource governor | `tests/test_resources.py` |
 | units | `tests/test_units.py` |
 | parametric regression | `tests/test_parametric.py` |

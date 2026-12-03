@@ -26,6 +26,13 @@ class ResearchQuestion:
         return {"kind": self.kind, "target": self.target, "score": self.score,
                 "rationale": self.rationale, "details": self.details}
 
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "ResearchQuestion":
+        return ResearchQuestion(kind=str(d["kind"]), target=str(d["target"]),
+                                score=float(d["score"]),
+                                rationale=str(d["rationale"]),
+                                details=dict(d.get("details", {})))
+
 
 class ResearchAgenda:
     def __init__(self, network: MechanismNetwork,
@@ -50,6 +57,13 @@ class ResearchAgenda:
                     "gather_evidence", mechanism.id, 0.8,
                     f"mechanism {mechanism.id!r} has no recorded evidence",
                     {"limitations": list(mechanism.limitations)}))
+            refuted = [p.statement for p in mechanism.predictions if p.status == "refuted"]
+            if refuted:
+                questions.append(ResearchQuestion(
+                    "repair", mechanism.id, 1.0,
+                    f"mechanism {mechanism.id!r} has a refuted prediction and "
+                    "must be repaired or restricted",
+                    {"refuted_predictions": refuted}))
             untested = [p.statement for p in mechanism.predictions if p.status == "untested"]
             if untested:
                 questions.append(ResearchQuestion(

@@ -139,7 +139,12 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--dataset", choices=sorted(available_datasets()), default=None)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", action="store_true", help="emit the full report as JSON")
+    parser.add_argument("--execute-next", action="store_true",
+                        help="execute the agenda's next research question")
     args = parser.parse_args(argv)
+
+    if args.execute_next and (args.dataset is not None or args.domain == "pendulum"):
+        parser.error("--execute-next is available for ideal_gas and electrical loops")
 
     if args.dataset is not None:
         data_result = _run_dataset(args.dataset, args.seed)
@@ -159,11 +164,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     domain = IdealGasDomain() if domain_name == "ideal_gas" else OhmDomain()
-    result = ResearchLoop(domain, rng=np.random.default_rng(args.seed)).run()
+    loop = ResearchLoop(domain, rng=np.random.default_rng(args.seed))
+    result = loop.run()
+    outcome = loop.run_next() if args.execute_next else None
     if args.json:
-        print(json.dumps(result.to_dict(), indent=2, default=_json_default))
+        payload = result.to_dict()
+        if outcome is not None:
+            payload["execution_outcome"] = outcome.to_dict()
+        print(json.dumps(payload, indent=2, default=_json_default))
     else:
         print(_human_report(result))
+        if outcome is not None:
+            print(f"\nExecuted next question: {outcome.question.kind} -> "
+                  f"{outcome.question.target}")
+            print(f"  status: {outcome.status}")
+            print(f"  {outcome.summary}")
     return 0
 
 

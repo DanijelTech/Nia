@@ -310,9 +310,13 @@ understanding.  The implementation adds:
 - **Unit-aware consistency.** `check_mechanism_units()` validates every law of a
   mechanism with a declared `unit_map`; missing or mismatched units are
   reported, not ignored.
-- **Research agenda.** `ResearchAgenda` ranks the next repair, evidence,
-  prediction, uncertainty, conflict or shared-structure question from the
-  network.  The loop reports `next_question`.
+- **Research agenda and execution.** `ResearchAgenda` ranks the next repair,
+  evidence, prediction, uncertainty, conflict or shared-structure question from
+  the network.  `ResearchExecutor` tests predictions, gathers evidence, derives
+  new falsifiable predictions and checks shared structure.  It returns
+  `blocked` when it lacks an adapter or a candidate model; it never fabricates
+  an experiment.  The loop reports `next_question` and can execute it with
+  `run_next()` / `--execute-next`.
 - **Resource governor.** `ResourceGovernor` enforces the 32 GB RAM / 5 TB disk /
   4 GB VRAM envelope; `MemoryStore.enforce_budget()` checks its footprint and
   the research loop uses the default governor.

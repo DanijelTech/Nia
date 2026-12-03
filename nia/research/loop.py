@@ -47,7 +47,8 @@ from ..optimize.objective import (
 )
 from ..resources import ResourceGovernor
 from ..uncertainty import Distribution
-from .agenda import ResearchAgenda
+from .agenda import ResearchAgenda, ResearchQuestion
+from .execution import ExperimentAdapter, ResearchExecutor, ResearchOutcome
 from .falsification import FalsificationReport, falsify, falsify_against_data
 
 
@@ -583,3 +584,18 @@ class ResearchLoop:
                               "forms": sorted(self._shared.common_law_forms),
                               "explanation": self._shared.explanation},
             next_question=self._next_question)
+
+    def run_next(self, adapter: ExperimentAdapter | None = None
+                 ) -> ResearchOutcome | None:
+        """Execute the agenda's next question, then recompute the agenda."""
+        if self._next_question is None:
+            return None
+        if adapter is None:
+            from ..data.adapters import SimulationAdapter
+            adapter = SimulationAdapter(self.domain)
+        executor = ResearchExecutor(self.network, self.memory, adapter,
+                                    rng=self.rng)
+        outcome = executor.execute(ResearchQuestion.from_dict(self._next_question))
+        question = ResearchAgenda(self.network, self._consistency).next_question()
+        self._next_question = None if question is None else question.to_dict()
+        return outcome
