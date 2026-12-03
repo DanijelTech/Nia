@@ -31,6 +31,9 @@ def test_full_loop_on_ideal_gas():
     assert result.objective.total < 1.0
     assert "ratio_law" in result.shared_structure["forms"]
     assert result.metacognition["status_counts"]["known"] > 0
+    assert result.cross_domain_transfer is not None
+    assert result.cross_domain_transfer["transferred"]
+    assert result.cross_domain_transfer["transfer_error"] < 0.05
 
     assert mechanism.id in loop.network
     assert loop.memory.get_mechanism(mechanism.id).id == mechanism.id
@@ -92,6 +95,9 @@ def test_loop_on_ohm_law():
     a = float(law.params["a"].mean()[0]) if "a" in law.params else 1.0
     assert a == pytest.approx(1.0, rel=0.02)
     assert result.objective.terms.prediction < 0.05
+    # The parameter-free V/R law has a different expression shape from the
+    # parameterised ideal-gas reference, so no role principle is fabricated.
+    assert result.cross_domain_transfer is None
 
     # The discovered law V/R has no free parameter, so parameter claims alone
     # would be vacuous.  Prediction agreement must still have been checked.

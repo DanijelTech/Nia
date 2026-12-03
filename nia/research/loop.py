@@ -74,6 +74,8 @@ class ResearchResult:
     metacognition: dict[str, Any] | None = None
     falsification: dict[str, Any] | None = None
     shared_structure: dict[str, Any] | None = None
+    unification: dict[str, Any] | None = None
+    cross_domain_transfer: dict[str, Any] | None = None
     next_question: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -88,6 +90,8 @@ class ResearchResult:
             "metacognition": self.metacognition,
             "falsification": self.falsification,
             "shared_structure": self.shared_structure,
+            "unification": self.unification,
+            "cross_domain_transfer": self.cross_domain_transfer,
             "next_question": self.next_question,
         }
 
@@ -151,6 +155,8 @@ class ResearchLoop:
         self._metacognition: dict[str, Any] | None = None
         self._transfer_error: float | None = None
         self._shared: SharedStructure | None = None
+        self._unification: dict[str, Any] | None = None
+        self._cross_domain_transfer: dict[str, Any] | None = None
         self._next_question: dict[str, Any] | None = None
 
     def _step(self, name: str, summary: str, details: dict[str, Any]) -> None:
@@ -509,14 +515,36 @@ class ResearchLoop:
         if shared.score >= 0.5:
             self.memory.link(self._mechanism.id, reference_id, "analogous_to")
         self._shared = shared
+        principle = self.network.unify(self._mechanism.id, reference_id)
+        if principle is not None:
+            if reference_id == "gt_ideal_gas":
+                reference_domain: TabularDomain | None = IdealGasDomain()
+            elif reference_id == "gt_ohm":
+                reference_domain = OhmDomain()
+            else:
+                reference_domain = None
+            if reference_domain is not None:
+                transfer_rng = np.random.default_rng(0)
+                train = reference_domain.sample(300, transfer_rng)
+                holdout = reference_domain.sample(300, transfer_rng)
+                cross_transfer = principle.transfer(train, holdout)
+                self._unification = principle.to_dict()
+                self._cross_domain_transfer = cross_transfer.to_dict()
+        transfer_summary = (
+            f"; cross-domain transfer error = {self._cross_domain_transfer['transfer_error']:.3g}"
+            if self._cross_domain_transfer is not None else
+            "; no transferable role principle")
         self._step("generalize",
                    f"transfer error on a shifted environment = {self._transfer_error:.3g}; "
-                   f"cross-domain structural similarity = {shared.score:.2f}",
+                   f"cross-domain structural similarity = {shared.score:.2f}"
+                   f"{transfer_summary}",
                    {"transfer_error": self._transfer_error,
                     "reference_mechanism": reference_id,
                     "shared_score": shared.score,
                     "shared_forms": sorted(shared.common_law_forms),
-                    "explanation": shared.explanation})
+                    "explanation": shared.explanation,
+                    "unification": self._unification,
+                    "cross_domain_transfer": self._cross_domain_transfer})
 
     # -- 9. objective & metacognition ---------------------------------------
     def evaluate(self) -> ObjectiveResult:
@@ -617,6 +645,8 @@ class ResearchLoop:
             shared_structure={"score": self._shared.score,
                               "forms": sorted(self._shared.common_law_forms),
                               "explanation": self._shared.explanation},
+            unification=self._unification,
+            cross_domain_transfer=self._cross_domain_transfer,
             next_question=self._next_question)
 
     def run_next(self, adapter: ExperimentAdapter | None = None

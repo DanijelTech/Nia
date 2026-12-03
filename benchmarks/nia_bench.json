@@ -7,14 +7,14 @@
         "total": 3
       },
       "understanding": {
-        "passed": 7,
-        "total": 7
+        "passed": 8,
+        "total": 8
       }
     },
     "failed": 0,
     "pass_rate": 1.0,
-    "passed": 10,
-    "total": 10,
+    "passed": 11,
+    "total": 11,
     "understanding_pass_rate": 1.0
   },
   "tasks": [
@@ -124,6 +124,23 @@
       "passed": true,
       "threshold": 2.0,
       "value": 3.0
+    },
+    {
+      "category": "understanding",
+      "details": {
+        "baseline_error": 1.005933299241832,
+        "fitted_parameters": {
+          "a": 0.9995890278218884
+        },
+        "principle": "ratio_law aligned: gt_ideal_gas:ideal_gas_law (['T', 'V'] -> P) ~ gt_ohm:ohm_law (['V', 'R'] -> I)",
+        "source": "gt_ideal_gas",
+        "target": "gt_ohm"
+      },
+      "metric": "transfer_error",
+      "name": "cross_domain_transfer",
+      "passed": true,
+      "threshold": 0.05,
+      "value": 0.017670685039002557
     },
     {
       "category": "measurement",

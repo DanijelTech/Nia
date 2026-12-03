@@ -46,7 +46,7 @@ python -m nia --dataset airfoil --json
 python -m benchmarks.run            # baseline JSON
 python -m benchmarks.run --check    # compare functional metrics with baseline.json
 python -m benchmarks.profile        # profiling report
-python -m benchmarks.nia_bench      # 10-task NIA-Bench suite
+python -m benchmarks.nia_bench      # 11-task NIA-Bench suite
 python -m benchmarks.law_bench      # 5 reference-law tasks
 python -m benchmarks.causal_bench   # 7 Phase 3 causal tasks
 ```
@@ -62,8 +62,9 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/numerics/` — `linalg.py` (safe solve, PSD, Mahalanobis) and `stats.py`
   (covariance, partial correlation, Fisher-z).
 - `nia/core/` — `Evidence`, `Mechanism`, `Law`, `Prediction`,
-  `MechanismNetwork`, and `compression.py` (`Mechanism.compressed`,
-  `MechanismNetwork.compress`).
+  `MechanismNetwork`, `compression.py` (`Mechanism.compressed`,
+  `MechanismNetwork.compress`) and `unification.py` (`SharedPrinciple`,
+  `MechanismNetwork.unify`, role-based cross-domain transfer).
 - `nia/causal/` — `CausalGraph` (d-separation, backdoor sets),
   `LinearGaussianSCM` (exact linear do/counterfactuals), `NonlinearSCM`
   (additive-noise nonlinear do/counterfactuals), identification helpers and
@@ -92,7 +93,7 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   against it and fails on drift.
 - `benchmarks/profile.py` — cProfile harness; `benchmarks/PROFILING.md` is the
   committed profiling artefact.
-- `benchmarks/nia_bench.py` — 10-task NIA-Bench suite;
+- `benchmarks/nia_bench.py` — 11-task NIA-Bench suite;
   `benchmarks/nia_bench.json` is the committed result artefact.
 - `benchmarks/law_bench.py` — five reference-law tasks;
   `benchmarks/law_bench.json` is the committed result artefact.
@@ -337,6 +338,12 @@ harder dataset where the simple grammar honestly fails the tolerance.
   attempt leaves the network unchanged.
 - Compression is model compression for understanding, not data compression or
   storage scaling.  Do not use it to justify a larger evidence archive.
+- `MechanismNetwork.unify()` requires a common form, shape and a common motif or
+  dimensionless signature, plus an exact expression-tree alignment; surface
+  similarity is not enough.  `SharedPrinciple.transfer()` refits only free
+  constants and must beat the constant baseline to count as transferred.
+- A role principle is tied to the target law's declared inputs and parameters;
+  extra or unaligned symbols make unification fail instead of guessing.
 - `MechanismNetwork.abstract()` resolves producing laws and eliminates internal
   variables.  Use it to expose an interface, not to hide a copy of the model.
 - `law_dimensionless_groups()` ignores single-symbol trivial invariants; the
@@ -415,7 +422,7 @@ ODE fitting path stays wired and testable.
 | numerics | `tests/test_numerics.py` |
 | expression | `tests/test_expression.py` |
 | uncertainty | `tests/test_uncertainty.py` |
-| core mechanism/network | `tests/test_mechanism.py`, `tests/test_network.py`, `tests/test_compression.py` |
+| core mechanism/network | `tests/test_mechanism.py`, `tests/test_network.py`, `tests/test_compression.py`, `tests/test_unification.py` |
 | causal graph/SCM/PC | `tests/test_causal.py` |
 | ICP/symbolic | `tests/test_discovery.py` |
 | models | `tests/test_models.py` |

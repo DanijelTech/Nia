@@ -20,6 +20,7 @@ from .mechanism import Entity, Law, Mechanism, Relation, ValidityCondition
 
 if TYPE_CHECKING:
     from .compression import CompressionResult
+    from .unification import SharedPrinciple
 
 
 def _entity_signature(entity: Entity) -> dict[str, Any]:
@@ -567,6 +568,19 @@ class MechanismNetwork:
             if shared.score >= threshold:
                 links.append((ia, ib, shared))
         return links
+
+    def unify(self, id_a: str, id_b: str,
+              min_score: float = 0.5) -> "SharedPrinciple | None":
+        """Build a transferable role-level principle from two mechanisms.
+
+        Returns ``None`` when the shared structure is superficial or the
+        expression trees cannot be aligned exactly.
+        """
+        from .unification import build_shared_principle
+
+        shared = self.find_shared_structure(id_a, id_b)
+        return build_shared_principle(self.get(id_a), self.get(id_b),
+                                      shared, min_score)
 
 
 def causal_motifs(mechanism: Mechanism) -> list[dict[str, Any]]:

@@ -21,12 +21,13 @@ from typing import Any
 import numpy as np
 
 from nia.causal import CausalGraph, LinearGaussianSCM
+from nia.core import MechanismNetwork
 from nia.core.mechanism import Entity, Law, Mechanism, ValidityCondition
 from nia.data import load_trees_dataset
 from nia.data.pipeline import DataResearchPipeline
 from nia.discovery import SymbolicModel, symbolic_regression
 from nia.discovery.symbolic import classify_form
-from nia.domains import IdealGasDomain, TabularDomain
+from nia.domains import IdealGasDomain, OhmDomain, TabularDomain
 from nia.expression import Binary, Param, Var
 from nia.exploration import GaussianHypothesis, select_experiment
 from nia.metacognition import gaussian_calibration_report
@@ -276,6 +277,34 @@ def _compression_task(seed: int) -> TaskResult:
     )
 
 
+def _cross_domain_transfer_task(seed: int) -> TaskResult:
+    network = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    network.add(gas)
+    network.add(ohm)
+    principle = network.unify(gas.id, ohm.id)
+    if principle is None:
+        return TaskResult(
+            "cross_domain_transfer", "transfer_error", float("inf"), 0.05, False,
+            {"reason": "no transferable role principle"}, category="understanding")
+    domain = OhmDomain()
+    rng = np.random.default_rng(seed)
+    train = domain.sample(400, rng)
+    holdout = domain.sample(400, rng)
+    result = principle.transfer(train, holdout, tolerance=0.05)
+    passed = bool(result.transferred and result.transfer_error <= 0.05)
+    return TaskResult(
+        "cross_domain_transfer", "transfer_error", result.transfer_error, 0.05,
+        passed,
+        {"baseline_error": result.baseline_error,
+         "fitted_parameters": result.fitted_parameters,
+         "source": gas.id, "target": ohm.id,
+         "principle": principle.explanation},
+        category="understanding",
+    )
+
+
 def _laws_task(seed: int) -> TaskResult:
     result = run_law_bench(seed)
     failed = [task.name for task in result.tasks if not task.passed]
@@ -307,6 +336,7 @@ def run_benchmark(seed: int = 0) -> BenchResult:
         _transfer_task(seed),
         _exploration_task(seed),
         _compression_task(seed),
+        _cross_domain_transfer_task(seed),
         _real_data_task(seed),
         _laws_task(seed),
         _causal_phase3_task(seed),

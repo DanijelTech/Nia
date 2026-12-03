@@ -59,6 +59,13 @@ def _human_report(result: ResearchResult) -> str:
                  f"(max relative error {result.falsification['max_relative_error']:.3g})")
     lines.append(f"Cross-domain structure: {result.shared_structure['forms']} "
                  f"(score {result.shared_structure['score']:.2f})")
+    if result.cross_domain_transfer is not None:
+        transfer = result.cross_domain_transfer
+        lines.append(f"Cross-domain transfer: error {transfer['transfer_error']:.3g} "
+                     f"(baseline {transfer['baseline_error']:.3g}, "
+                     f"transferred={transfer['transferred']})")
+    else:
+        lines.append("Cross-domain transfer: no transferable role principle")
     lines.append(f"Metacognition: {result.metacognition['status_counts']}")
     if result.next_question is not None:
         lines.append(f"Next research question: {result.next_question['kind']} "

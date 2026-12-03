@@ -358,6 +358,27 @@ predictions.  `MechanismNetwork.compress()` installs it as a new revision;
 a failed attempt leaves the network unchanged.  This is model compression for
 understanding, not data compression or storage scaling.
 
+### 3.15 Cross-domain unification and transfer
+
+`MechanismNetwork.unify(id_a, id_b)` combines the structural overlap from
+`find_shared_structure()` with an exact recursive alignment of the two law
+expressions.  It returns a `SharedPrinciple` only when:
+
+1. the structural score is above the threshold,
+2. a common law form and a common expression shape exist,
+3. a common causal motif or dimensionless signature exists, and
+4. the expression trees align exactly, with a bijection between declared
+   inputs and between parameters.
+
+The principle replaces concrete names with roles (`output`, `input_0`, ...,
+`parameter_0`, ...).  `SharedPrinciple.transfer(train, holdout)` maps roles to a
+target domain, refits only the free constants, and reports the holdout error,
+the constant-baseline error, the fitted parameters and whether the transfer is
+accepted.  A transfer that only reproduces the target mean is rejected.  The
+research loop performs this transfer in `generalize()` and reports
+`unification` and `cross_domain_transfer` in the result; when the shapes do not
+align it reports that no transferable role principle exists.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
@@ -377,9 +398,10 @@ Phase 0 locks the core with executable gates, not declarations:
 - **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
   the current hot paths.
 - **NIA-Bench** (`benchmarks/nia_bench.py` → `benchmarks/nia_bench.json`) runs
-  ten reproducible tasks: prediction, causal adjustment, intervention,
-  calibration, transfer, exploration, mechanism compression, a real-data
-  slice, the five-law suite and the Phase 3 causal suite.  It reports `understanding_pass_rate` separately
+  eleven reproducible tasks: prediction, causal adjustment, intervention,
+  calibration, transfer, exploration, mechanism compression, cross-domain
+  role transfer, a real-data slice, the five-law suite and the Phase 3 causal
+  suite.  It reports `understanding_pass_rate` separately
   from measurement tasks.  A failing task makes the command exit non-zero.
 - **Law bench** (`benchmarks/law_bench.py` → `benchmarks/law_bench.json`) checks
   ideal gas, Ohm, Kepler, exponential decay and SINDy pendulum discovery.

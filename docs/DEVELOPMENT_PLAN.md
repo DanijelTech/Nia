@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 200 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 206 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -46,7 +46,7 @@ commita.
 - profiling harness in poročilo (`benchmarks/profile.py`,
   `benchmarks/PROFILING.md`),
 - ADR-0001 (`docs/adr/ADR-0001-baseline.md`),
-- NIA-Bench z 10 nalogami (`benchmarks/nia_bench.py`,
+- NIA-Bench z 11 nalogami (`benchmarks/nia_bench.py`,
   `benchmarks/nia_bench.json`), 5 referenčnih zakonov
   (`benchmarks/law_bench.py`, `benchmarks/law_bench.json`) in 7 vzročnih nalog
   (`benchmarks/causal_bench.py`, `benchmarks/causal_bench.json`),
@@ -73,11 +73,11 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 200 passed |
+| Testi | 206 passed |
 | Čas testov | ~44 s |
-| Koda `nia/` | ~9.220 vrstic |
-| Testi `tests/` | ~2.910 vrstic |
-| Benchmarki `benchmarks/` | ~1.163 vrstic |
+| Koda `nia/` | ~9.662 vrstic |
+| Testi `tests/` | ~3.026 vrstic |
+| Benchmarki `benchmarks/` | ~1.193 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
 | Krog `ideal_gas` | NIA* = 0.2542 |
@@ -224,7 +224,7 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 - **Obseg:** benchmark suite, referenčne resnice, metrike, regresijski
   testi, zunanji dataseti.
 - **Zdaj:** testi po slojih, dve sintetični domeni, real-data slice in
-  NIA-Bench (10 nalog).
+  NIA-Bench (11 nalog).
 - **Naprej:** razširitev NIA-Bench v1 (več domen, zunanji dataseti,
   regresijski pragovi, javno reproducibilno poročilo) ter kompresijski in
   prenosni benchmark razumevanja.
@@ -293,9 +293,9 @@ sintetičnih domenah.
 - [x] Dva resnična dataseta od začetka do konca: `trees` (uspeh) in `airfoil`
   (pošten neuspeh preproste gramatike); indukcija, falsifikacija, kalibracija,
   poročilo.
-- [x] NIA-Bench (razširjen v kasnejših fazah na 10 nalog:
+- [x] NIA-Bench (razširjen v kasnejših fazah na 11 nalog:
   prediction, causality, intervention, calibration, transfer, exploration,
-  compression, real_data_trees, laws, causal_phase3).
+  compression, cross_domain_transfer, real_data_trees, laws, causal_phase3).
 - [x] Posodobljeni README/ARCHITECTURE/DEVELOPMENT_PLAN/AGENTS.
 
 **Izhodni pogoj:**
@@ -333,7 +333,7 @@ sintetičnih domenah.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah — *permutacijski
   test na šumu vrne guard=False.*
 - Negotovost parametrov kalibrirana — *3σ test pokrije resnične parametre.*
-- Brez regresije na obstoječih 117 testih — *zdaj 200 testov, vsi zeleni.*
+- Brez regresije na obstoječih 117 testih — *zdaj 206 testov, vsi zeleni.*
 
 **Odvisnosti:** Faza 1, W3, W9.
 
@@ -399,8 +399,9 @@ jedro razumevanja pred infrastrukturo.
 
 ### Faza 4 — Kompresija in konsolidacija razumevanja (5 tednov)
 
-**Status:** v teku; prvi increment (kompresija in revizija mehanizmov) je
-izveden in pokrit z NIA-Bench nalogo `compression`.
+**Status:** v teku; kompresija mehanizmov in medpodročni prenos role
+principa sta izvedena (NIA-Bench `compression` in `cross_domain_transfer`).
+Ostaja politika minimalne dokazne sledi in splošnejša abstrakcija/konsolidacija.
 
 **Cilj:** zmanjšati notranji model, ne povečati shrambe. NIA mora iste pojave
 pojasniti z manj entitetami, zakoni, parametri in dokazi, hkrati pa ohraniti
@@ -562,9 +563,10 @@ avtonomni sistem; **P2** = optimizacija in utrjevanje.
 **Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so zaključeni v
 Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2. P1-04–P1-05 so zaključeni v
 Fazi 3. Faza 3.5 je zaključila uskladitev z vrhovno vizijo. **Faza 4 je
-kompresija in konsolidacija razumevanja, ne shramba.** P1-11 je zaključen;
-naslednja P1 naloga je P1-12. P1-06 in P1-07 se odpreta šele ob izmerjenem
-triggerju (5 TB, sočasni dostop).
+kompresija in konsolidacija razumevanja, ne shramba.** P1-10, P1-11 in P1-12
+so zaključeni; naslednja P1 naloga je P1-13 (politika minimalne dokazne
+sledi), nato Faza 6. P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju
+(5 TB, sočasni dostop).
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -587,9 +589,10 @@ triggerju (5 TB, sočasni dostop).
 | P1-07 | Provenance na ravni zapisa | W5 | P2 (pogojno) | šele ob triggerju |
 | P1-08 | Razporejevalnik in checkpointing | W8 | P1 | obnovitev |
 | P1-09 | Varnostni nadzornik in odobritvena vrata | W8 | P1 | revizijski dnevnik |
-| P1-10 | Medpodročni benchmark prenosa | W9 | P1 | merljiv prenos |
+| P1-10 | Medpodročni benchmark prenosa | W9 | P1 (zaključeno) | merljiv prenos |
 | P1-11 | Kompresija in konsolidacija mehanizmov | W1/W3 | P1 (zaključeno) | manjši model z enako/boljšo NIA* oceno |
-| P1-12 | Medpodročna unifikacija in prenos | W9 | P1 | merljiv prenos brez ročnega prilagajanja |
+| P1-12 | Medpodročna unifikacija in prenos | W9 | P1 (zaključeno) | merljiv prenos brez ročnega prilagajanja |
+| P1-13 | Politika minimalne dokazne sledi | W5/W1 | P1 | dokazna sled brez kopičenja surovih podatkov |
 | P2-01 | Compiled jedra (Numba/Rust) | W6 | P2 | 3× pospešitev |
 | P2-02 | GPU surrogati (4 GB VRAM) | W6 | P2 | pospešitev brez LLM |
 | P2-03 | Gosto semantično iskanje | W5 | P2 | boljše parafraze |
@@ -656,7 +659,7 @@ preostala zunanja potrditev.
 - Property testi zeleni — *izpolnjeno.*
 - Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
 - ADR-0001 je zaključen — *izpolnjeno.*
-- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 200 testov.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 206 testov.*
 
 ## 12. Povezave
 
