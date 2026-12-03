@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 208 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 220 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -73,10 +73,10 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 208 passed |
+| Testi | 220 passed |
 | Čas testov | ~44 s |
-| Koda `nia/` | ~9.739 vrstic |
-| Testi `tests/` | ~3.059 vrstic |
+| Koda `nia/` | ~10.180 vrstic |
+| Testi `tests/` | ~3.279 vrstic |
 | Benchmarki `benchmarks/` | ~1.193 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
@@ -333,7 +333,7 @@ sintetičnih domenah.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah — *permutacijski
   test na šumu vrne guard=False.*
 - Negotovost parametrov kalibrirana — *3σ test pokrije resnične parametre.*
-- Brez regresije na obstoječih 117 testih — *zdaj 208 testov, vsi zeleni.*
+- Brez regresije na obstoječih 117 testih — *zdaj 220 testov, vsi zeleni.*
 
 **Odvisnosti:** Faza 1, W3, W9.
 
@@ -460,7 +460,9 @@ tem triggerju.
 
 ### Faza 6 — Avtonomno dolgotrajno raziskovanje (7 tednov)
 
-**Status:** po Fazi 4; avtonomija je naslednja raziskovalna sposobnost.
+**Status:** v teku; prvi increment (dnevnik, checkpointing, idempotentni
+koraki, odobritvena vrata, kill switch, revizijska sled) je izveden. Sledi
+dolgotrajni razporejevalnik in obnovitev po padcu.
 
 **Cilj:** sistem, ki teče neprekinjeno in varno, ne le en krog na zahtevo.
 
@@ -564,9 +566,10 @@ avtonomni sistem; **P2** = optimizacija in utrjevanje.
 Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2. P1-04–P1-05 so zaključeni v
 Fazi 3. Faza 3.5 je zaključila uskladitev z vrhovno vizijo. **Faza 4 je
 kompresija in konsolidacija razumevanja, ne shramba.** P1-10, P1-11, P1-12 in
-P1-13 so zaključeni; naslednja faza je Faza 6 (avtonomija), z morebitno
-splošnejšo abstrakcijo kot delom Faze 4. P1-06 in P1-07 se odpreta šele ob
-izmerjenem triggerju (5 TB, sočasni dostop).
+P1-13 so zaključeni. Faza 6 je v teku: prvi increment avtonomije je
+izveden; naslednja naloga je P1-14 (dolgotrajni razporejevalnik in obnovitev
+po padcu). P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju (5 TB,
+sočasni dostop).
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -587,8 +590,9 @@ izmerjenem triggerju (5 TB, sočasni dostop).
 | P1-05 | Front-door in instrumentalne spremenljivke | W2 | P1 | identifikacijski testi |
 | P1-06 | DuckDB/Parquet backend | W5 | P2 (pogojno) | šele ob 5 TB/sočasnosti |
 | P1-07 | Provenance na ravni zapisa | W5 | P2 (pogojno) | šele ob triggerju |
-| P1-08 | Razporejevalnik in checkpointing | W8 | P1 | obnovitev |
-| P1-09 | Varnostni nadzornik in odobritvena vrata | W8 | P1 | revizijski dnevnik |
+| P1-08 | Razporejevalnik in checkpointing | W8 | P1 (delno: checkpointing) | obnovitev |
+| P1-09 | Varnostni nadzornik in odobritvena vrata | W8 | P1 (delno: odobritve, revizija) | revizijski dnevnik |
+| P1-14 | Dolgotrajni razporejevalnik in obnovitev po padcu | W8 | P1 | 7 dni neprekinjenega delovanja |
 | P1-10 | Medpodročni benchmark prenosa | W9 | P1 (zaključeno) | merljiv prenos |
 | P1-11 | Kompresija in konsolidacija mehanizmov | W1/W3 | P1 (zaključeno) | manjši model z enako/boljšo NIA* oceno |
 | P1-12 | Medpodročna unifikacija in prenos | W9 | P1 (zaključeno) | merljiv prenos brez ročnega prilagajanja |
@@ -625,7 +629,7 @@ Vzporedno se lahko izvajata le W9 (benchmarki) in W10
 | ADR-0003 | Predstavitev nelinearnega SCM | sprejeto: aditivno-šumni Gaussov SCM (`docs/adr/ADR-0003-nonlinear-scm.md`) | Faza 3 — zaključeno |
 | ADR-0004 | Shramba v velikem obsegu | odloženo do izmerjenega triggerja; DuckDB/Parquet vs PostgreSQL | ob triggerju |
 | ADR-0005 | Compiled runtime | Rust vs Numba vs Julia | Faza 5 |
-| ADR-0006 | Model odobritev in varnosti | človek v zanki, pravila, kill switch | Faza 6 |
+| ADR-0006 | Model odobritev in varnosti | sprejeto: privzeto zavrni zunanje akcije, dnevnik in checkpointi (`docs/adr/ADR-0006-autonomy-safety.md`) | Faza 6 — prvi increment |
 | ADR-0007 | Licenca in upravljanje | odprtokodno, zaprto, hibridno | Faza 8 |
 
 ## 11. Prvi sprint (2 tedna)
@@ -659,7 +663,7 @@ preostala zunanja potrditev.
 - Property testi zeleni — *izpolnjeno.*
 - Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
 - ADR-0001 je zaključen — *izpolnjeno.*
-- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 208 testov.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 220 testov.*
 
 ## 12. Povezave
 

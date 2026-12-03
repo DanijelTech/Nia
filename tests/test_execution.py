@@ -128,6 +128,7 @@ def test_executor_evidence_ids_do_not_overwrite_prior_evidence():
 
 class _ChainAdapter:
     can_intervene = True
+    is_external = False
 
     def run(self, point: object) -> dict[str, float]:
         mapping = point

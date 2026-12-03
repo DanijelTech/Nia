@@ -20,6 +20,11 @@ class ExperimentAdapter(ABC):
     """Common interface for all observation sources."""
 
     @property
+    def is_external(self) -> bool:
+        """Whether ``run`` has effects outside this process."""
+        return False
+
+    @property
     @abstractmethod
     def inputs(self) -> list[str]:
         """Names of the controllable input columns."""
@@ -139,6 +144,10 @@ class CallableExperimentAdapter(ExperimentAdapter):
 
     @property
     def can_intervene(self) -> bool:
+        return True
+
+    @property
+    def is_external(self) -> bool:
         return True
 
     def observe(self, n: int, rng: np.random.Generator | None = None) -> dict[str, np.ndarray]:

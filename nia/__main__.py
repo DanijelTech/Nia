@@ -9,17 +9,21 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from .data import (
     DataResearchPipeline, DataResearchResult, DatasetRegistry,
-    available_datasets, load_dataset,
+    SimulationAdapter, available_datasets, load_dataset,
 )
 from .domains import IdealGasDomain, OhmDomain, PendulumDomain
 from .memory import MemoryStore
-from .research import ResearchLoop, ResearchResult
+from .research import (
+    AutonomousResearcher, DenyExternalActions, FileStopSwitch, ResearchJournal,
+    ResearchLoop, ResearchResult, SessionResult,
+)
 
 
 def _json_default(obj: Any) -> Any:
@@ -70,6 +74,19 @@ def _human_report(result: ResearchResult) -> str:
     if result.next_question is not None:
         lines.append(f"Next research question: {result.next_question['kind']} "
                      f"-> {result.next_question['target']}")
+    return "\n".join(lines)
+
+
+def _human_autonomy_report(result: SessionResult) -> str:
+    lines = [f"Autonomous research session: {len(result.steps)} step(s)",
+             f"  stopped: {result.stopped_because}",
+             f"  completed: {result.completed}, blocked: {result.blocked}, "
+             f"audit events: {result.audit_events}"]
+    for index, step in enumerate(result.steps, 1):
+        approval = "approved" if step["approved"] else "denied"
+        lines.append(f"  {index}. {step['kind']} -> {step['target']}: "
+                     f"{step['status']} ({approval})")
+        lines.append(f"     {step['summary']}")
     return "\n".join(lines)
 
 
@@ -148,8 +165,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit the full report as JSON")
     parser.add_argument("--execute-next", action="store_true",
                         help="execute the agenda's next research question")
+    parser.add_argument("--autonomous-steps", type=int, default=0, metavar="N",
+                        help="run N audited autonomous research steps after the loop")
+    parser.add_argument("--journal", type=Path, default=None,
+                        help="SQLite journal path for autonomous checkpoints and audit")
+    parser.add_argument("--allow-external", action="store_true",
+                        help="explicitly allow external experiment actions")
+    parser.add_argument("--stop-file", type=Path, default=None,
+                        help="kill switch: stop when this file exists")
     args = parser.parse_args(argv)
 
+    if args.autonomous_steps < 0:
+        parser.error("--autonomous-steps must be non-negative")
+    if args.autonomous_steps and args.execute_next:
+        parser.error("--autonomous-steps and --execute-next are mutually exclusive")
+    if args.autonomous_steps and (args.dataset is not None or args.domain == "pendulum"):
+        parser.error("--autonomous-steps is available for ideal_gas and electrical loops")
     if args.execute_next and (args.dataset is not None or args.domain == "pendulum"):
         parser.error("--execute-next is available for ideal_gas and electrical loops")
 
@@ -174,10 +205,27 @@ def main(argv: list[str] | None = None) -> int:
     loop = ResearchLoop(domain, rng=np.random.default_rng(args.seed))
     result = loop.run()
     outcome = loop.run_next() if args.execute_next else None
+    autonomy = None
+    if args.autonomous_steps:
+        journal = ResearchJournal(args.journal or ":memory:")
+        try:
+            session = AutonomousResearcher(
+                loop.network, loop.memory, SimulationAdapter(domain), journal,
+                approval=DenyExternalActions(allow_external=args.allow_external),
+                consistency=loop.consistency,
+                rng=np.random.default_rng(args.seed),
+                max_steps=args.autonomous_steps,
+                stop_requested=FileStopSwitch(args.stop_file) if args.stop_file else None,
+            )
+            autonomy = session.run()
+        finally:
+            journal.close()
     if args.json:
         payload = result.to_dict()
         if outcome is not None:
             payload["execution_outcome"] = outcome.to_dict()
+        if autonomy is not None:
+            payload["autonomous_session"] = autonomy.to_dict()
         print(json.dumps(payload, indent=2, default=_json_default))
     else:
         print(_human_report(result))
@@ -186,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
                   f"{outcome.question.target}")
             print(f"  status: {outcome.status}")
             print(f"  {outcome.summary}")
+        if autonomy is not None:
+            print("\n" + _human_autonomy_report(autonomy))
     return 0
 
 

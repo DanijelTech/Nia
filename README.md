@@ -123,7 +123,7 @@ benchmarks/            baseline (run.py), profiling (profile.py), NIA-Bench
 .github/workflows/     CI za Python 3.11–3.13: pytest, pyflakes, mypy,
                        NIA-Bench in baseline drift check
 docs/VISION.md         vrhovna vizija in smer projekta
-docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003)
+docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003, ADR-0006)
 ```
 
 ### Mreža razumevanja
@@ -283,6 +283,31 @@ načrtovanjem ter s končno oceno ciljne funkcije:
 Referenčna resnica se uporablja samo za ocenjevanje in falsifikacijo, nikoli
 za prilagajanje.
 
+## Avtonomno raziskovanje
+
+`nia/research/autonomy.py` doda varno avtonomno sejo:
+
+- `ResearchJournal` — SQLite append-only dnevnik odločitev, izidov in
+  prekoračitev virov ter checkpoint končanih nalog;
+- `AutonomousResearcher` — izbere naslednje vprašanje iz agende, preveri
+  odobritev, izvede korak in zabeleži izid;
+- `task_id_for_question()` — deterministični ID naloge za idempotentno
+  nadaljevanje po ponovnem zagonu;
+- `DenyExternalActions` — privzeto zavrne zunanje poskuse; interne simulacije
+  in zgodovinski podatki so dovoljeni;
+- `FileStopSwitch` — kill switch; seja se ustavi, ko datoteka obstaja;
+- `max_steps`, `max_seconds` in `ResourceGovernor` omejujejo vsako sejo.
+
+```bash
+python -m nia --domain ideal_gas --autonomous-steps 3
+python -m nia --domain ideal_gas --autonomous-steps 3 --journal /tmp/nia.db
+python -m nia --domain ideal_gas --autonomous-steps 3 --stop-file /tmp/STOP
+```
+
+Končane naloge se ob ponovnem zagonu preskočijo; blokirane se ne označijo kot
+končane. Zunanje akcije zahtevajo `--allow-external` ali lastno
+`ApprovalPolicy`. Dnevnik je majhen revizijski artefakt, ne shramba podatkov.
+
 ## Ciljna funkcija NIA*
 
 ```
@@ -418,7 +443,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 208 testov, vključno s Hypothesis
+python -m pytest -q                  # 220 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -538,7 +563,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 208 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 220 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.

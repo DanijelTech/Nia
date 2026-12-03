@@ -611,6 +611,11 @@ class ResearchLoop:
                 "mean_predictive_std": float(np.mean(sd))}
 
     # -- orchestration -------------------------------------------------------
+    @property
+    def consistency(self) -> ConsistencyReport:
+        """Current consistency report from the last update stage."""
+        return self._consistency
+
     def run(self) -> ResearchResult:
         if self._steps:
             raise RuntimeError(

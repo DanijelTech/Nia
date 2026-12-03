@@ -79,10 +79,11 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/memory/` — SQLite four-tier store.
 - `nia/optimize/` — NIA* objective and component metrics.
 - `nia/research/` — falsification, the closed research loop, the deterministic
-  `agenda.py` that chooses the next research question, and `execution.py`
+  `agenda.py` that chooses the next research question, `execution.py`
   that executes prediction tests, evidence gathering, prediction derivation,
   shared-structure checks, uncertainty reduction by refitting and model repair
-  by refitting.
+  by refitting, and `autonomy.py` (journal, checkpoints, approval gate, kill
+  switch).
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
@@ -104,10 +105,12 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
   milestones, backlog, risks, first sprint).
 - `docs/adr/` — architecture decision records (`ADR-0001-baseline.md`,
-  `ADR-0002-real-datasets.md`, `ADR-0003-nonlinear-scm.md`).
-- `.github/workflows/ci.yml` — Python 3.11–3.13 CI for pytest, pyflakes, mypy.
-- `tests/` — one test module per layer, plus property, data, agenda and
-  resource tests.
+  `ADR-0002-real-datasets.md`, `ADR-0003-nonlinear-scm.md`,
+  `ADR-0006-autonomy-safety.md`).
+- `.github/workflows/ci.yml` — Python 3.11–3.13 CI for pytest, pyflakes,
+  mypy, NIA-Bench and the baseline drift check.
+- `tests/` — one test module per layer, plus property, data, agenda,
+  resource, compression, unification and autonomy tests.
 
 ## Non-negotiable invariants
 
@@ -384,6 +387,16 @@ harder dataset where the simple grammar honestly fails the tolerance.
   evidence archive to a small sample plus full summary statistics and the
   original row count.  Do not store full raw datasets in the archive; it is an
   audit trail, not a data lake.
+- `ResearchJournal` records approvals, task outcomes and resource stops, and
+  checkpoints completed task ids.  `AutonomousResearcher` skips completed
+  tasks on resume; blocked tasks are not completed and may be retried.
+- `DenyExternalActions` is the default approval policy.  External adapters
+  require explicit `allow_external=True` or a custom `ApprovalPolicy`; never
+  auto-approve a real experiment.
+- `FileStopSwitch` and `max_steps`/`max_seconds` bound every autonomous
+  session.  The resource governor is checked before each step.
+- `task_id_for_question()` must stay deterministic; changing its inputs changes
+  checkpoint identity and can re-run completed work.
 
 ## How to extend
 
@@ -442,6 +455,7 @@ ODE fitting path stays wired and testable.
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |
+| safe autonomy | `tests/test_autonomy.py` |
 | resource governor | `tests/test_resources.py` |
 | units | `tests/test_units.py` |
 | parametric regression | `tests/test_parametric.py` |

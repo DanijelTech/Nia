@@ -30,6 +30,9 @@ class ExperimentAdapter(Protocol):
     @property
     def can_intervene(self) -> bool: ...
 
+    @property
+    def is_external(self) -> bool: ...
+
     def run(self, point: Mapping[str, float]) -> dict[str, float]: ...
 
     def observe(self, n: int,

@@ -388,6 +388,28 @@ the original row count in `context`.  Full observations remain outside the
 archive in the source dataset or the live research loop.  The archive is for
 provenance and audit, not for replaying or learning from stored raw data.
 
+### 3.17 Safe autonomy, checkpointing and audit
+
+`nia/research/autonomy.py` provides the first autonomy increment:
+
+- `ResearchJournal` is an append-only SQLite audit log (`approval`, `task`,
+  `resource`) plus a `completed_tasks` checkpoint table;
+- `task_id_for_question()` derives a deterministic id from the question kind,
+  target and details, so an unchanged completed task is skipped on resume;
+- `AutonomousResearcher` selects the next unattempted, uncompleted question,
+  asks an `ApprovalPolicy`, executes it with `ResearchExecutor`, records the
+  outcome and marks successful outcomes as completed;
+- `DenyExternalActions` is the default policy: internal adapters are allowed,
+  external experiment actions are denied unless explicitly allowed;
+- `FileStopSwitch` and step/time limits bound the session; the resource
+  governor is checked before every step;
+- `load_network_from_memory()` rebuilds an active network from persisted
+  mechanisms after a restart.
+
+The journal is a small audit trail, not a data store.  A blocked task is not
+marked completed, so a later session can retry it; a completed task is skipped
+idempotently.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
