@@ -58,6 +58,13 @@ Prilagodi parametre nihala iz simulirane trajektorije:
 python -m nia --domain pendulum
 ```
 
+Zaženi vertikalni rez na resničnih meritvah (brez referenčne resnice):
+
+```bash
+python -m nia --dataset trees
+python -m nia --dataset airfoil --json
+```
+
 Uporabi knjižnico neposredno:
 
 ```python
@@ -92,6 +99,8 @@ nia/
   optimize/            ciljna funkcija NIA* in vseh osem členov napake
   research/            falsifikacija in zaprti raziskovalni krog
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
+  data/                resnični podatki: shema/enote, CSV/Parquet/Arrow, registry,
+                       leakage, adapterji in podatkovni raziskovalni krog
   __main__.py          vstopna točka CLI
 
 benchmarks/            baseline harness (run.py) in profiling (profile.py)
@@ -235,10 +244,44 @@ dinamični model in prilagajanje parametrov. Referenčne domene so po zasnovi
 sintetične: nudijo referenčno resnico, da je mogoče trditve učenca objektivno
 oceniti, kar bi bilo na resničnih podatkih brez referenčnega vira nemogoče.
 
+## Resnični podatki
+
+`nia/data/` je vertikalni rez na resničnih meritvah. Podatki nikoli ne
+uporabljajo referenčne resnice; shema, enote, meje in izvor so eksplicitni.
+
+- **Shema in validacija** (`schema.py`): vsak stolpec ima ime, enoto, vlogo
+  (`input`/`target`/`context`/`time`) in neobvezne trde meje. Manjkajoči,
+  dodatni, nekončni ali izvenmejni podatki so zavrnjeni.
+- **Branje** (`io.py`): CSV in whitespace tabele vedno; Parquet/Arrow/Feather
+  prek neobveznega `pyarrow` (`pip install -e ".[data]"`).
+- **Register** (`registry.py`): SQLite register z shemo, potjo, izvorom in
+  metapodatki; ne shranjuje meritev, samo provenance.
+- **Leakage** (`leakage.py`): zazna vhod, ki je prepovedan ali izpeljan iz
+  imena cilja, skoraj popolno korelacijo s ciljem in časovno uhajanje
+  (učenje na prihodnosti).
+- **Adapterji** (`adapters.py`): `SimulationAdapter`,
+  `HistoricalDatasetAdapter` (ne more izvajati novih poskusov) in
+  `CallableExperimentAdapter` (izvaja uporabniško podano eksperimentno
+  funkcijo).
+- **Podatkovni krog** (`pipeline.py`): observe → validate → split → discover
+  → select → falsify → calibrate → evaluate. Ker ni referenčne resnice,
+  poroča samo razpoložljive člene (napoved, negotovost, kompleksnost,
+  raziskovanje) in izrecno navede, da so vzročnost, prenos, intervencija in
+  konsistenca brez resnice neizračunljivi.
+
+Priložena sta dva resnična dataseta z virom in citatom:
+
+- `trees` — 31 meritev black cherry dreves; krog odkrije
+  `Volume ≈ a · Girth²` in prestane normalizirano falsifikacijo na
+  stratificiranem holdoutu.
+- `airfoil` — 1503 meritev UCI Airfoil Self-Noise; preprosta gramatika ne
+  zadosti toleranci, zato krog pošteno poroča neuspeh falsifikacije in visoko
+  napako napovedi, namesto da bi jo prikril.
+
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 103 testov, vključno s Hypothesis
+python -m pytest -q                  # 114 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -259,7 +302,9 @@ napovedih, obstojnost in promocijo pomnilnika, ciljno funkcijo ter celoten
 raziskovalni krog na dveh tabelaričnih domenah in prilagajanje nihala.
 Property testi (`tests/test_properties.py`) pokrivajo roundtrip mehanizma,
 eksaktnost kontrafaktualne intervencije, serializacijo porazdelitev in
-d-separacijo na kanoničnih motivih.
+d-separacijo na kanoničnih motivih. Podatkovni sloj (`tests/test_data.py`)
+pokriva shemo/enote, CSV/whitespace/Parquet/Arrow, register, leakage,
+adapterje ter oba resnična dataseta od začetka do konca.
 
 ## Razvojni plan
 
@@ -291,9 +336,16 @@ gotovost:
   metoda najmanjših kvadratov; ni garancije globalnega optimuma.
 - **Iskanje po pomnilniku.** Iskanje je leksikalno (IDF-uteženo), ne gosto
   semantično vgnezdenje. Namenoma je pregledno, a šibkejše pri parafrazah.
-- **Zajem podatkov.** Sistem trenutno deluje na tabelaričnih podatkih in
-  sintetičnih referenčnih domenah. Še ne zajema zunanjih znanstvenih korpusov
-  ali izvaja fizičnih poskusov.
+- **Zajem podatkov.** Sistem bere tabelarične CSV/whitespace/Parquet/Arrow
+  datasete in podpira adapter za klicno eksperimentno funkcijo. Še ne zajema
+  zunanjih znanstvenih korpusov, avtomatskega nalaganja z interneta ali
+  fizičnih instrumentov.
+- **Podatkovni krog brez resnice.** Na resničnih podatkih ni referenčnega
+  mehanizma, zato vzročnost, prenos, intervencija in konsistenca niso
+  izračunljivi. Krog jih izrecno označi kot nedostopne in ne vstavi ničel.
+- **Preprosta gramatika na resničnih podatkih.** Ista omejena simbolična
+  gramatika se uporablja tudi na resničnih meritvah; na kompleksnih datasetih
+  (npr. airfoil) lahko pošteno odpove. To je rezultat, ne skriti fallback.
 - **Pomen "razumevanja".** Trditev NIA je operacionalna: gradi izvršljive,
   ovržljive modele, ki podpirajo intervencije. Ne trdi zavesti, čutečnosti
   ali splošne inteligence.
@@ -322,10 +374,14 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 103 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 114 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
-GitHubu potrdi celotno matriko. Naslednja stopnja je Faza 1: vključitev
-resničnih eksperimentalnih ali opazovalnih podatkov in bogatejših
-večparametrskih gramatik zakonov; to so razširitve, ne manjkajoči deli
+GitHubu potrdi celotno matriko.
+
+Faza 1 je izvedena kot prvi vertikalni rez na resničnih podatkih: shema/enote,
+CSV/Parquet/Arrow, register s provenance, leakage preverjanja, adapterji in
+podatkovni krog. Na `trees` krog odkrije `Volume ≈ a · Girth²`; na `airfoil`
+preprosta gramatika pošteno odpove. Naslednja stopnja je bogatejša
+večparametrska indukcija in NIA-Bench; to so razširitve, ne manjkajoči deli
 trenutnega postopka.

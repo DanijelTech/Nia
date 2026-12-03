@@ -210,6 +210,41 @@ marginal sampling only for models constructed without a joint covariance.
 `PendulumDomain.fit_from_trajectory` wires this fitting path to the reference
 domain.
 
+### 3.10 Real-data layer
+
+`nia/data/` is the boundary between measured reality and the mechanism
+engine.  It never uses a ground-truth mechanism to fit.
+
+- **Schema** (`schema.py`): every column has a name, unit, role
+  (`input`/`target`/`context`/`time`) and optional hard bounds.  Missing,
+  extra, non-finite or out-of-range data is rejected.
+- **Readers** (`io.py`): CSV and whitespace tables use the standard library;
+  Parquet, Arrow IPC and Feather use the optional `pyarrow` dependency and
+  raise a precise error when it is absent.
+- **Registry** (`registry.py`): SQLite metadata store with schema, path,
+  provenance and creation time; measured rows are not duplicated into it.
+- **Leakage** (`leakage.py`): forbidden/target-derived input names, near-perfect
+  target correlation and temporal leakage (training on the future) are
+  reported before any model is fitted.  A non-empty report aborts the
+  pipeline.
+- **Adapters** (`adapters.py`): simulation can generate and intervene;
+  historical data can only be sampled; a callable adapter executes a real
+  user-supplied experiment.  Capability is explicit in `can_intervene`.
+- **Pipeline** (`pipeline.py`): observe → validate → split → discover →
+  select → falsify → calibrate → evaluate.  Selection uses BIC on the training
+  fit; validation RMSE and posterior are reported.  Small cross-sectional
+  datasets can use an interleaved stratified split over an input column.
+  Holdout falsification uses a normalized error scale (`std(target)`) rather
+  than a per-row ratio when the target scale is large.
+- **No fabricated objective terms**: without a ground-truth graph, SCM or
+  shifted environment, causal, transfer, intervention and cross-mechanism
+  terms are reported as unavailable, not as zeros.
+
+Bundled real datasets (`trees`, `airfoil`) carry source, citation, units and
+schema in `nia/data/files/README.md`.  The `trees` slice discovers
+`Volume ≈ a · Girth²`; the `airfoil` slice honestly reports that the simple
+grammar fails the tolerance.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
@@ -223,7 +258,8 @@ Phase 0 locks the core with executable gates, not declarations:
   d-separation on canonical motifs.
 - **Baseline** (`benchmarks/run.py` → `benchmarks/baseline.json`) records
   deterministic functional metrics plus timing samples for the research loop,
-  symbolic regression, memory search and pendulum fitting.
+  symbolic regression, memory search, pendulum fitting and both real-data
+  pipelines.
 - **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
   the current hot paths.
 - **ADR-0001** (`docs/adr/ADR-0001-baseline.md`) records the reference runtime

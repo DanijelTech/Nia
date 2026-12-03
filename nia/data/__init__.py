@@ -1,0 +1,35 @@
+"""Real-data ingestion, validation, provenance and the data-only pipeline."""
+from .adapters import (
+    CallableExperimentAdapter,
+    ExperimentAdapter,
+    HistoricalDatasetAdapter,
+    SimulationAdapter,
+)
+from .dataset import Dataset
+from .io import read_arrow, read_csv, read_dataset, read_parquet, read_whitespace
+from .leakage import (
+    LeakageFinding,
+    LeakageReport,
+    check_perfect_correlation,
+    check_schema_leakage,
+    check_temporal_leakage,
+    run_leakage_checks,
+)
+from .pipeline import DataResearchPipeline, DataResearchResult, DataResearchStep
+from .reference import (
+    airfoil_schema, available_datasets, load_airfoil_dataset, load_dataset,
+    load_trees_dataset, trees_schema,
+)
+from .registry import DatasetRecord, DatasetRegistry
+from .schema import ColumnSpec, DatasetSchema
+
+__all__ = [
+    "CallableExperimentAdapter", "ExperimentAdapter", "HistoricalDatasetAdapter",
+    "SimulationAdapter", "Dataset", "read_arrow", "read_csv", "read_dataset",
+    "read_parquet", "read_whitespace", "LeakageFinding", "LeakageReport",
+    "check_perfect_correlation", "check_schema_leakage", "check_temporal_leakage",
+    "run_leakage_checks", "DataResearchPipeline", "DataResearchResult",
+    "DataResearchStep", "airfoil_schema", "available_datasets",
+    "load_airfoil_dataset", "load_dataset", "load_trees_dataset", "trees_schema",
+    "DatasetRecord", "DatasetRegistry", "ColumnSpec", "DatasetSchema",
+]

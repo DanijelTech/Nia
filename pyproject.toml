@@ -19,10 +19,15 @@ test = [
     "mypy>=1.11",
     "hypothesis>=6.100",
     "scipy-stubs>=1.11",
+    "pyarrow>=15",
 ]
+data = ["pyarrow>=15"]
 
 [tool.setuptools.packages.find]
 include = ["nia*"]
+
+[tool.setuptools.package-data]
+"nia.data" = ["files/*.dat", "files/*.csv", "files/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -39,15 +39,22 @@ class FalsificationReport:
     threshold: float = 0.05
     passed: bool = True
     explanation: str = ""
+    relative_floor: float = 0.0
+    error_scale: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {"passed": self.passed, "max_relative_error": self.max_relative_error,
-                "threshold": self.threshold, "explanation": self.explanation,
+                "threshold": self.threshold, "relative_floor": self.relative_floor,
+                "error_scale": self.error_scale,
+                "explanation": self.explanation,
                 "counterexamples": [c.to_dict() for c in self.counterexamples]}
 
 
-def _relative_error(pred: float, actual: float) -> float:
-    return abs(pred - actual) / (abs(actual) + 1e-12)
+def _relative_error(pred: float, actual: float, floor: float = 0.0,
+                    error_scale: float | None = None) -> float:
+    if error_scale is not None:
+        return abs(pred - actual) / error_scale
+    return abs(pred - actual) / (abs(actual) + floor + 1e-12)
 
 
 def falsify(
@@ -126,9 +133,16 @@ def falsify(
 
 def falsify_against_data(
     mechanism: Mechanism, data: dict[str, np.ndarray], output: str,
-    threshold: float = 0.05,
+    threshold: float = 0.05, relative_floor: float = 0.0,
+    error_scale: float | None = None,
 ) -> FalsificationReport:
     """Check a mechanism against a tabular dataset without a reference law."""
+    if relative_floor < 0.0:
+        raise ValueError("relative_floor must be non-negative")
+    if error_scale is not None and error_scale <= 0.0:
+        raise ValueError("error_scale must be positive")
+    if error_scale is not None and relative_floor != 0.0:
+        raise ValueError("use either error_scale or relative_floor, not both")
     n = len(data[output])
     scored = []
     skipped = 0
@@ -140,11 +154,13 @@ def falsify_against_data(
             continue
         pred = float(result.values[output])
         actual = float(data[output][i])
-        scored.append((_relative_error(pred, actual), inputs, pred, actual))
+        scored.append((_relative_error(pred, actual, relative_floor, error_scale),
+                       inputs, pred, actual))
     if not scored:
         return FalsificationReport(
             [], float("inf"), threshold, False,
-            f"no data row was inside the mechanism's validity region ({skipped} skipped)")
+            f"no data row was inside the mechanism's validity region ({skipped} skipped)",
+            relative_floor, error_scale)
     scored.sort(key=lambda t: t[0], reverse=True)
     counterexamples = [Counterexample(p, pred, actual, err)
                        for err, p, pred, actual in scored[:10] if err > threshold]
@@ -152,5 +168,6 @@ def falsify_against_data(
     explanation = "data-based falsification"
     if skipped:
         explanation += f" ({skipped} row(s) skipped as invalid)"
-    return FalsificationReport(counterexamples, max_err, threshold, max_err <= threshold,
-                               explanation)
+    return FalsificationReport(counterexamples, max_err, threshold,
+                               max_err <= threshold, explanation, relative_floor,
+                               error_scale)

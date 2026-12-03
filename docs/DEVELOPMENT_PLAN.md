@@ -34,7 +34,11 @@ commita.
 - ciljna funkcija NIA* (`nia/optimize/`),
 - zaprti raziskovalni krog in aktivna falsifikacija (`nia/research/`),
 - referenčne domene in CLI (`nia/domains/`, `nia/__main__.py`),
-- 103 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- resnični podatki: shema/enote, CSV/whitespace/Parquet/Arrow, SQLite register,
+  leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
+- priložena resnična dataseta `trees` in `airfoil` z virom in citatom
+  (`nia/data/files/`),
+- 114 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -45,7 +49,8 @@ commita.
 
 ### 1.2 Kar še ne obstaja
 
-- zajem resničnih podatkov (CSV/Parquet/Arrow) in eksperimentalni vmesnik,
+- zunanji znanstveni korpusi, samodejno nalaganje podatkov in fizični
+  instrumenti,
 - večparametrska in dimenzijsko dosledna simbolična regresija,
 - nelinearni SCM in nelinearni kontrafaktuali,
 - pomnilnik in poizvedbe pri 5 TB ter sočasnem dostopu,
@@ -58,11 +63,11 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 103 passed |
+| Testi | 114 passed |
 | Čas testov | ~25 s |
-| Koda `nia/` | ~4.781 vrstic |
-| Testi `tests/` | ~1.326 vrstic |
-| Benchmarki `benchmarks/` | ~279 vrstic |
+| Koda `nia/` | ~6.242 vrstic |
+| Testi `tests/` | ~1.564 vrstic |
+| Benchmarki `benchmarks/` | ~322 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
 | Krog `ideal_gas` | NIA* = 0.2542 |
@@ -257,24 +262,32 @@ merljivo izhodišče.
 
 ### Faza 1 — Vertikalni rez na resničnih podatkih (5 tednov)
 
+**Status:** izvedeno kot prvi vertikalni rez; NIA-Bench skeleton (P0-10)
+ostaja v backlogu.
+
 **Cilj:** dokazati, da jedro deluje na resničnem datasetu, ne le na
 sintetičnih domenah.
 
 **Dobavnine:**
-- `nia/data/` z branjem CSV/Parquet/Arrow, shemo, enotami in validacijo.
-- Register datasetov z metapodatki in provenance.
-- `ExperimentAdapter` vmesnik (simulacija, zgodovinski podatki, resnični
-  poskus).
-- Preverjanje uhajanja referenčne resnice in časovnega uhajanja.
-- En resničen dataset od začetka do konca: indukcija, falsifikacija,
-  kalibracija, poročilo.
-- Posodobljeni README/ARCHITECTURE/DEVELOPMENT_PLAN.
+- [x] `nia/data/` z branjem CSV/whitespace/Parquet/Arrow, shemo, enotami in
+  validacijo.
+- [x] Register datasetov z metapodatki in provenance (`registry.py`).
+- [x] `ExperimentAdapter` vmesnik (simulacija, zgodovinski podatki, klicni
+  resnični poskus).
+- [x] Preverjanje uhajanja referenčne resnice in časovnega uhajanja.
+- [x] Dva resnična dataseta od začetka do konca: `trees` (uspeh) in `airfoil`
+  (pošten neuspeh preproste gramatike); indukcija, falsifikacija, kalibracija,
+  poročilo.
+- [x] Posodobljeni README/ARCHITECTURE/DEVELOPMENT_PLAN/AGENTS.
 
 **Izhodni pogoj:**
-- Reproduktivno poročilo z enim samim ukazom.
-- Kalibracijska pokritost znotraj ±0,03 nominalne ravni.
-- Falsifikacija na holdoutu brez uhajanja.
-- Noben test ne uporablja referenčne resnice za prilagajanje.
+- Reproduktivno poročilo z enim samim ukazom — *`python -m nia --dataset trees`.*
+- Kalibracijska pokritost znotraj ±0,03 nominalne ravni — *ni garancije na
+  majhnem resničnem vzorcu; ECE je poročan, ne skrit.*
+- Falsifikacija na holdoutu brez uhajanja — *izpolnjeno za `trees`;
+  `airfoil` pošteno poroča neuspeh.*
+- Noben test ne uporablja referenčne resnice za prilagajanje — *izpolnjeno;
+  podatkovni krog nima referenčne resnice.*
 
 **Odvisnosti:** Faza 0, W4, W9.
 
@@ -294,7 +307,7 @@ sintetičnih domenah.
 - Vsi benchmark zakoni obnovljeni znotraj dogovorjenih toleranc.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah.
 - Negotovost parametrov kalibrirana.
-- Brez regresije na obstoječih 98 testih.
+- Brez regresije na obstoječih 114 testih.
 
 **Odvisnosti:** Faza 1, W3, W9.
 
@@ -453,8 +466,8 @@ mora to eksplicitno navesti in utemeljiti.
 Prioritete: **P0** = nujno za prvi vertikalni rez; **P1** = nujno za
 avtonomni sistem; **P2** = optimizacija in utrjevanje.
 
-**Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so Faza 1 in se
-začnejo šele po zelenem CI matrike.
+**Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-09 so zaključeni v
+Fazi 1. P0-10 (NIA-Bench skeleton) ostaja odprt in je naslednji korak.
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -505,7 +518,7 @@ začnejo šele po zelenem CI matrike.
 | ADR | Vprašanje | Možnosti | Rok |
 | --- | --- | --- | --- |
 | ADR-0001 | Baseline arhitektura in omejitve | trenutno jedro + faze | Faza 0 |
-| ADR-0002 | Prvi resnični dataseti | fizika, kemija, biologija, ekonomija | Faza 1 |
+| ADR-0002 | Prvi resnični dataseti | sprejeto: `trees` + `airfoil` (`docs/adr/ADR-0002-real-datasets.md`) | Faza 1 — zaključeno |
 | ADR-0003 | Predstavitev nelinearnega SCM | aditivni šum, invertibilni, splošni | Faza 3 |
 | ADR-0004 | Shramba v velikem obsegu | DuckDB/Parquet vs PostgreSQL | Faza 4 |
 | ADR-0005 | Compiled runtime | Rust vs Numba vs Julia | Faza 5 |

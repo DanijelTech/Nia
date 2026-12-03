@@ -15,6 +15,8 @@ executable component:
 * :mod:`nia.optimize`      - the NIA* model-selection objective
 * :mod:`nia.research`      - the closed research loop and falsification
 * :mod:`nia.domains`       - concrete, runnable reference domains
+* :mod:`nia.data`          - real-data ingestion, leakage checks and the
+  data-only research pipeline
 """
 
 __version__ = "0.1.0"

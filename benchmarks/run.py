@@ -22,6 +22,8 @@ from typing import Any, TypeVar
 
 import numpy as np
 
+from nia.data import load_airfoil_dataset, load_trees_dataset
+from nia.data.pipeline import DataResearchPipeline
 from nia.discovery import symbolic_regression
 from nia.domains import IdealGasDomain, OhmDomain, PendulumDomain
 from nia.memory import MemoryStore
@@ -114,6 +116,28 @@ def _memory_metrics(seed: int, repeats: int, n_items: int = 1000) -> dict[str, A
     }
 
 
+def _data_pipeline_metrics(dataset_name: str, seed: int,
+                            repeats: int) -> dict[str, Any]:
+    dataset = (load_trees_dataset() if dataset_name == "trees"
+               else load_airfoil_dataset())
+    stratify = dataset.schema.metadata.get("stratify_by")
+    stratify_by = None if stratify is None else str(stratify)
+
+    def run() -> dict[str, Any]:
+        result = DataResearchPipeline(
+            dataset, rng=np.random.default_rng(seed),
+            stratify_by=stratify_by).run()
+        return {
+            "prediction": result.terms["prediction"],
+            "uncertainty": result.terms["uncertainty"],
+            "falsification_passed": result.falsification["passed"],
+            "max_normalized_error": result.falsification["max_relative_error"],
+        }
+
+    metrics, durations = _timed(run, repeats)
+    return {"metrics": metrics, "timing": _timing(durations)}
+
+
 def _pendulum_metrics(seed: int, repeats: int) -> dict[str, Any]:
     domain = PendulumDomain()
     times, observed, _ = domain.sample_trajectory(
@@ -139,6 +163,8 @@ def build_report(seed: int, repeats: int) -> dict[str, Any]:
             "symbolic_regression": _symbolic_metrics(seed, repeats),
             "memory_search": _memory_metrics(seed, repeats),
             "pendulum_fit": _pendulum_metrics(seed, repeats),
+            "data_trees": _data_pipeline_metrics("trees", seed, repeats),
+            "data_airfoil": _data_pipeline_metrics("airfoil", seed, repeats),
         },
     }
 

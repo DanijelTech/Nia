@@ -23,6 +23,8 @@ python -m mypy nia benchmarks       # strict via pyproject.toml
 python -m nia --domain ideal_gas    # run the closed research loop
 python -m nia --domain electrical --json
 python -m nia --domain pendulum
+python -m nia --dataset trees       # real-data vertical slice
+python -m nia --dataset airfoil --json
 python -m benchmarks.run            # baseline JSON
 python -m benchmarks.profile        # profiling report
 ```
@@ -50,6 +52,9 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/optimize/` — NIA* objective and component metrics.
 - `nia/research/` — falsification and the closed research loop.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
+- `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
+  SQLite registry, leakage checks, experiment adapters and the data-only
+  research pipeline; bundled real data lives in `nia/data/files/`.
 - `benchmarks/run.py` — deterministic baseline harness; `benchmarks/baseline.json`
   is the committed baseline artefact.
 - `benchmarks/profile.py` — cProfile harness; `benchmarks/PROFILING.md` is the
@@ -57,9 +62,10 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `docs/ARCHITECTURE.md` — vision-to-code map and formal definitions.
 - `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
   milestones, backlog, risks, first sprint).
-- `docs/adr/` — architecture decision records (`ADR-0001-baseline.md`).
+- `docs/adr/` — architecture decision records (`ADR-0001-baseline.md`, `ADR-0002-real-datasets.md`).
 - `.github/workflows/ci.yml` — Python 3.11–3.13 CI for pytest, pyflakes, mypy.
-- `tests/` — one test module per layer, plus `tests/test_properties.py`.
+- `tests/` — one test module per layer, plus `tests/test_properties.py` and
+  `tests/test_data.py`.
 
 ## Non-negotiable invariants
 
@@ -89,8 +95,9 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 ## Conventions
 
 - Use type hints and `@dataclass` where natural. `mypy --strict` must pass.
-- Runtime dependencies are limited to NumPy and SciPy; tests use pytest and
-  Hypothesis.
+- Core runtime dependencies are limited to NumPy and SciPy; tests use pytest
+  and Hypothesis. Parquet/Arrow support is the optional `data` extra
+  (`pyarrow`), never a hidden import.
 - Documentation language: user-facing `README.md` is Slovenian; code, tests,
   `AGENTS.md` and `docs/ARCHITECTURE.md` are English.
 - Keep functions focused; prefer explicit control flow over cleverness.
@@ -118,6 +125,7 @@ triggers.
 | ODE integration and simulation | Python + NumPy | Julia (DifferentialEquations.jl) or Rust | Migrate for stiff/large systems or high-throughput simulation. |
 | Constraint solving and experiment planning | Python (EIG) | Z3 / OR-Tools | Use a solver for combinatorial constraints; do not hand-roll one. |
 | Probabilistic inference | NumPy/SciPy | PyMC/Stan/JAX | Migrate when models exceed conjugate/closed-form cases. |
+| Dataset ingestion (CSV/whitespace/Parquet/Arrow) | Python stdlib + optional pyarrow | DuckDB/Arrow at scale | Migrate when row counts or parse latency exceed the Phase 4 budget. |
 | Persistent memory and queries | SQLite | DuckDB/Parquet or PostgreSQL | Migrate at 5 TB scale or when concurrent access is required. |
 | Evidence archive | SQLite | Parquet/Arrow + object storage | Columnar, compressed, append-only storage for large evidence sets. |
 | CLI and API | Python | Python (argparse/FastAPI) | Fine at all scales. |
@@ -155,6 +163,12 @@ Phase 0 quality gates are active: CI runs pytest, pyflakes and `mypy --strict`
 on Python 3.11–3.13; Hypothesis property tests cover four core invariants; the
 baseline benchmark and profiling artefacts live in `benchmarks/`.
 
+Phase 1 provides the real-data vertical slice in `nia/data/`: validated
+schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
+registry, leakage checks, experiment adapters and a data-only pipeline.  The
+bundled `trees` dataset yields `Volume ≈ a · Girth²`; `airfoil` is kept as a
+harder dataset where the simple grammar honestly fails the tolerance.
+
 ## Gotchas
 
 - `Mechanism.predict()` evaluates only `kind="algebraic"` laws, in dependency
@@ -177,6 +191,16 @@ baseline benchmark and profiling artefacts live in `benchmarks/`.
   uncertainty samples it jointly. Do not discard off-diagonal covariance.
 - `Empirical` treats a 1-D array as `n` scalar samples and rejects weights that
   do not match the sample count or are negative / all zero.
+- The real-data pipeline has no ground truth. It reports causal, transfer,
+  intervention and cross-mechanism terms as unavailable; do not fill them with
+  zeros.
+- Real-data holdout falsification uses `error_scale=std(target)` (normalized
+  absolute error), not a per-row relative ratio.  Synthetic domains keep the
+  original relative-error path.
+- Small cross-sectional datasets use `Dataset.stratified_indices()` (fold 0
+  test, fold 1 validation, rest train) so each split spans the full range.
+- `nia/data/files/` contains bundled real measurements with their source and
+  citation in `README.md`; never replace them with synthetic data.
 - `CausalGraph.is_valid_adjustment` removes edges **out of** the cause before
   d-separation. This is the backdoor criterion, not the front-door criterion.
 - `pc_algorithm` returns a `PDAG`. Undirected edges are genuine ambiguity; do
@@ -245,3 +269,4 @@ ODE fitting path stays wired and testable.
 | research loop | `tests/test_research_loop.py` |
 | domains | `tests/test_domains.py` |
 | property invariants | `tests/test_properties.py` |
+| real data layer | `tests/test_data.py` |

@@ -20,6 +20,8 @@ from typing import Any
 
 import numpy as np
 
+from nia.data import load_airfoil_dataset, load_trees_dataset
+from nia.data.pipeline import DataResearchPipeline
 from nia.discovery import symbolic_regression
 from nia.domains import IdealGasDomain
 from nia.memory import MemoryStore
@@ -57,6 +59,18 @@ def _symbolic_workload() -> None:
     symbolic_regression({"T": temperature, "V": volume}, pressure, max_nodes=4)
 
 
+def _data_trees_workload() -> None:
+    dataset = load_trees_dataset()
+    DataResearchPipeline(dataset, rng=np.random.default_rng(0),
+                         stratify_by="Girth").run()
+
+
+def _data_airfoil_workload() -> None:
+    dataset = load_airfoil_dataset()
+    DataResearchPipeline(dataset, rng=np.random.default_rng(0),
+                         stratify_by="frequency").run()
+
+
 def _memory_workload() -> None:
     store = MemoryStore()
     for i in range(1000):
@@ -70,6 +84,8 @@ def build_report() -> str:
         "ResearchLoop (ideal_gas)": _research_workload,
         "symbolic_regression": _symbolic_workload,
         "MemoryStore.search (1000 items)": _memory_workload,
+        "Data pipeline (trees)": _data_trees_workload,
+        "Data pipeline (airfoil)": _data_airfoil_workload,
     }
     lines = [
         "# NIA profiling report",
@@ -88,8 +104,9 @@ def build_report() -> str:
         "  design grid with a Monte-Carlo expected-information-gain estimate;",
         "  `scipy.stats.norm.logpdf` and `scipy.special.logsumexp` account for most",
         "  of that time.",
-        "- `symbolic_regression` and `MemoryStore.search` are small compared with",
-        "  the research loop at the current grammar and database sizes.",
+        "- `symbolic_regression`, `MemoryStore.search` and both real-data",
+        "  pipelines are small compared with the research loop at the current",
+        "  grammar and dataset sizes.",
         "- The loop hot path is a candidate for vectorisation in Phase 5, but no",
         "  semantic change is justified before a measured budget is missed.",
         "",

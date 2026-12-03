@@ -13,7 +13,12 @@ from typing import Any
 
 import numpy as np
 
+from .data import (
+    DataResearchPipeline, DataResearchResult, DatasetRegistry,
+    available_datasets, load_dataset,
+)
 from .domains import IdealGasDomain, OhmDomain, PendulumDomain
+from .memory import MemoryStore
 from .research import ResearchLoop, ResearchResult
 
 
@@ -85,15 +90,64 @@ def _human_pendulum_report(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _run_dataset(name: str, seed: int) -> DataResearchResult:
+    dataset = load_dataset(name)
+    stratify = dataset.schema.metadata.get("stratify_by")
+    pipeline = DataResearchPipeline(
+        dataset,
+        rng=np.random.default_rng(seed),
+        memory=MemoryStore(),
+        registry=DatasetRegistry(),
+        dataset_path=f"bundled:{name}",
+        stratify_by=None if stratify is None else str(stratify),
+    )
+    return pipeline.run()
+
+
+def _human_dataset_report(result: DataResearchResult) -> str:
+    assert result.mechanism is not None
+    lines = [f"NIA real-data report - dataset: {result.dataset}", ""]
+    for i, step in enumerate(result.steps, 1):
+        lines.append(f"  {i}. {step.name}: {step.summary}")
+    lines.append("")
+    lines.append(f"Discovered law: {result.mechanism.description}")
+    lines.append(f"  complexity: {result.mechanism.complexity()}")
+    lines.append(f"  validity conditions: {[c.description for c in result.mechanism.validity_conditions]}")
+    lines.append("")
+    lines.append(f"Leakage checks passed: {result.leakage['passed']} "
+                 f"({result.leakage['checks']} checks)")
+    lines.append(f"Holdout falsification passed: {result.falsification['passed']} "
+                 f"(max relative error {result.falsification['max_relative_error']:.3g})")
+    lines.append(f"Calibration ECE: {result.calibration['ece']:.4f}")
+    lines.append(f"Metacognition: {result.metacognition['status_counts']}")
+    lines.append("")
+    lines.append("Available data-only terms:")
+    for name, value in result.terms.items():
+        lines.append(f"  {name:20s} {value:.4f}")
+    lines.append("Unavailable without ground truth: causal, transfer, intervention, inconsistency")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="nia", description="Run the NIA closed research loop.")
-    parser.add_argument("--domain", choices=["ideal_gas", "electrical", "pendulum"],
-                        default="ideal_gas")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--domain", choices=["ideal_gas", "electrical", "pendulum"],
+                        default=None)
+    source.add_argument("--dataset", choices=sorted(available_datasets()), default=None)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", action="store_true", help="emit the full report as JSON")
     args = parser.parse_args(argv)
 
-    if args.domain == "pendulum":
+    if args.dataset is not None:
+        data_result = _run_dataset(args.dataset, args.seed)
+        if args.json:
+            print(json.dumps(data_result.to_dict(), indent=2, default=_json_default))
+        else:
+            print(_human_dataset_report(data_result))
+        return 0
+
+    domain_name = args.domain or "ideal_gas"
+    if domain_name == "pendulum":
         report = _run_pendulum(args.seed)
         if args.json:
             print(json.dumps(report, indent=2, default=_json_default))
@@ -101,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             print(_human_pendulum_report(report))
         return 0
 
-    domain = IdealGasDomain() if args.domain == "ideal_gas" else OhmDomain()
+    domain = IdealGasDomain() if domain_name == "ideal_gas" else OhmDomain()
     result = ResearchLoop(domain, rng=np.random.default_rng(args.seed)).run()
     if args.json:
         print(json.dumps(result.to_dict(), indent=2, default=_json_default))
