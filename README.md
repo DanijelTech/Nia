@@ -218,10 +218,11 @@ Iskanje je IDF-uteženo leksikalno ujemanje s prioritetama pomembnosti in
 nedavnosti. Shramba podpira promocijo (working → specialized → core),
 izpodrivanje zaradi omejene kapacitete delovnega spomina, eksaktno
 deduplikacijo z ohranjeno povezavo `supersedes` in zaprtje izvorne sledi po
-grafu povezav. Raven 4 je dokazni arhiv, ne podatkovno jezero: njegova
-vsebina je podrejena preverjanju izvora, ne kopičenju podatkov. Faza 4 doda
-politiko minimalne zadostne dokazne sledi. Uspeh NIA se meri z razumevanjem,
-ne s količino shranjenih zapisov.
+grafu povezav. Raven 4 je dokazni arhiv, ne podatkovno jezero: `Evidence.summarized()`
+in `Dataset.to_evidence()` hranita največ 32 vrstic (nastavljivo) — prvo,
+zadnjo, ekstreme in enakomerno zapolnitev — ter v kontekstu polne statistike
+(`n_rows`, povprečje, std, min, max). Polni podatki ostanejo zunaj arhiva.
+Uspeh NIA se meri z razumevanjem, ne s količino shranjenih zapisov.
 
 ### Kompresija razumevanja
 
@@ -417,7 +418,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 206 testov, vključno s Hypothesis
+python -m pytest -q                  # 208 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -537,7 +538,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 206 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 208 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.

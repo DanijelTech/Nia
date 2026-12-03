@@ -169,12 +169,13 @@ class ResearchExecutor:
             return ResearchOutcome(question, "blocked",
                                    "adapter returned no observations")
         evidence_id = self._next_evidence_id(mechanism.id)
-        evidence = Evidence(
-            id=evidence_id, source="research_executor",
+        evidence = Evidence.summarized(
+            evidence_id=evidence_id, source="research_executor",
             description=f"evidence gathered for {mechanism.id}",
             data={name: np.asarray(values, dtype=float)
                   for name, values in observed.items()},
-            context={"mechanism": mechanism.id, "rows": len(next(iter(observed.values())))})
+            context={"mechanism": mechanism.id,
+                     "rows": len(next(iter(observed.values())))})
         self.memory.put_evidence(evidence)
         mechanism.evidence_ids.append(evidence_id)
         self._persist_mechanism(mechanism)
@@ -375,8 +376,8 @@ class ResearchExecutor:
             return ResearchOutcome(question, "blocked",
                                    f"compressed repaired mechanism is malformed: {problems}")
         evidence_id = self._next_evidence_id(mechanism.id)
-        evidence = Evidence(
-            id=evidence_id, source="research_executor",
+        evidence = Evidence.summarized(
+            evidence_id=evidence_id, source="research_executor",
             description=f"repair evidence for {mechanism.id}",
             data={name: np.asarray(values, dtype=float)
                   for name, values in observed.items()},

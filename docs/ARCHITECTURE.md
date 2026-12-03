@@ -379,6 +379,15 @@ research loop performs this transfer in `generalize()` and reports
 `unification` and `cross_domain_transfer` in the result; when the shapes do not
 align it reports that no transferable role principle exists.
 
+### 3.16 Evidence archive policy
+
+`Evidence.summarized()` and `Dataset.to_evidence(max_rows=32)` keep the
+evidence archive bounded: at most `max_rows` rows, selected as first, last,
+per-column extremes and an even fill, plus full-column summary statistics and
+the original row count in `context`.  Full observations remain outside the
+archive in the source dataset or the live research loop.  The archive is for
+provenance and audit, not for replaying or learning from stored raw data.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

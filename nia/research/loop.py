@@ -169,10 +169,11 @@ class ResearchLoop:
         self._train = d.sample(self.n_train, self.rng)
         self._holdout = d.sample(self.n_holdout, self.rng)
         self._envs = d.environments(self.n_per_env, self.rng, self.n_envs)
-        ev = Evidence(
-            id=f"ev_{d.name}_train", source=f"synthetic:{d.name}",
+        ev = Evidence.summarized(
+            evidence_id=f"ev_{d.name}_train", source=f"synthetic:{d.name}",
             description="training observations",
-            data=self._train, context={"environment": "train", "n": self.n_train})
+            data=self._train,
+            context={"environment": "train", "n": self.n_train})
         self.memory.put_evidence(ev)
         self._step("observe",
                    f"collected {self.n_train} training and {self.n_holdout} holdout rows, "
@@ -430,11 +431,12 @@ class ResearchLoop:
     def update(self) -> None:
         assert self._mechanism is not None and self._verification is not None
         assert self._posterior is not None, "verify() must run before update()"
-        ev = Evidence(id=f"ev_{self.domain.name}_verify",
-                      source=f"synthetic:{self.domain.name}",
-                      description="active experiment at the selected design point",
-                      data=self._verification,
-                      context={"environment": "verify", "point": self._experiment})
+        ev = Evidence.summarized(
+            evidence_id=f"ev_{self.domain.name}_verify",
+            source=f"synthetic:{self.domain.name}",
+            description="active experiment at the selected design point",
+            data=self._verification,
+            context={"environment": "verify", "point": self._experiment})
         self.memory.put_evidence(ev)
         if ev.id not in self._mechanism.evidence_ids:
             self._mechanism.evidence_ids.append(ev.id)

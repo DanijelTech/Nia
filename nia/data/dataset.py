@@ -140,12 +140,14 @@ class Dataset:
         train_idx, validation_idx, test_idx = self.stratified_indices(column, folds)
         return (self.subset(train_idx), self.subset(validation_idx), self.subset(test_idx))
 
-    def to_evidence(self, evidence_id: str, description: str = "") -> Evidence:
-        return Evidence(
-            id=evidence_id,
+    def to_evidence(self, evidence_id: str, description: str = "",
+                    max_rows: int = 32) -> Evidence:
+        return Evidence.summarized(
+            evidence_id=evidence_id,
             source=self.provenance or self.schema.source,
             description=description or f"dataset {self.name}",
-            data={key: values.copy() for key, values in self.data.items()},
+            data=self.data,
+            max_rows=max_rows,
             context={
                 "dataset": self.name,
                 "rows": self.n_rows,

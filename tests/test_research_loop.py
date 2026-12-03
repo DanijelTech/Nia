@@ -38,6 +38,9 @@ def test_full_loop_on_ideal_gas():
     assert mechanism.id in loop.network
     assert loop.memory.get_mechanism(mechanism.id).id == mechanism.id
     assert loop.memory.count_by_tier().get(2, 0) >= 1
+    train_evidence = loop.memory.get_evidence("ev_ideal_gas_train")
+    assert train_evidence.n_observations <= 32
+    assert train_evidence.context["n_rows"] == loop.n_train
 
     update = next(step for step in result.steps if step.name == "update")
     assert update.details["consistency"]["checked_pairs"] >= 1

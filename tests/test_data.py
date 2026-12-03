@@ -27,6 +27,7 @@ from nia.data import (
     run_leakage_checks,
     trees_schema,
 )
+from nia.core.evidence import summarize_data
 from nia.data.pipeline import DataResearchPipeline
 from nia.domains import IdealGasDomain
 
@@ -97,6 +98,32 @@ def test_dataset_split_and_evidence():
     evidence = dataset.to_evidence("ev", "toy evidence")
     assert evidence.n_observations == 20
     assert evidence.context["target"] == "y"
+
+
+def test_evidence_archive_is_bounded_and_summarized():
+    dataset = load_airfoil_dataset()
+    evidence = dataset.to_evidence("ev_air", max_rows=16)
+    assert evidence.n_observations <= 16
+    assert evidence.context["n_rows"] == dataset.n_rows
+    assert evidence.context["sampled"] is True
+    assert set(evidence.data) == set(dataset.data)
+    summary = evidence.context["summary"]["frequency"]
+    assert summary["min"] == pytest.approx(float(np.min(dataset.column("frequency"))))
+    assert summary["max"] == pytest.approx(float(np.max(dataset.column("frequency"))))
+
+    full = dataset.to_evidence("ev_full", max_rows=dataset.n_rows)
+    assert full.n_observations == dataset.n_rows
+    assert full.context["sampled"] is False
+
+
+def test_summarize_data_keeps_first_last_and_extremes():
+    sample, summary = summarize_data({"x": np.arange(1000.0)}, max_rows=10)
+    assert sample["x"].size <= 10
+    assert sample["x"][0] == 0.0
+    assert sample["x"][-1] == 999.0
+    assert summary["n_rows"] == 1000
+    assert summary["sampled"] is True
+    assert summary["summary"]["x"]["max"] == 999.0
 
 
 def test_registry_persistence(tmp_path):

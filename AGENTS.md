@@ -380,6 +380,10 @@ harder dataset where the simple grammar honestly fails the tolerance.
   not lost.
 - `MemoryStore.search()` updates `last_access` and `access_count` for the
   returned items; `get()` does not.
+- `Evidence.summarized()` and `Dataset.to_evidence(max_rows=32)` bound the
+  evidence archive to a small sample plus full summary statistics and the
+  original row count.  Do not store full raw datasets in the archive; it is an
+  audit trail, not a data lake.
 
 ## How to extend
 

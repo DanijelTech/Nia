@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 206 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 208 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -73,10 +73,10 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 206 passed |
+| Testi | 208 passed |
 | Čas testov | ~44 s |
-| Koda `nia/` | ~9.662 vrstic |
-| Testi `tests/` | ~3.026 vrstic |
+| Koda `nia/` | ~9.739 vrstic |
+| Testi `tests/` | ~3.059 vrstic |
 | Benchmarki `benchmarks/` | ~1.193 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
@@ -333,7 +333,7 @@ sintetičnih domenah.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah — *permutacijski
   test na šumu vrne guard=False.*
 - Negotovost parametrov kalibrirana — *3σ test pokrije resnične parametre.*
-- Brez regresije na obstoječih 117 testih — *zdaj 206 testov, vsi zeleni.*
+- Brez regresije na obstoječih 117 testih — *zdaj 208 testov, vsi zeleni.*
 
 **Odvisnosti:** Faza 1, W3, W9.
 
@@ -399,9 +399,9 @@ jedro razumevanja pred infrastrukturo.
 
 ### Faza 4 — Kompresija in konsolidacija razumevanja (5 tednov)
 
-**Status:** v teku; kompresija mehanizmov in medpodročni prenos role
-principa sta izvedena (NIA-Bench `compression` in `cross_domain_transfer`).
-Ostaja politika minimalne dokazne sledi in splošnejša abstrakcija/konsolidacija.
+**Status:** v teku; kompresija mehanizmov, medpodročni prenos role principa
+in politika minimalne dokazne sledi so izvedeni (NIA-Bench `compression` in
+`cross_domain_transfer`). Ostaja splošnejša abstrakcija/konsolidacija mehanizmov.
 
 **Cilj:** zmanjšati notranji model, ne povečati shrambe. NIA mora iste pojave
 pojasniti z manj entitetami, zakoni, parametri in dokazi, hkrati pa ohraniti
@@ -563,10 +563,10 @@ avtonomni sistem; **P2** = optimizacija in utrjevanje.
 **Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so zaključeni v
 Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2. P1-04–P1-05 so zaključeni v
 Fazi 3. Faza 3.5 je zaključila uskladitev z vrhovno vizijo. **Faza 4 je
-kompresija in konsolidacija razumevanja, ne shramba.** P1-10, P1-11 in P1-12
-so zaključeni; naslednja P1 naloga je P1-13 (politika minimalne dokazne
-sledi), nato Faza 6. P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju
-(5 TB, sočasni dostop).
+kompresija in konsolidacija razumevanja, ne shramba.** P1-10, P1-11, P1-12 in
+P1-13 so zaključeni; naslednja faza je Faza 6 (avtonomija), z morebitno
+splošnejšo abstrakcijo kot delom Faze 4. P1-06 in P1-07 se odpreta šele ob
+izmerjenem triggerju (5 TB, sočasni dostop).
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -592,7 +592,7 @@ sledi), nato Faza 6. P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju
 | P1-10 | Medpodročni benchmark prenosa | W9 | P1 (zaključeno) | merljiv prenos |
 | P1-11 | Kompresija in konsolidacija mehanizmov | W1/W3 | P1 (zaključeno) | manjši model z enako/boljšo NIA* oceno |
 | P1-12 | Medpodročna unifikacija in prenos | W9 | P1 (zaključeno) | merljiv prenos brez ročnega prilagajanja |
-| P1-13 | Politika minimalne dokazne sledi | W5/W1 | P1 | dokazna sled brez kopičenja surovih podatkov |
+| P1-13 | Politika minimalne dokazne sledi | W5/W1 | P1 (zaključeno) | dokazna sled brez kopičenja surovih podatkov |
 | P2-01 | Compiled jedra (Numba/Rust) | W6 | P2 | 3× pospešitev |
 | P2-02 | GPU surrogati (4 GB VRAM) | W6 | P2 | pospešitev brez LLM |
 | P2-03 | Gosto semantično iskanje | W5 | P2 | boljše parafraze |
@@ -659,7 +659,7 @@ preostala zunanja potrditev.
 - Property testi zeleni — *izpolnjeno.*
 - Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
 - ADR-0001 je zaključen — *izpolnjeno.*
-- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 206 testov.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 208 testov.*
 
 ## 12. Povezave
 

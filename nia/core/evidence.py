@@ -1,11 +1,68 @@
 """Evidence: the observable grounding of every mechanism."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
 import numpy as np
+
+
+def summarize_data(
+    data: Mapping[str, np.ndarray], max_rows: int = 32
+) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+    """Return a bounded evidence sample plus full-column summary statistics.
+
+    The archive is an audit trail, not a data lake.  The sample keeps the first
+    and last row, per-column extremes and an evenly spaced fill; the context
+    keeps the full row count and per-column moments so the sample is
+    interpretable without pretending to be the whole dataset.
+    """
+    if max_rows < 1:
+        raise ValueError("max_rows must be at least 1")
+    if not data:
+        return {}, {"n_rows": 0, "sampled": False, "summary": {}}
+    lengths = {np.asarray(values).size for values in data.values()}
+    if len(lengths) != 1:
+        raise ValueError("all evidence columns must have equal length")
+    n_rows = lengths.pop()
+    arrays = {name: np.asarray(values, dtype=float) for name, values in data.items()}
+    for name, values in arrays.items():
+        if values.ndim != 1:
+            raise ValueError(f"evidence column {name!r} must be one-dimensional")
+    summary: dict[str, Any] = {
+        "n_rows": int(n_rows),
+        "sampled": bool(n_rows > max_rows),
+        "summary": {
+            name: {
+                "mean": float(np.mean(values)),
+                "std": float(np.std(values)),
+                "min": float(np.min(values)),
+                "max": float(np.max(values)),
+            }
+            for name, values in arrays.items()
+        },
+    }
+    if n_rows <= max_rows:
+        return {name: values.copy() for name, values in arrays.items()}, summary
+    ordered: list[int] = [0, n_rows - 1]
+    for values in arrays.values():
+        ordered.extend([int(np.argmin(values)), int(np.argmax(values))])
+    unique: list[int] = []
+    for index in ordered:
+        if index not in unique:
+            unique.append(index)
+    for candidate in np.linspace(0, n_rows - 1, max_rows * 2):
+        if len(unique) >= max_rows:
+            break
+        index = int(round(float(candidate)))
+        if index not in unique:
+            unique.append(index)
+    selected = sorted(unique[:max_rows])
+    summary["sample_rows"] = len(selected)
+    summary["selection"] = "first+last+extreme+even"
+    return {name: values[selected].copy() for name, values in arrays.items()}, summary
 
 
 @dataclass
@@ -31,6 +88,21 @@ class Evidence:
                 raise ValueError(f"evidence column {key!r} must be one-dimensional")
             converted[key] = array
         self.data = converted
+
+    @staticmethod
+    def summarized(
+        evidence_id: str, source: str, description: str,
+        data: Mapping[str, np.ndarray], max_rows: int = 32,
+        context: Mapping[str, Any] | None = None,
+        reliability: float = 1.0,
+    ) -> "Evidence":
+        """Build an evidence item with a bounded sample and full summary."""
+        sample, summary = summarize_data(data, max_rows)
+        merged = dict(context or {})
+        merged.update(summary)
+        return Evidence(
+            id=evidence_id, source=source, description=description,
+            data=sample, context=merged, reliability=reliability)
 
     @property
     def n_observations(self) -> int:

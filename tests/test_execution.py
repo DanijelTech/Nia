@@ -61,6 +61,9 @@ def test_gather_evidence_and_derive_predictions():
         ResearchQuestion("gather_evidence", mechanism.id, 0.8, ""))
     assert gathered.status == "completed"
     assert gathered.details["rows"] == 50
+    stored = memory.get_evidence(gathered.evidence_id)
+    assert stored.n_observations <= 32
+    assert stored.context["n_rows"] == 50
 
     derived = executor.execute(
         ResearchQuestion("derive_predictions", mechanism.id, 0.6, ""))
