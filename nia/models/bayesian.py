@@ -7,6 +7,8 @@ is provided for honest Bayesian model comparison.
 """
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from ..numerics import safe_inv, safe_solve
@@ -102,7 +104,7 @@ class BayesianLinearRegression:
         rng = rng or np.random.default_rng()
         return rng.multivariate_normal(self.posterior_mean, self.posterior_cov, size=n)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"n_features": self.n_features, "noise_var": self.noise_var,
                 "prior_mean": self.prior_mean.tolist(), "prior_cov": self.prior_cov.tolist(),
                 "posterior_mean": self.posterior_mean.tolist(),
@@ -110,7 +112,7 @@ class BayesianLinearRegression:
                 "n_observations": self.n_observations}
 
     @staticmethod
-    def from_dict(d: dict) -> "BayesianLinearRegression":
+    def from_dict(d: dict[str, Any]) -> "BayesianLinearRegression":
         model = BayesianLinearRegression(d["n_features"], np.asarray(d["prior_mean"]),
                                          np.asarray(d["prior_cov"]), d["noise_var"])
         model.posterior_mean = np.asarray(d["posterior_mean"])

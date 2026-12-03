@@ -26,9 +26,11 @@ class PendulumDomain:
         return ODEModel(self.state_names, self.derivatives(), self.param_names,
                         dict(self.truth_params))
 
-    def sample_trajectory(self, n_times: int = 120, t_max: float = 6.0,
-                          theta0: float = 0.8, noise_sd: float = 0.01,
-                          rng: np.random.Generator | None = None):
+    def sample_trajectory(
+        self, n_times: int = 120, t_max: float = 6.0,
+        theta0: float = 0.8, noise_sd: float = 0.01,
+        rng: np.random.Generator | None = None,
+    ) -> tuple[np.ndarray, dict[str, np.ndarray], ODEModel]:
         rng = rng or np.random.default_rng(0)
         times = np.linspace(0.0, t_max, n_times)
         model = self.ground_truth_ode()

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import combinations
+from typing import Any
 
 import numpy as np
 
@@ -32,7 +33,7 @@ class Conflict:
     z_score: float
     explanation: str
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"quantity": self.quantity, "claim_a": self.claim_a,
                 "claim_b": self.claim_b, "z_score": self.z_score,
                 "explanation": self.explanation}
@@ -56,7 +57,7 @@ class ConsistencyReport:
         return float(sum(max(0.0, c.z_score - z_threshold) / max(z_threshold, 1e-9)
                          for c in self.conflicts))
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"is_consistent": self.is_consistent, "checked_claims": self.checked_claims,
                 "checked_pairs": self.checked_pairs,
                 "checked_predictions": self.checked_predictions,

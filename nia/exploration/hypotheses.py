@@ -8,7 +8,7 @@ weights and Bayes factors.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 
 import numpy as np
 from scipy.stats import norm
@@ -33,7 +33,7 @@ class DiscreteHypothesis:
     """A hypothesis over a finite outcome set."""
 
     name: str
-    outcomes: list
+    outcomes: list[Any]
     prob: Callable[[np.ndarray], np.ndarray]
     prior: float = 1.0
 
@@ -47,7 +47,7 @@ class DiscreteHypothesis:
 
 
 class HypothesisSet:
-    def __init__(self, hypotheses: list):
+    def __init__(self, hypotheses: list[Any]) -> None:
         if not hypotheses:
             raise ValueError("need at least one hypothesis")
         self.hypotheses = hypotheses
@@ -56,7 +56,7 @@ class HypothesisSet:
         p = np.array([h.prior for h in self.hypotheses], dtype=float)
         if np.any(p < 0) or p.sum() <= 0:
             raise ValueError("priors must be non-negative and sum to a positive value")
-        return p / p.sum()
+        return np.asarray(p / p.sum(), dtype=float)
 
     def log_likelihoods(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         return np.array([h.log_likelihood(x, y) for h in self.hypotheses])
@@ -65,7 +65,7 @@ class HypothesisSet:
         log_post = np.log(self.priors()) + self.log_likelihoods(x, y)
         m = np.max(log_post)
         w = np.exp(log_post - m)
-        return w / w.sum()
+        return np.asarray(w / w.sum(), dtype=float)
 
     def log_evidence(self, x: np.ndarray, y: np.ndarray) -> float:
         log_terms = np.log(self.priors()) + self.log_likelihoods(x, y)
@@ -81,7 +81,7 @@ class HypothesisSet:
         k = int(np.argmax(post))
         return self.hypotheses[k].name, float(post[k])
 
-    def summary(self, x: np.ndarray, y: np.ndarray) -> list[dict]:
+    def summary(self, x: np.ndarray, y: np.ndarray) -> list[dict[str, Any]]:
         post = self.posterior(x, y)
         ll = self.log_likelihoods(x, y)
         return [{"name": h.name, "posterior": float(p), "log_likelihood": float(l)}

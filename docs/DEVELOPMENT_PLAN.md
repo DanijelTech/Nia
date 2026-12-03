@@ -34,7 +34,14 @@ commita.
 - ciljna funkcija NIA* (`nia/optimize/`),
 - zaprti raziskovalni krog in aktivna falsifikacija (`nia/research/`),
 - referenčne domene in CLI (`nia/domains/`, `nia/__main__.py`),
-- 98 testov, vsi prehajajo; `pyflakes` čist.
+- 103 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
+- Hypothesis property testi za štiri kritične invariante
+  (`tests/test_properties.py`),
+- baseline harness in JSON (`benchmarks/run.py`, `benchmarks/baseline.json`),
+- profiling harness in poročilo (`benchmarks/profile.py`,
+  `benchmarks/PROFILING.md`),
+- ADR-0001 (`docs/adr/ADR-0001-baseline.md`).
 
 ### 1.2 Kar še ne obstaja
 
@@ -51,10 +58,13 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 98 passed |
-| Čas testov | ~24 s |
-| Koda `nia/` | ~4.707 vrstic |
-| Testi `tests/` | ~1.202 vrstic |
+| Testi | 103 passed |
+| Čas testov | ~25 s |
+| Koda `nia/` | ~4.781 vrstic |
+| Testi `tests/` | ~1.326 vrstic |
+| Benchmarki `benchmarks/` | ~279 vrstic |
+| `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
+| CI matrika | Python 3.11, 3.12, 3.13 |
 | Krog `ideal_gas` | NIA* = 0.2542 |
 | Krog `electrical` | NIA* = 0.2262 |
 | Falsifikacija `ideal_gas` | max relativna napaka ~2e-8 |
@@ -215,23 +225,33 @@ niso obljube; služijo za načrtovanje in prioritizacijo.
 
 ### Faza 0 — Stabilizacija in baseline (2 tedna)
 
+**Status:** izvedeno lokalno; edina preostala zunanja potrditev je prvi zelen
+zagon CI matrike na GitHubu.
+
 **Cilj:** zakleniti trenutno jedro, da vsaka nadaljnja sprememba ima
 merljivo izhodišče.
 
 **Dobavnine:**
-- CI (GitHub Actions) za Python 3.11–3.13: testi, `pyflakes`, `mypy`.
-- `mypy` v strict načinu za javni API.
-- `hypothesis` property testi za: roundtrip mehanizma, SCM
-  kontrafaktuale, serijalizacijo porazdelitev, d-separacijo.
-- Benchmark harness z baseline meritvami (§1.3).
-- Profiling report za `ResearchLoop` in `symbolic_regression`.
-- ADR-0001: izbira baseline arhitekture in omejitev.
+- [x] CI (GitHub Actions) za Python 3.11–3.13: testi, `pyflakes`, `mypy`
+  (`.github/workflows/ci.yml`).
+- [x] `mypy` v strict načinu za `nia/` in `benchmarks/` (`pyproject.toml`,
+  0 napak).
+- [x] `hypothesis` property testi za: roundtrip mehanizma, SCM
+  kontrafaktuale, serijalizacijo porazdelitev, d-separacijo
+  (`tests/test_properties.py`).
+- [x] Benchmark harness z baseline meritvami (`benchmarks/run.py`,
+  `benchmarks/baseline.json`).
+- [x] Profiling report za `ResearchLoop` in `symbolic_regression`
+  (`benchmarks/profile.py`, `benchmarks/PROFILING.md`).
+- [x] ADR-0001: izbira baseline arhitekture in omejitev
+  (`docs/adr/ADR-0001-baseline.md`).
 
 **Izhodni pogoj:**
-- CI zelen na vseh podprtih Python verzijah.
-- `mypy` brez napak na `nia/`.
-- Property testi pokrivajo vsaj 4 kritične invariante.
-- Baseline benchmark je shranjen in ponovljiv.
+- CI zelen na vseh podprtih Python verzijah — *workflow pripravljen; prvi
+  zagon na GitHubu je potreben.*
+- `mypy` brez napak na `nia/` in `benchmarks/` — *izpolnjeno lokalno.*
+- Property testi pokrivajo vsaj 4 kritične invariante — *izpolnjeno.*
+- Baseline benchmark je shranjen in ponovljiv — *izpolnjeno.*
 
 **Odvisnosti:** brez.
 
@@ -433,6 +453,9 @@ mora to eksplicitno navesti in utemeljiti.
 Prioritete: **P0** = nujno za prvi vertikalni rez; **P1** = nujno za
 avtonomni sistem; **P2** = optimizacija in utrjevanje.
 
+**Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so Faza 1 in se
+začnejo šele po zelenem CI matrike.
+
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
 | P0-01 | CI za Python 3.11–3.13, pytest, pyflakes | W10 | P0 | zelen CI |
@@ -493,27 +516,34 @@ avtonomni sistem; **P2** = optimizacija in utrjevanje.
 
 **Cilj:** zakleniti baseline in pripraviti merljivo izhodišče za Fazo 1.
 
+**Status:** naloge 1–7 so izvedene; prvi zagon CI na GitHubu je edina
+preostala zunanja potrditev.
+
 **Naloge:**
-1. Vzpostavi CI (GitHub Actions) za Python 3.11–3.13: `pytest`, `pyflakes`.
-2. Dodaj `mypy` strict konfiguracijo in odpravi napake na javnem API.
-3. Dodaj `hypothesis` property teste za:
+1. [x] Vzpostavi CI (GitHub Actions) za Python 3.11–3.13: `pytest`,
+   `pyflakes`, `mypy` (`.github/workflows/ci.yml`).
+2. [x] Dodaj `mypy` strict konfiguracijo in odpravi napake na `nia/` in
+   `benchmarks/` (`pyproject.toml`).
+3. [x] Dodaj `hypothesis` property teste za:
    - roundtrip mehanizma (`to_dict`/`from_dict`),
    - SCM kontrafaktualno konsistentnost,
    - serijalizacijo Gaussovih in empiričnih porazdelitev,
    - d-separacijo na znanih grafih.
-4. Zgradi `benchmarks/run.py`, ki izmeri `ResearchLoop`, simbolično
-   regresijo in iskanje po pomnilniku ter zapiše JSON.
-5. Profiliraj `ResearchLoop` in simbolično regresijo; zapiši poročilo.
-6. Napiši ADR-0001.
-7. Posodobi README/ARCHITECTURE z baseline meritvami.
+4. [x] Zgradi `benchmarks/run.py`, ki izmeri `ResearchLoop`, simbolično
+   regresijo, iskanje po pomnilniku in prilagajanje nihala ter zapiše JSON.
+5. [x] Profiliraj `ResearchLoop`, simbolično regresijo in iskanje po
+   pomnilniku; zapiši poročilo.
+6. [x] Napiši ADR-0001.
+7. [x] Posodobi README/ARCHITECTURE z baseline meritvami.
 
 **Sprejemljivost:**
-- CI zelen na vseh podprtih verzijah.
-- `mypy` brez napak na `nia/`.
-- Property testi zeleni.
-- Baseline JSON je shranjen in ponovljiv.
-- ADR-0001 je zaključen.
-- Nobena obstoječa funkcija ni oslabljena.
+- CI zelen na vseh podprtih verzijah — *workflow pripravljen; prvi zagon
+  na GitHubu.*
+- `mypy` brez napak na `nia/` in `benchmarks/` — *izpolnjeno lokalno.*
+- Property testi zeleni — *izpolnjeno.*
+- Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
+- ADR-0001 je zaključen — *izpolnjeno.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 103 testov.*
 
 ## 12. Povezave
 

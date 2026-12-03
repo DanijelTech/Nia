@@ -44,7 +44,8 @@ def pc_algorithm(
                         break
 
     directed: set[tuple[str, str]] = set()
-    undirected: set[frozenset] = {frozenset((a, b)) for a in nodes for b in adj[a] if a < b}
+    undirected: set[frozenset[str]] = {frozenset((a, b))
+                                       for a in nodes for b in adj[a] if a < b}
 
     def orient(a: str, b: str) -> bool:
         e = frozenset((a, b))

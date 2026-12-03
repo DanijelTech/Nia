@@ -8,6 +8,7 @@ computed from a concrete evaluation; nothing is filled in by default.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -29,7 +30,7 @@ class ObjectiveWeights:
     uncertainty: float = 1.0
     exploration: float = 1.0
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for name, value in vars(self).items():
             if value < 0:
                 raise ValueError(f"weight {name!r} must be non-negative")
@@ -57,7 +58,7 @@ class ObjectiveResult:
     contributions: dict[str, float]
     weights: ObjectiveWeights
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"total": self.total, "terms": self.terms.as_dict(),
                 "contributions": self.contributions,
                 "weights": vars(self.weights)}
@@ -187,7 +188,7 @@ def evaluate_model(
 def mechanism_intervention_error(
     true_mechanism: Mechanism,
     candidate_mechanism: Mechanism,
-    domain,
+    domain: Any,
     interventions: dict[str, float],
     query_vars: list[str] | None = None,
     n_samples: int = 500,
@@ -202,7 +203,8 @@ def mechanism_intervention_error(
     rng = rng or np.random.default_rng(0)
     query_vars = query_vars or [domain.output]
     free = [k for k in domain.inputs if k not in interventions]
-    samples = {k: rng.uniform(*domain.bounds[k], size=n_samples) for k in free}
+    samples = {k: rng.uniform(float(domain.bounds[k][0]),
+                              float(domain.bounds[k][1]), size=n_samples) for k in free}
     true_vals = {q: np.empty(n_samples) for q in query_vars}
     cand_vals = {q: np.empty(n_samples) for q in query_vars}
     for i in range(n_samples):

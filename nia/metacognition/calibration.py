@@ -8,6 +8,7 @@ assuming Gaussian errors.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 from scipy.stats import norm
@@ -21,7 +22,7 @@ class CalibrationReport:
     ece: float
     n: int
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"levels": self.levels, "empirical_coverage": self.empirical_coverage,
                 "mean_interval_width": self.mean_interval_width, "ece": self.ece, "n": self.n}
 

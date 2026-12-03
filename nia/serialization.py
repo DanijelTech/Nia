@@ -6,12 +6,14 @@ exactly, including empirical samples, rather than approximating it.
 """
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from .uncertainty import Distribution, Empirical, Gaussian
 
 
-def dist_to_dict(dist: Distribution | None) -> dict | None:
+def dist_to_dict(dist: Distribution | None) -> dict[str, Any] | None:
     if dist is None:
         return None
     if isinstance(dist, Gaussian):
@@ -23,7 +25,7 @@ def dist_to_dict(dist: Distribution | None) -> dict | None:
     raise TypeError(f"unsupported distribution type {type(dist).__name__}")
 
 
-def dist_from_dict(d: dict | None) -> Distribution | None:
+def dist_from_dict(d: dict[str, Any] | None) -> Distribution | None:
     if d is None:
         return None
     if d["type"] == "gaussian":

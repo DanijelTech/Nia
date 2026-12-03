@@ -8,6 +8,7 @@ sampling followed by local hill-climbing around the worst candidates.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -21,7 +22,12 @@ class Counterexample:
     actual: float
     relative_error: float
 
-    def to_dict(self) -> dict:
+    @property
+    def explanation(self) -> str:
+        return (f"predicted {self.predicted:.6g} vs actual {self.actual:.6g} "
+                f"at {self.inputs} (relative error {self.relative_error:.3g})")
+
+    def to_dict(self) -> dict[str, Any]:
         return {"inputs": self.inputs, "predicted": self.predicted,
                 "actual": self.actual, "relative_error": self.relative_error}
 
@@ -34,7 +40,7 @@ class FalsificationReport:
     passed: bool = True
     explanation: str = ""
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"passed": self.passed, "max_relative_error": self.max_relative_error,
                 "threshold": self.threshold, "explanation": self.explanation,
                 "counterexamples": [c.to_dict() for c in self.counterexamples]}
@@ -46,7 +52,7 @@ def _relative_error(pred: float, actual: float) -> float:
 
 def falsify(
     mechanism: Mechanism,
-    domain,
+    domain: Any,
     output: str | None = None,
     n_candidates: int = 2000,
     n_local: int = 10,

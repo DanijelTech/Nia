@@ -20,7 +20,7 @@ class ICPResult:
     invariant_sets: list[set[str]] = field(default_factory=list)
     estimated_parents: set[str] = field(default_factory=set)
     best_set: set[str] | None = None
-    scores: dict[frozenset, float] = field(default_factory=dict)
+    scores: dict[frozenset[str], float] = field(default_factory=dict)
     explanation: str = ""
 
 
@@ -42,17 +42,19 @@ def _subset_invariant(
     variance_ratio: float = 25.0,
 ) -> tuple[bool, float]:
     """Return (invariant, pooled R^2) for one predictor subset."""
-    betas, ses, residss = [], [], []
+    beta_rows: list[np.ndarray] = []
+    se_rows: list[np.ndarray] = []
+    residuals: list[np.ndarray] = []
     for env in environments:
         y = np.asarray(env[target], dtype=float)
         cols = [np.ones_like(y)] + [np.asarray(env[s], dtype=float) for s in sorted(subset)]
         x = np.column_stack(cols)
         coef, resid, se = _ols(x, y)
-        betas.append(coef)
-        ses.append(se)
-        residss.append(resid)
-    betas = np.asarray(betas)
-    ses = np.asarray(ses)
+        beta_rows.append(coef)
+        se_rows.append(se)
+        residuals.append(resid)
+    betas = np.asarray(beta_rows)
+    ses = np.asarray(se_rows)
 
     df = len(environments) - 1
     for j in range(betas.shape[1]):
@@ -66,7 +68,7 @@ def _subset_invariant(
     # ratio guard is used instead of Bartlett's test, which becomes
     # over-sensitive when variances are near zero (as happens for a
     # multiplicative law observed with additive noise in log space).
-    variances = [float(np.var(r)) for r in residss]
+    variances = [float(np.var(r)) for r in residuals]
     positive = [v for v in variances if v > 1e-15]
     if len(positive) >= 2 and max(positive) / min(positive) > variance_ratio:
         return False, 0.0
@@ -103,7 +105,7 @@ def invariant_causal_prediction(
     if predictors is None:
         predictors = [k for k in environments[0] if k != target]
     all_sets: list[set[str]] = []
-    scores: dict[frozenset, float] = {}
+    scores: dict[frozenset[str], float] = {}
     for size in range(len(predictors) + 1):
         for combo in combinations(sorted(predictors), size):
             subset = set(combo)

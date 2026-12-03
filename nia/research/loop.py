@@ -9,17 +9,18 @@ the result and to falsify it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
 from ..causal.discovery import pc_algorithm
 from ..causal.graph import CausalGraph
 from ..consistency.checker import (
-    ConsistencyReport, check_mechanisms, check_prediction_agreement,
+    Conflict, ConsistencyReport, check_mechanisms, check_prediction_agreement,
 )
 from ..core.evidence import Evidence
 from ..core.mechanism import Entity, Law, Mechanism, Prediction, ValidityCondition
-from ..core.network import MechanismNetwork
+from ..core.network import MechanismNetwork, SharedStructure
 from ..discovery.invariance import invariant_causal_prediction
 from ..discovery.symbolic import (
     SymbolicModel, classify_form, refit_symbolic_model,
@@ -31,7 +32,7 @@ from ..domains.ideal_gas import IdealGasDomain
 from ..exploration.active import select_experiment
 from ..exploration.hypotheses import GaussianHypothesis, HypothesisSet
 from ..memory.store import MemoryStore
-from ..metacognition.calibration import gaussian_calibration_report
+from ..metacognition.calibration import CalibrationReport, gaussian_calibration_report
 from ..metacognition.novelty import NoveltyDetector
 from ..optimize.objective import (
     NIAObjective,
@@ -43,16 +44,17 @@ from ..optimize.objective import (
     predict_rows,
     structural_hamming_distance,
 )
-from .falsification import falsify, falsify_against_data
+from ..uncertainty import Distribution
+from .falsification import FalsificationReport, falsify, falsify_against_data
 
 
 @dataclass
 class ResearchStep:
     name: str
     summary: str
-    details: dict = field(default_factory=dict)
+    details: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "summary": self.summary, "details": self.details}
 
 
@@ -61,15 +63,15 @@ class ResearchResult:
     domain: str
     steps: list[ResearchStep] = field(default_factory=list)
     discovered_mechanism: Mechanism | None = None
-    hypotheses: list[dict] = field(default_factory=list)
+    hypotheses: list[dict[str, Any]] = field(default_factory=list)
     posterior: list[float] = field(default_factory=list)
     objective: ObjectiveResult | None = None
-    calibration: dict | None = None
-    metacognition: dict | None = None
-    falsification: dict | None = None
-    shared_structure: dict | None = None
+    calibration: dict[str, Any] | None = None
+    metacognition: dict[str, Any] | None = None
+    falsification: dict[str, Any] | None = None
+    shared_structure: dict[str, Any] | None = None
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "domain": self.domain,
             "steps": [s.to_dict() for s in self.steps],
@@ -133,15 +135,15 @@ class ResearchLoop:
         self._mechanism: Mechanism | None = None
         self._final_model: SymbolicModel | None = None
         self._initial: dict[str, np.ndarray] | None = None
-        self._invariance = None
+        self._invariance: dict[str, Any] | None = None
         self._consistency = ConsistencyReport([], 0, 0)
-        self._falsification = None
-        self._calibration = None
-        self._metacognition = None
+        self._falsification: FalsificationReport | None = None
+        self._calibration: CalibrationReport | None = None
+        self._metacognition: dict[str, Any] | None = None
         self._transfer_error: float | None = None
-        self._shared = None
+        self._shared: SharedStructure | None = None
 
-    def _step(self, name: str, summary: str, details: dict) -> None:
+    def _step(self, name: str, summary: str, details: dict[str, Any]) -> None:
         self._steps.append(ResearchStep(name, summary, details))
 
     # -- 1. observation ------------------------------------------------------
@@ -337,6 +339,7 @@ class ResearchLoop:
     # -- 6. critique / falsification ----------------------------------------
     def critique(self) -> None:
         assert self._posterior is not None and self._holdout is not None
+        assert self._train is not None and self._verification is not None
         best = self._models[int(np.argmax(self._posterior))]
         full = self._concat(self._train, self._verification)
         final_model = refit_symbolic_model(best, {k: full[k] for k in self.domain.inputs},
@@ -364,7 +367,9 @@ class ResearchLoop:
     def _build_mechanism(self, model: SymbolicModel, evidence_ids: list[str]) -> Mechanism:
         out = self.domain.output
         has_param = model.param_name in model.expr.parameters()
-        params = {model.param_name: model.parameter_distribution()} if has_param else {}
+        params: dict[str, Distribution] = {}
+        if has_param:
+            params[model.param_name] = model.parameter_distribution()
         law = Law("discovered_law", list(self.domain.inputs), [out], {out: model.expr},
                   params, form=classify_form(model.expr), description=str(model.expr))
         entities = [Entity(k) for k in self.domain.inputs] + [Entity(out)]
@@ -428,7 +433,7 @@ class ResearchLoop:
             conflicts.extend(agreement.conflicts)
             checked_pairs += agreement.checked_pairs
             prediction_points.append(point)
-        unique: dict[tuple[str, str, str], object] = {}
+        unique: dict[tuple[str, str, str], Conflict] = {}
         for conflict in conflicts:
             unique[(conflict.quantity, conflict.claim_a, conflict.claim_b)] = conflict
         self._consistency = ConsistencyReport(
@@ -508,7 +513,7 @@ class ResearchLoop:
                     "metacognition": self._metacognition})
         return result
 
-    def _metacognition_summary(self, holdout: dict[str, np.ndarray], sd: np.ndarray) -> dict:
+    def _metacognition_summary(self, holdout: dict[str, np.ndarray], sd: np.ndarray) -> dict[str, Any]:
         assert self._train is not None
         detector = NoveltyDetector(0.01).fit(self._matrix(self._train))
         pvals = detector.p_value(self._matrix(holdout))
@@ -542,6 +547,11 @@ class ResearchLoop:
         self.generalize()
         objective = self.evaluate()
         assert self._mechanism is not None
+        assert self._posterior is not None
+        assert self._calibration is not None
+        assert self._metacognition is not None
+        assert self._falsification is not None
+        assert self._shared is not None
         return ResearchResult(
             domain=self.domain.name,
             steps=list(self._steps),

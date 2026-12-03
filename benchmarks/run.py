@@ -1,0 +1,167 @@
+"""Deterministic baseline benchmark harness for NIA.
+
+Run from the repository root:
+
+    python -m benchmarks.run
+    python -m benchmarks.run --output benchmarks/baseline.json --repeats 3
+
+Functional metrics are deterministic for a fixed seed.  Wall-clock timings are
+machine dependent; the JSON records all samples so regressions can be compared
+on the same machine.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import platform
+import statistics
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, TypeVar
+
+import numpy as np
+
+from nia.discovery import symbolic_regression
+from nia.domains import IdealGasDomain, OhmDomain, PendulumDomain
+from nia.memory import MemoryStore
+from nia.research import ResearchLoop
+
+T = TypeVar("T")
+
+
+def _timed(fn: Callable[[], T], repeats: int) -> tuple[T, list[float]]:
+    if repeats < 1:
+        raise ValueError("repeats must be at least 1")
+    result: T | None = None
+    durations: list[float] = []
+    for _ in range(repeats):
+        start = time.perf_counter()
+        result = fn()
+        durations.append(time.perf_counter() - start)
+    assert result is not None
+    return result, durations
+
+
+def _timing(durations: list[float]) -> dict[str, Any]:
+    return {
+        "median_seconds": statistics.median(durations),
+        "min_seconds": min(durations),
+        "all_seconds": durations,
+    }
+
+
+def _research_metrics(domain_name: str, seed: int, repeats: int) -> dict[str, Any]:
+    domain = IdealGasDomain() if domain_name == "ideal_gas" else OhmDomain()
+
+    def run() -> dict[str, Any]:
+        loop = ResearchLoop(domain, rng=np.random.default_rng(seed))
+        result = loop.run()
+        assert result.objective is not None
+        assert result.falsification is not None
+        return {
+            "nia_star": result.objective.total,
+            "prediction": result.objective.terms.prediction,
+            "causal": result.objective.terms.causal,
+            "transfer": result.objective.terms.transfer,
+            "intervention": result.objective.terms.intervention,
+            "falsification_passed": result.falsification["passed"],
+            "shared_score": result.shared_structure["score"]
+            if result.shared_structure is not None else None,
+        }
+
+    metrics, durations = _timed(run, repeats)
+    return {"metrics": metrics, "timing": _timing(durations)}
+
+
+def _symbolic_metrics(seed: int, repeats: int) -> dict[str, Any]:
+    rng = np.random.default_rng(seed)
+    temperature = rng.uniform(200.0, 400.0, 500)
+    volume = rng.uniform(0.01, 0.05, 500)
+    pressure = 8.314 * temperature / volume
+    variables = {"T": temperature, "V": volume}
+
+    def run() -> dict[str, Any]:
+        model = symbolic_regression(variables, pressure, max_nodes=4)
+        return {
+            "expression": str(model.expr),
+            "param_value": model.param_value,
+            "r2": model.r2,
+            "bic": model.bic,
+        }
+
+    metrics, durations = _timed(run, repeats)
+    return {"metrics": metrics, "timing": _timing(durations)}
+
+
+def _memory_metrics(seed: int, repeats: int, n_items: int = 1000) -> dict[str, Any]:
+    rng = np.random.default_rng(seed)
+    store = MemoryStore()
+    words = ["thermodynamics", "electromagnetism", "pressure", "current",
+             "temperature", "voltage", "ratio", "mechanism"]
+    for i in range(n_items):
+        text = " ".join(rng.choice(words, size=5).tolist())
+        store.put(f"item-{i}", 3, "mechanism", f"mechanism {i}",
+                  {"text": text}, salience=float(rng.uniform(0.1, 2.0)))
+
+    def run() -> int:
+        return len(store.search("thermodynamics pressure ratio", limit=10, touch=False))
+
+    hits, durations = _timed(run, repeats)
+    return {
+        "metrics": {"n_items": n_items, "hits": hits},
+        "timing": _timing(durations),
+    }
+
+
+def _pendulum_metrics(seed: int, repeats: int) -> dict[str, Any]:
+    domain = PendulumDomain()
+    times, observed, _ = domain.sample_trajectory(
+        n_times=120, t_max=6.0, noise_sd=0.01, rng=np.random.default_rng(seed))
+
+    def run() -> dict[str, float]:
+        fit = domain.fit_from_trajectory(times, observed)
+        return {name: float(value) for name, value in fit.params.items()}
+
+    metrics, durations = _timed(run, repeats)
+    return {"metrics": metrics, "timing": _timing(durations)}
+
+
+def build_report(seed: int, repeats: int) -> dict[str, Any]:
+    return {
+        "seed": seed,
+        "repeats": repeats,
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "benchmarks": {
+            "research_ideal_gas": _research_metrics("ideal_gas", seed, repeats),
+            "research_electrical": _research_metrics("electrical", seed, repeats),
+            "symbolic_regression": _symbolic_metrics(seed, repeats),
+            "memory_search": _memory_metrics(seed, repeats),
+            "pendulum_fit": _pendulum_metrics(seed, repeats),
+        },
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="benchmarks.run",
+                                     description="Run the NIA baseline benchmarks.")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--output", type=Path,
+                        default=Path(__file__).with_name("baseline.json"))
+    args = parser.parse_args(argv)
+
+    report = build_report(args.seed, args.repeats)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    print(f"wrote {args.output}")
+    for name, payload in report["benchmarks"].items():
+        print(f"  {name}: {payload['timing']['median_seconds']:.3f}s")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

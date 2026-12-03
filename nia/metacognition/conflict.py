@@ -1,12 +1,17 @@
 """Detection of competing explanations that the evidence has not resolved."""
 from __future__ import annotations
 
+from typing import Any
+
+import numpy as np
+
 from ..exploration.hypotheses import HypothesisSet
 
 
 def conflicting_explanations(
-    hypothesis_set: "HypothesisSet", x, y, min_posterior: float = 0.1
-) -> list[dict]:
+    hypothesis_set: HypothesisSet, x: np.ndarray, y: np.ndarray,
+    min_posterior: float = 0.1,
+) -> list[dict[str, Any]]:
     """Return hypotheses whose posterior mass is too high to ignore.
 
     A single dominant explanation (posterior >= 1 - min_posterior) yields an

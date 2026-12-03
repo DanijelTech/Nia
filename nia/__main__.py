@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import argparse
 import json
+from typing import Any
 
 import numpy as np
 
 from .domains import IdealGasDomain, OhmDomain, PendulumDomain
-from .research import ResearchLoop
+from .research import ResearchLoop, ResearchResult
 
 
-def _json_default(obj):
+def _json_default(obj: Any) -> Any:
     if isinstance(obj, np.generic):
         return obj.item()
     if isinstance(obj, np.ndarray):
@@ -24,7 +25,12 @@ def _json_default(obj):
     return str(obj)
 
 
-def _human_report(result) -> str:
+def _human_report(result: ResearchResult) -> str:
+    assert result.discovered_mechanism is not None
+    assert result.objective is not None
+    assert result.falsification is not None
+    assert result.shared_structure is not None
+    assert result.metacognition is not None
     lines = [f"NIA research report - domain: {result.domain}", ""]
     lines.append("Research steps:")
     for i, step in enumerate(result.steps, 1):
@@ -52,11 +58,12 @@ def _human_report(result) -> str:
     return "\n".join(lines)
 
 
-def _run_pendulum(seed: int) -> dict:
+def _run_pendulum(seed: int) -> dict[str, Any]:
     domain = PendulumDomain()
     rng = np.random.default_rng(seed)
     times, observed, _ = domain.sample_trajectory(rng=rng)
     fit = domain.fit_from_trajectory(times, observed)
+    assert fit.param_covariance is not None
     std = {p: float(np.sqrt(fit.param_covariance[i, i]))
            for i, p in enumerate(fit.param_names)}
     return {
@@ -68,7 +75,7 @@ def _run_pendulum(seed: int) -> dict:
     }
 
 
-def _human_pendulum_report(report: dict) -> str:
+def _human_pendulum_report(report: dict[str, Any]) -> str:
     lines = [f"NIA pendulum fit - {report['n_times']} samples", ""]
     lines.append("Parameters (truth -> fit +/- std):")
     for name in report["true_params"]:

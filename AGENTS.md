@@ -16,14 +16,19 @@ in a four-tier memory, and links shared structure across domains.
 ## Setup and commands
 
 ```bash
-pip install numpy scipy pytest      # runtime + test dependencies
-python -m pytest -q                 # full test suite
+pip install -e ".[test]"            # runtime + test/lint/type dependencies
+python -m pytest -q                 # full test suite (incl. Hypothesis)
+python -m pyflakes nia tests benchmarks
+python -m mypy nia benchmarks       # strict via pyproject.toml
 python -m nia --domain ideal_gas    # run the closed research loop
 python -m nia --domain electrical --json
-pip install -e .                    # optional: install the `nia` console script
+python -m nia --domain pendulum
+python -m benchmarks.run            # baseline JSON
+python -m benchmarks.profile        # profiling report
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
+CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 
 ## Layout
 
@@ -45,10 +50,16 @@ Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
 - `nia/optimize/` — NIA* objective and component metrics.
 - `nia/research/` — falsification and the closed research loop.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
+- `benchmarks/run.py` — deterministic baseline harness; `benchmarks/baseline.json`
+  is the committed baseline artefact.
+- `benchmarks/profile.py` — cProfile harness; `benchmarks/PROFILING.md` is the
+  committed profiling artefact.
 - `docs/ARCHITECTURE.md` — vision-to-code map and formal definitions.
 - `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
   milestones, backlog, risks, first sprint).
-- `tests/` — one test module per layer.
+- `docs/adr/` — architecture decision records (`ADR-0001-baseline.md`).
+- `.github/workflows/ci.yml` — Python 3.11–3.13 CI for pytest, pyflakes, mypy.
+- `tests/` — one test module per layer, plus `tests/test_properties.py`.
 
 ## Non-negotiable invariants
 
@@ -72,11 +83,14 @@ Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
    distribution or interval is available.
 8. **Language allocation is measured, not guessed.** Follow the allocation
    matrix below; migrate a component only when a stated budget is missed.
+9. **Quality gates stay green.** `pytest`, `pyflakes`, `mypy --strict` and the
+   baseline benchmark must pass on Python 3.11–3.13 before a change is merged.
 
 ## Conventions
 
-- Use type hints and `@dataclass` where natural.
-- Runtime dependencies are limited to NumPy and SciPy; tests use pytest.
+- Use type hints and `@dataclass` where natural. `mypy --strict` must pass.
+- Runtime dependencies are limited to NumPy and SciPy; tests use pytest and
+  Hypothesis.
 - Documentation language: user-facing `README.md` is Slovenian; code, tests,
   `AGENTS.md` and `docs/ARCHITECTURE.md` are English.
 - Keep functions focused; prefer explicit control flow over cleverness.
@@ -109,7 +123,7 @@ triggers.
 | CLI and API | Python | Python (argparse/FastAPI) | Fine at all scales. |
 | Parallelism and long-running supervision | Python processes | Ray/Dask + Rust workers + container supervisor | Migrate when single-process runtime or fault isolation is insufficient. |
 | GPU use (4 GB VRAM) | none | JAX/PyTorch/CUDA | Only for numeric kernels or surrogate models; never for an LLM core. |
-| Testing and verification | pytest | pytest + Hypothesis + mypy strict | Mandatory before any compiled kernel is accepted. |
+| Testing and verification | pytest + Hypothesis + mypy strict | Same, plus differential tests per compiled kernel | Mandatory before any compiled kernel is accepted. |
 | Formal invariants | tests | TLA+/Lean/Coq (optional) | Only for safety-critical invariants that tests cannot cover. |
 
 ### Decision rules
@@ -136,6 +150,10 @@ All core code is Python + NumPy/SciPy. There are no compiled kernels, no GPU
 use and no external solver dependencies. The migration triggers above are not
 yet met; this policy prevents premature rewrites while keeping the migration
 path explicit.
+
+Phase 0 quality gates are active: CI runs pytest, pyflakes and `mypy --strict`
+on Python 3.11–3.13; Hypothesis property tests cover four core invariants; the
+baseline benchmark and profiling artefacts live in `benchmarks/`.
 
 ## Gotchas
 
@@ -226,3 +244,4 @@ ODE fitting path stays wired and testable.
 | objective | `tests/test_objective.py` |
 | research loop | `tests/test_research_loop.py` |
 | domains | `tests/test_domains.py` |
+| property invariants | `tests/test_properties.py` |

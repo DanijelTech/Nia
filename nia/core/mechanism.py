@@ -66,13 +66,13 @@ class ValidityCondition:
             return self.context_key in context and context[self.context_key] in self.context_value
         raise ValueError(f"unknown validity kind {self.kind!r}")
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"kind": self.kind, "description": self.description,
                 "variable": self.variable, "low": self.low, "high": self.high,
                 "context_key": self.context_key, "context_value": self.context_value}
 
     @staticmethod
-    def from_dict(d: dict) -> "ValidityCondition":
+    def from_dict(d: dict[str, Any]) -> "ValidityCondition":
         return ValidityCondition(**d)
 
     @staticmethod
@@ -110,14 +110,14 @@ class Prediction:
         self.status = "supported" if ok else "refuted"
         return ok
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"statement": self.statement, "inputs": dict(self.inputs),
                 "expected": dict(self.expected),
                 "interval": {k: list(v) for k, v in self.interval.items()},
                 "status": self.status, "supporting_evidence": list(self.supporting_evidence)}
 
     @staticmethod
-    def from_dict(d: dict) -> "Prediction":
+    def from_dict(d: dict[str, Any]) -> "Prediction":
         return Prediction(statement=d["statement"], inputs=dict(d["inputs"]),
                           expected=dict(d["expected"]),
                           interval={k: tuple(v) for k, v in d["interval"].items()},
@@ -138,7 +138,7 @@ class Law:
     kind: str = "algebraic"  # "algebraic" | "differential"
     description: str = ""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for out in self.outputs:
             if out not in self.expressions:
                 raise ValueError(f"law {self.name!r} missing expression for output {out!r}")
@@ -155,17 +155,22 @@ class Law:
     def complexity(self) -> int:
         return sum(e.complexity() for e in self.expressions.values()) + len(self.params)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "inputs": list(self.inputs), "outputs": list(self.outputs),
                 "expressions": {k: v.to_dict() for k, v in self.expressions.items()},
                 "params": {k: _dist_to_dict(v) for k, v in self.params.items()},
                 "form": self.form, "kind": self.kind, "description": self.description}
 
     @staticmethod
-    def from_dict(d: dict) -> "Law":
+    def from_dict(d: dict[str, Any]) -> "Law":
+        params: dict[str, Distribution] = {}
+        for name, raw in d.get("params", {}).items():
+            dist = _dist_from_dict(raw)
+            if dist is not None:
+                params[name] = dist
         return Law(name=d["name"], inputs=list(d["inputs"]), outputs=list(d["outputs"]),
                    expressions={k: Expr.from_dict(v) for k, v in d["expressions"].items()},
-                   params={k: _dist_from_dict(v) for k, v in d.get("params", {}).items()},
+                   params=params,
                    form=d.get("form", "generic"), kind=d.get("kind", "algebraic"),
                    description=d.get("description", ""))
 
@@ -328,7 +333,7 @@ class Mechanism:
     def causal_children(self, node: str) -> list[str]:
         return [b for a, b in self.causal_edges if a == node]
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id, "name": self.name, "domain": self.domain,
             "description": self.description,
@@ -352,7 +357,7 @@ class Mechanism:
         }
 
     @staticmethod
-    def from_dict(d: dict) -> "Mechanism":
+    def from_dict(d: dict[str, Any]) -> "Mechanism":
         return Mechanism(
             id=d["id"], name=d["name"], domain=d["domain"],
             description=d.get("description", ""),

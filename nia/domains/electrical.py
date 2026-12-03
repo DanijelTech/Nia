@@ -1,6 +1,8 @@
 """Ohm's-law reference domain: I = V / R (structurally a ratio law)."""
 from __future__ import annotations
 
+import numpy as np
+
 from ..core.mechanism import Entity, Law, Mechanism, ValidityCondition
 from ..expression import Binary, Param, Var
 from ..uncertainty import Gaussian
@@ -8,12 +10,12 @@ from .base import TabularDomain
 
 
 class OhmDomain(TabularDomain):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(name="electrical", inputs=["V", "R"], output="I",
                          bounds={"V": (1.0, 10.0), "R": (1.0, 100.0)}, noise_sd=0.01)
 
-    def _true(self, inputs):
-        return inputs["V"] / inputs["R"]
+    def _true(self, inputs: dict[str, np.ndarray]) -> np.ndarray:
+        return np.asarray(inputs["V"] / inputs["R"], dtype=float)
 
     def ground_truth_mechanism(self) -> Mechanism:
         law = Law("ohm_law", ["V", "R"], ["I"],

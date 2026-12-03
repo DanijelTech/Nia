@@ -31,12 +31,11 @@ placeholderjev, stubov ali simuliranih rezultatov.
 
 ## Namestitev
 
-Zahteve: Python 3.11+, NumPy, SciPy.
+Zahteve: Python 3.11+, NumPy, SciPy. Za razvoj in preverjanje:
 
 ```bash
-pip install -e .
-# ali preprosto:
-pip install numpy scipy pytest
+pip install -e ".[test]"
+# testni paket vključuje pytest, pyflakes, mypy, hypothesis in scipy-stubs
 ```
 
 ## Hiter začetek
@@ -94,6 +93,10 @@ nia/
   research/            falsifikacija in zaprti raziskovalni krog
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
   __main__.py          vstopna točka CLI
+
+benchmarks/            baseline harness (run.py) in profiling (profile.py)
+.github/workflows/     CI za Python 3.11–3.13: pytest, pyflakes, mypy
+docs/adr/              arhitekturne odločitve (ADR-0001-baseline.md)
 ```
 
 ### Mehanizem
@@ -232,11 +235,18 @@ dinamični model in prilagajanje parametrov. Referenčne domene so po zasnovi
 sintetične: nudijo referenčno resnico, da je mogoče trditve učenca objektivno
 oceniti, kar bi bilo na resničnih podatkih brez referenčnega vira nemogoče.
 
-## Testiranje
+## Testiranje in kakovost
 
 ```bash
-python -m pytest -q
+python -m pytest -q                  # 103 testov, vključno s Hypothesis
+python -m pyflakes nia tests benchmarks
+python -m mypy nia benchmarks        # strict iz pyproject.toml
+python -m benchmarks.run             # zapiše benchmarks/baseline.json
+python -m benchmarks.profile         # zapiše benchmarks/PROFILING.md
 ```
+
+CI (`.github/workflows/ci.yml`) izvaja pytest, pyflakes in mypy na Python
+3.11, 3.12 in 3.13.
 
 Suite pokriva vsak sloj: numerične primitive, izraze, porazdelitve (vključno
 z validacijo uteži in večrazsežno kondicioniranje), mehanizme, popolno
@@ -247,6 +257,9 @@ s skupno kovarianco parametrov, aktivno načrtovanje, kalibracijo, konformalno
 napoved, zaznavanje novosti, preverjanje konsistence po parametrih in
 napovedih, obstojnost in promocijo pomnilnika, ciljno funkcijo ter celoten
 raziskovalni krog na dveh tabelaričnih domenah in prilagajanje nihala.
+Property testi (`tests/test_properties.py`) pokrivajo roundtrip mehanizma,
+eksaktnost kontrafaktualne intervencije, serializacijo porazdelitev in
+d-separacijo na kanoničnih motivih.
 
 ## Razvojni plan
 
@@ -306,7 +319,13 @@ gotovost:
 Jedro arhitekture je implementirano in preizkušeno od začetka do konca.
 Sistem odkrije zakona idealnega plina in Ohma, obnovi njuni konstanti,
 prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
-strukturo `ratio_law` in poroča kalibrirano negotovost. Naslednja stopnja je
-vključitev resničnih eksperimentalnih ali opazovalnih podatkov in bogatejših
+strukturo `ratio_law` in poroča kalibrirano negotovost.
+
+Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
+`mypy --strict`, `pyflakes`, 103 testov vključno s Hypothesis property testi,
+ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
+ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
+GitHubu potrdi celotno matriko. Naslednja stopnja je Faza 1: vključitev
+resničnih eksperimentalnih ali opazovalnih podatkov in bogatejših
 večparametrskih gramatik zakonov; to so razširitve, ne manjkajoči deli
 trenutnega postopka.

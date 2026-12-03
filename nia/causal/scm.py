@@ -9,6 +9,7 @@ layer owns the causal structure and its identification.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -24,7 +25,7 @@ class LinearGaussianSCM:
     noise_sd: dict[str, float] = field(default_factory=dict)
     intercepts: dict[str, float] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for a, b in self.graph.edges:
             if (a, b) not in self.weights:
                 self.weights[(a, b)] = 1.0
@@ -71,11 +72,11 @@ class LinearGaussianSCM:
         return np.diag([self.noise_sd[n] ** 2 for n in self.graph.nodes])
 
     def mean(self) -> np.ndarray:
-        return self.structural_matrix() @ self.intercept_vector()
+        return np.asarray(self.structural_matrix() @ self.intercept_vector(), dtype=float)
 
     def covariance(self) -> np.ndarray:
         a = self.structural_matrix()
-        return a @ self.noise_covariance() @ a.T
+        return np.asarray(a @ self.noise_covariance() @ a.T, dtype=float)
 
     def observational_distribution(self) -> Gaussian:
         return Gaussian(self.mean(), self.covariance())
@@ -193,7 +194,7 @@ class LinearGaussianSCM:
         se = float(np.sqrt(max(sigma2 * xtx_inv[1, 1], 0.0)))
         return float(coef[1]), se
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "graph": self.graph.to_dict(),
             "weights": [[a, b, w] for (a, b), w in self.weights.items()],
@@ -202,7 +203,7 @@ class LinearGaussianSCM:
         }
 
     @staticmethod
-    def from_dict(d: dict) -> "LinearGaussianSCM":
+    def from_dict(d: dict[str, Any]) -> "LinearGaussianSCM":
         return LinearGaussianSCM(
             graph=CausalGraph.from_dict(d["graph"]),
             weights={(a, b): float(w) for a, b, w in d["weights"]},

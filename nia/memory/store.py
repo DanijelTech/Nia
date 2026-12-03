@@ -15,6 +15,7 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ..core.evidence import Evidence
 from ..core.mechanism import Mechanism
@@ -33,14 +34,14 @@ class MemoryItem:
     tier: int
     kind: str
     name: str
-    payload: dict
+    payload: dict[str, Any]
     salience: float
     created: float
     last_access: float
     access_count: int
     provenance: str
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"id": self.id, "tier": self.tier, "tier_name": TIER_NAMES.get(self.tier, "?"),
                 "kind": self.kind, "name": self.name, "payload": self.payload,
                 "salience": self.salience, "created": self.created,
@@ -83,7 +84,7 @@ class MemoryStore:
         self._conn.close()
 
     # -- writes --------------------------------------------------------------
-    def put(self, item_id: str, tier: int, kind: str, name: str, payload: dict,
+    def put(self, item_id: str, tier: int, kind: str, name: str, payload: dict[str, Any],
             salience: float = 1.0, provenance: str = "") -> MemoryItem:
         if tier not in TIER_NAMES:
             raise ValueError(f"tier must be one of {sorted(TIER_NAMES)}")
@@ -248,7 +249,7 @@ class MemoryStore:
     @staticmethod
     def _priority(row: sqlite3.Row, now: float) -> float:
         recency = math.exp(-max(now - row["last_access"], 0.0) / (7 * 86400.0))
-        return row["salience"] + 0.1 * recency + 0.05 * math.log1p(row["access_count"])
+        return float(row["salience"] + 0.1 * recency + 0.05 * math.log1p(row["access_count"]))
 
     def enforce_working_capacity(self, capacity: int = 50, retain: bool = True) -> list[str]:
         """Evict lowest-priority working items; optionally demote to tier 2."""
@@ -292,7 +293,7 @@ class MemoryStore:
         """Remove exact duplicates, keeping the highest-salience copy."""
         sql = "SELECT * FROM items" if tier is None else "SELECT * FROM items WHERE tier = ?"
         rows = list(self._conn.execute(sql, () if tier is None else (tier,)))
-        groups: dict[tuple, list[sqlite3.Row]] = {}
+        groups: dict[tuple[Any, ...], list[sqlite3.Row]] = {}
         for row in rows:
             key = (row["kind"], row["name"], row["payload"])
             groups.setdefault(key, []).append(row)
@@ -308,7 +309,7 @@ class MemoryStore:
                 removed.append(dup["id"])
         return removed
 
-    def stats(self) -> dict:
+    def stats(self) -> dict[str, Any]:
         total = self._conn.execute("SELECT COUNT(*) AS n FROM items").fetchone()["n"]
         links = self._conn.execute("SELECT COUNT(*) AS n FROM links").fetchone()["n"]
         return {"total_items": total, "links": links,
@@ -317,5 +318,6 @@ class MemoryStore:
     def __enter__(self) -> "MemoryStore":
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> None:
+    def __exit__(self, exc_type: type[BaseException] | None,
+                 exc: BaseException | None, tb: Any) -> None:
         self.close()

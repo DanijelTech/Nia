@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import combinations
+from typing import Any
 
 
 @dataclass
@@ -18,7 +19,7 @@ class CausalGraph:
     nodes: list[str]
     edges: set[tuple[str, str]] = field(default_factory=set)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.nodes = list(dict.fromkeys(self.nodes))
         known = set(self.nodes)
         for a, b in self.edges:
@@ -145,11 +146,11 @@ class CausalGraph:
         sets = self.backdoor_adjustment_sets(cause, effect)
         return min(sets, key=lambda s: (len(s), sorted(s))) if sets else None
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"nodes": list(self.nodes), "edges": [list(e) for e in sorted(self.edges)]}
 
     @staticmethod
-    def from_dict(d: dict) -> "CausalGraph":
+    def from_dict(d: dict[str, Any]) -> "CausalGraph":
         return CausalGraph(list(d["nodes"]), {tuple(e) for e in d["edges"]})
 
 
@@ -164,7 +165,7 @@ class PDAG:
 
     nodes: list[str]
     directed: set[tuple[str, str]] = field(default_factory=set)
-    undirected: set[frozenset] = field(default_factory=set)
+    undirected: set[frozenset[str]] = field(default_factory=set)
 
     def adjacent(self, a: str, b: str) -> bool:
         return (a, b) in self.directed or (b, a) in self.directed or frozenset((a, b)) in self.undirected
@@ -175,6 +176,6 @@ class PDAG:
         out |= {next(iter(e - {a})) for e in self.undirected if a in e}
         return out
 
-    def skeleton(self) -> set[frozenset]:
+    def skeleton(self) -> set[frozenset[str]]:
         s = {frozenset(e) for e in self.directed}
         return s | set(self.undirected)

@@ -9,6 +9,9 @@ reduction.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 from scipy.special import logsumexp
 from scipy.stats import norm
@@ -20,11 +23,11 @@ def _normalized(weights: np.ndarray) -> np.ndarray:
     w = np.asarray(weights, dtype=float)
     if w.sum() <= 0:
         raise ValueError("weights must sum to a positive value")
-    return w / w.sum()
+    return np.asarray(w / w.sum(), dtype=float)
 
 
 def mc_expected_information_gain(
-    hypotheses: list,
+    hypotheses: Sequence[Any],
     weights: np.ndarray,
     x: np.ndarray,
     n_samples: int = 4000,
@@ -52,7 +55,7 @@ def mc_expected_information_gain(
 
 
 def expected_information_gain_discrete(
-    hypotheses: list, weights: np.ndarray, x: np.ndarray
+    hypotheses: Sequence[Any], weights: np.ndarray, x: np.ndarray
 ) -> float:
     """Exact I(hypothesis ; outcome) for finite outcome spaces."""
     w = _normalized(weights)
@@ -70,18 +73,19 @@ def expected_information_gain_discrete(
 
 
 def select_experiment(
-    candidates: list,
-    hypotheses: list,
+    candidates: Sequence[np.ndarray],
+    hypotheses: Sequence[Any],
     weights: np.ndarray,
     n_samples: int = 2000,
     rng: np.random.Generator | None = None,
-) -> tuple[object, list[tuple[object, float]]]:
+) -> tuple[np.ndarray, list[tuple[np.ndarray, float]]]:
     """Rank candidate experiments by Gaussian EIG; return the best and scores."""
     if not candidates:
         raise ValueError("need at least one candidate experiment")
     rng = rng or np.random.default_rng(0)
+    points = [np.asarray(c, dtype=float) for c in candidates]
     scored = [(c, mc_expected_information_gain(hypotheses, weights, c, n_samples, rng))
-              for c in candidates]
+              for c in points]
     scored.sort(key=lambda t: t[1], reverse=True)
     return scored[0][0], scored
 
@@ -90,7 +94,7 @@ def linear_design_information_gain(model: BayesianLinearRegression, x: np.ndarra
     """Closed-form EIG of observing y at design rows ``x`` for a linear model."""
     x = np.atleast_2d(np.asarray(x, dtype=float))
     quad = np.einsum("ij,jk,ik->i", x, model.posterior_cov, x)
-    return 0.5 * np.log1p(quad / model.noise_var)
+    return np.asarray(0.5 * np.log1p(quad / model.noise_var), dtype=float)
 
 
 def select_linear_design(

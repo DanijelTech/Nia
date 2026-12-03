@@ -9,6 +9,7 @@ no basis to judge (unknown).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from scipy.stats import chi2
@@ -42,11 +43,13 @@ class NoveltyDetector:
             raise ValueError("fit() must be called before score()")
         x = np.atleast_2d(np.asarray(x, dtype=float))
         diff = x - self._mean
-        return np.einsum("ij,jk,ik->i", diff, self._inv, diff)
+        return np.asarray(np.einsum("ij,jk,ik->i", diff, self._inv, diff), dtype=float)
 
     def p_value(self, x: np.ndarray) -> np.ndarray:
+        if self._mean is None:
+            raise ValueError("fit() must be called before p_value()")
         d = self._mean.size
-        return chi2.sf(self.score(x), d)
+        return np.asarray(chi2.sf(self.score(x), d), dtype=float)
 
     def is_novel(self, x: np.ndarray, alpha: float | None = None) -> np.ndarray:
         a = self.alpha if alpha is None else alpha
@@ -62,7 +65,7 @@ class MetacognitiveAssessment:
     novelty_pvalue: float | None
     explanation: str
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"status": self.status, "epistemic_variance": self.epistemic_variance,
                 "aleatoric_variance": self.aleatoric_variance,
                 "novelty_score": self.novelty_score, "novelty_pvalue": self.novelty_pvalue,

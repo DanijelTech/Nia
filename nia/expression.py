@@ -10,7 +10,9 @@ path instead of two.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -19,7 +21,7 @@ class Expr(ABC):
     """Base class for expression nodes."""
 
     @abstractmethod
-    def evaluate(self, env: dict[str, float | np.ndarray]) -> float | np.ndarray:
+    def evaluate(self, env: Mapping[str, float | np.ndarray]) -> float | np.ndarray:
         """Evaluate under ``env`` (variable/parameter name -> scalar or array)."""
 
     @abstractmethod
@@ -27,7 +29,7 @@ class Expr(ABC):
         """Direct child expressions."""
 
     @abstractmethod
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         """JSON-safe representation."""
 
     def variables(self) -> set[str]:
@@ -49,7 +51,7 @@ class Expr(ABC):
         return _render(self)
 
     @staticmethod
-    def from_dict(d: dict) -> "Expr":
+    def from_dict(d: dict[str, Any]) -> "Expr":
         return _from_dict(d)
 
 
@@ -57,13 +59,13 @@ class Expr(ABC):
 class Const(Expr):
     value: float
 
-    def evaluate(self, env):
+    def evaluate(self, env: Mapping[str, float | np.ndarray]) -> float:
         return float(self.value)
 
-    def children(self):
+    def children(self) -> list[Expr]:
         return []
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         return {"op": "const", "value": self.value}
 
 
@@ -71,18 +73,18 @@ class Const(Expr):
 class Var(Expr):
     name: str
 
-    def evaluate(self, env):
+    def evaluate(self, env: Mapping[str, float | np.ndarray]) -> float | np.ndarray:
         if self.name not in env:
             raise KeyError(f"variable {self.name!r} not bound")
         return env[self.name]
 
-    def variables(self):
+    def variables(self) -> set[str]:
         return {self.name}
 
-    def children(self):
+    def children(self) -> list[Expr]:
         return []
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         return {"op": "var", "name": self.name}
 
 
@@ -90,18 +92,18 @@ class Var(Expr):
 class Param(Expr):
     name: str
 
-    def evaluate(self, env):
+    def evaluate(self, env: Mapping[str, float | np.ndarray]) -> float | np.ndarray:
         if self.name not in env:
             raise KeyError(f"parameter {self.name!r} not bound")
         return env[self.name]
 
-    def parameters(self):
+    def parameters(self) -> set[str]:
         return {self.name}
 
-    def children(self):
+    def children(self) -> list[Expr]:
         return []
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         return {"op": "param", "name": self.name}
 
 
@@ -131,18 +133,18 @@ class Binary(Expr):
     left: Expr
     right: Expr
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.op not in _BINARY:
             raise ValueError(f"unknown binary op {self.op!r}")
 
-    def evaluate(self, env):
+    def evaluate(self, env: Mapping[str, float | np.ndarray]) -> float | np.ndarray:
         with np.errstate(all="ignore"):
             return _BINARY[self.op](self.left.evaluate(env), self.right.evaluate(env))
 
-    def children(self):
+    def children(self) -> list[Expr]:
         return [self.left, self.right]
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         return {"op": self.op, "left": self.left.to_dict(), "right": self.right.to_dict()}
 
 
@@ -151,22 +153,22 @@ class Unary(Expr):
     op: str
     arg: Expr
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.op not in _UNARY:
             raise ValueError(f"unknown unary op {self.op!r}")
 
-    def evaluate(self, env):
+    def evaluate(self, env: Mapping[str, float | np.ndarray]) -> float | np.ndarray:
         with np.errstate(all="ignore"):
             return _UNARY[self.op](self.arg.evaluate(env))
 
-    def children(self):
+    def children(self) -> list[Expr]:
         return [self.arg]
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         return {"op": self.op, "arg": self.arg.to_dict()}
 
 
-def _from_dict(d: dict) -> Expr:
+def _from_dict(d: dict[str, Any]) -> Expr:
     op = d["op"]
     if op == "const":
         return Const(float(d["value"]))
@@ -196,10 +198,11 @@ def _render(e: Expr) -> str:
 
 
 def evaluate_arrays(
-    expr: Expr, variables: dict[str, np.ndarray], params: dict[str, float] | None = None
+    expr: Expr, variables: Mapping[str, np.ndarray],
+    params: Mapping[str, float] | None = None,
 ) -> np.ndarray:
     """Evaluate ``expr`` over arrays; returns a float array broadcast to input length."""
-    env: dict[str, object] = dict(variables)
+    env: dict[str, float | np.ndarray] = dict(variables)
     if params:
         env.update(params)
     lengths = {np.asarray(v).size for v in variables.values()}

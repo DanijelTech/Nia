@@ -17,7 +17,7 @@ def nearest_psd(a: np.ndarray, eps: float = 1e-8) -> np.ndarray:
     a = 0.5 * (a + a.T)
     w, v = np.linalg.eigh(a)
     w = np.clip(w, eps, None)
-    return (v * w) @ v.T
+    return np.asarray((v * w) @ v.T, dtype=float)
 
 
 def safe_solve(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -55,7 +55,7 @@ def logdet(a: np.ndarray) -> float:
 def gaussian_entropy(cov: np.ndarray) -> float:
     """Differential entropy of N(0, cov) in nats."""
     d = cov.shape[0]
-    return 0.5 * (d * np.log(2.0 * np.pi * np.e) + logdet(cov))
+    return float(0.5 * (d * np.log(2.0 * np.pi * np.e) + logdet(cov)))
 
 
 def partial_covariance(cov: np.ndarray, idx: list[int], given: list[int]) -> np.ndarray:
@@ -64,11 +64,11 @@ def partial_covariance(cov: np.ndarray, idx: list[int], given: list[int]) -> np.
     idx = list(idx)
     given = list(given)
     if not given:
-        return cov[np.ix_(idx, idx)]
+        return np.asarray(cov[np.ix_(idx, idx)], dtype=float)
     c_xx = cov[np.ix_(idx, idx)]
     c_xz = cov[np.ix_(idx, given)]
     c_zz = cov[np.ix_(given, given)]
-    return c_xx - c_xz @ safe_solve(c_zz, c_xz.T)
+    return np.asarray(c_xx - c_xz @ safe_solve(c_zz, c_xz.T), dtype=float)
 
 
 def mahalanobis(x: np.ndarray, mean: np.ndarray, cov: np.ndarray) -> np.ndarray:
@@ -76,4 +76,4 @@ def mahalanobis(x: np.ndarray, mean: np.ndarray, cov: np.ndarray) -> np.ndarray:
     x = np.atleast_2d(np.asarray(x, dtype=float))
     diff = x - np.asarray(mean, dtype=float)
     inv = safe_inv(nearest_psd(cov))
-    return np.einsum("ij,jk,ik->i", diff, inv, diff)
+    return np.asarray(np.einsum("ij,jk,ik->i", diff, inv, diff), dtype=float)

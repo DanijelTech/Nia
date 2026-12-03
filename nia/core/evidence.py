@@ -18,7 +18,7 @@ class Evidence:
     reliability: float = 1.0
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not 0.0 <= self.reliability <= 1.0:
             raise ValueError("reliability must lie in [0, 1]")
         lengths = {np.asarray(v).size for v in self.data.values()}
@@ -45,14 +45,14 @@ class Evidence:
                       "min": float(np.min(v)), "max": float(np.max(v))}
         return out
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"id": self.id, "source": self.source, "description": self.description,
                 "data": {k: v.tolist() for k, v in self.data.items()},
                 "context": dict(self.context), "reliability": self.reliability,
                 "timestamp": self.timestamp}
 
     @staticmethod
-    def from_dict(d: dict) -> "Evidence":
+    def from_dict(d: dict[str, Any]) -> "Evidence":
         return Evidence(id=d["id"], source=d["source"], description=d["description"],
                         data={k: np.asarray(v, dtype=float) for k, v in d["data"].items()},
                         context=dict(d.get("context", {})),

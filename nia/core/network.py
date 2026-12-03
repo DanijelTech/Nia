@@ -11,12 +11,13 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from itertools import combinations
+from typing import Any
 
 from ..serialization import dist_to_dict
 from .mechanism import Entity, Mechanism, Relation, ValidityCondition
 
 
-def _entity_signature(entity: Entity) -> dict:
+def _entity_signature(entity: Entity) -> dict[str, Any]:
     """Canonical, value-based signature used to compare entities across parts.
 
     Dataclass equality compares ``Distribution`` objects by identity, so two
@@ -103,7 +104,7 @@ class MechanismNetwork:
         parts = [self.get(p) for p in part_ids]
         outputs: set[str] = set()
         entities: dict[str, Entity] = {}
-        entity_signatures: dict[str, dict] = {}
+        entity_signatures: dict[str, dict[str, Any]] = {}
         relations: list[Relation] = []
         laws = []
         edges: list[tuple[str, str]] = []
@@ -199,7 +200,7 @@ class MechanismNetwork:
         return seen
 
     # -- analogy -------------------------------------------------------------
-    def motifs(self, mechanism_id: str) -> list[dict]:
+    def motifs(self, mechanism_id: str) -> list[dict[str, Any]]:
         return causal_motifs(self.get(mechanism_id))
 
     def find_shared_structure(self, id_a: str, id_b: str) -> SharedStructure:
@@ -240,11 +241,11 @@ class MechanismNetwork:
         return links
 
 
-def causal_motifs(mechanism: Mechanism) -> list[dict]:
+def causal_motifs(mechanism: Mechanism) -> list[dict[str, Any]]:
     """Classify every induced three-node causal motif (chain/fork/collider)."""
     nodes = sorted(mechanism.entity_names())
     edges = {(a, b) for a, b in mechanism.causal_edges if a != b}
-    out: list[dict] = []
+    out: list[dict[str, Any]] = []
     for x, y, z in combinations(nodes, 3):
         sub = {(a, b) for a, b in edges if a in (x, y, z) and b in (x, y, z)}
         if len(sub) != 2:

@@ -1,0 +1,95 @@
+{
+  "benchmarks": {
+    "memory_search": {
+      "metrics": {
+        "hits": 10,
+        "n_items": 1000
+      },
+      "timing": {
+        "all_seconds": [
+          0.007727109999905224,
+          0.006943279999177321,
+          0.006687260000035167
+        ],
+        "median_seconds": 0.006943279999177321,
+        "min_seconds": 0.006687260000035167
+      }
+    },
+    "pendulum_fit": {
+      "metrics": {
+        "damping": 0.20084252535858976,
+        "g_over_L": 9.811233866086567
+      },
+      "timing": {
+        "all_seconds": [
+          0.5182048100014072,
+          0.5323836810002831,
+          0.5368860910002695
+        ],
+        "median_seconds": 0.5323836810002831,
+        "min_seconds": 0.5182048100014072
+      }
+    },
+    "research_electrical": {
+      "metrics": {
+        "causal": 0.0,
+        "falsification_passed": true,
+        "intervention": 0.0,
+        "nia_star": 0.22620903720923338,
+        "prediction": 0.017250889762262314,
+        "shared_score": 1.0,
+        "transfer": 0.01229148071163192
+      },
+      "timing": {
+        "all_seconds": [
+          5.652442349999546,
+          5.595823780999126,
+          5.603975240999716
+        ],
+        "median_seconds": 5.603975240999716,
+        "min_seconds": 5.595823780999126
+      }
+    },
+    "research_ideal_gas": {
+      "metrics": {
+        "causal": 0.0,
+        "falsification_passed": true,
+        "intervention": 4.395243842124387e-08,
+        "nia_star": 0.2541831445688556,
+        "prediction": 8.759870663186694e-06,
+        "shared_score": 1.0,
+        "transfer": 7.674010414839536e-06
+      },
+      "timing": {
+        "all_seconds": [
+          5.681412639998598,
+          5.669670149000012,
+          5.63044176099902
+        ],
+        "median_seconds": 5.669670149000012,
+        "min_seconds": 5.63044176099902
+      }
+    },
+    "symbolic_regression": {
+      "metrics": {
+        "bic": -23799.49684566539,
+        "expression": "(a mul (T div V))",
+        "param_value": 8.314,
+        "r2": 1.0
+      },
+      "timing": {
+        "all_seconds": [
+          0.0597091689996887,
+          0.059054348999779904,
+          0.05954465900140349
+        ],
+        "median_seconds": 0.05954465900140349,
+        "min_seconds": 0.059054348999779904
+      }
+    }
+  },
+  "platform": "Linux-6.8.0-1055-gke-x86_64-with-glibc2.41",
+  "python": "3.13.15",
+  "repeats": 3,
+  "seed": 0
+}

@@ -8,6 +8,7 @@ and reports parameter uncertainty from the Jacobian.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 from scipy.optimize import least_squares
@@ -27,7 +28,7 @@ class ODEModel:
     param_distributions: dict[str, Distribution] = field(default_factory=dict)
     param_covariance: np.ndarray | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for s in self.state_names:
             if s not in self.derivatives:
                 raise ValueError(f"missing derivative for state {s!r}")
@@ -113,13 +114,14 @@ class ODEModel:
                                    for s in state_names])
 
         result = least_squares(residuals, x0, bounds=(lb, ub), method="trf")
-        params = dict(zip(param_names, result.x))
+        params = {p: float(result.x[i]) for i, p in enumerate(param_names)}
         m = result.fun.size
         dof = max(m - len(param_names), 1)
         sigma2 = 2.0 * float(result.cost) / dof
-        jtj = result.jac.T @ result.jac
+        jac = np.asarray(result.jac, dtype=float)
+        jtj = jac.T @ jac
         cov = nearest_psd(sigma2 * np.linalg.pinv(jtj))
-        dists = {
+        dists: dict[str, Distribution] = {
             p: Gaussian([params[p]], [[max(cov[i, i], 1e-12)]])
             for i, p in enumerate(param_names)
         }
@@ -161,7 +163,7 @@ class ODEModel:
         return {s: (np.mean(np.array(v), axis=0), np.std(np.array(v), axis=0))
                 for s, v in draws.items()}
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "state_names": list(self.state_names),
             "derivatives": {k: v.to_dict() for k, v in self.derivatives.items()},
@@ -177,11 +179,13 @@ class ODEModel:
         }
 
     @staticmethod
-    def from_dict(d: dict) -> "ODEModel":
-        dists = {}
+    def from_dict(d: dict[str, Any]) -> "ODEModel":
+        dists: dict[str, Distribution] = {}
         for k, v in d.get("param_distributions", {}).items():
             if v is not None:
-                dists[k] = dist_from_dict(v)
+                dist = dist_from_dict(v)
+                if dist is not None:
+                    dists[k] = dist
         cov = d.get("param_covariance")
         return ODEModel(
             state_names=list(d["state_names"]),

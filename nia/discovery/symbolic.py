@@ -45,7 +45,7 @@ class SymbolicModel:
     param_name: str = "a"
 
     def predict(self, variables: dict[str, np.ndarray]) -> np.ndarray:
-        env = dict(variables)
+        env: dict[str, float | np.ndarray] = {k: v for k, v in variables.items()}
         env[self.param_name] = self.param_value
         return np.asarray(self.expr.evaluate(env), dtype=float)
 
@@ -59,13 +59,16 @@ class SymbolicModel:
         """Predictive std combining residual noise and parameter uncertainty."""
         sigma2 = self.rss / max(self.n - 1, 1)
         h = max(abs(self.param_value) * 1e-6, 1e-9)
-        env = dict(variables)
+        env: dict[str, float | np.ndarray] = {k: v for k, v in variables.items()}
         env[self.param_name] = self.param_value + h
         up = np.asarray(self.expr.evaluate(env), dtype=float)
         env[self.param_name] = self.param_value - h
         down = np.asarray(self.expr.evaluate(env), dtype=float)
         grad = (up - down) / (2 * h)
-        return np.sqrt(np.clip(sigma2 + grad ** 2 * self.param_variance, 1e-18, None))
+        return np.asarray(
+            np.sqrt(np.clip(sigma2 + grad ** 2 * self.param_variance, 1e-18, None)),
+            dtype=float,
+        )
 
 
 def classify_form(expr: Expr) -> str:
@@ -99,7 +102,7 @@ def classify_form(expr: Expr) -> str:
 
 
 def _enumerate_structures(names: list[str], max_nodes: int, cap: int) -> list[Expr]:
-    leaves = [Var(n) for n in names] + [Const(1.0), Const(2.0)]
+    leaves: list[Expr] = [Var(n) for n in names] + [Const(1.0), Const(2.0)]
     levels: dict[int, list[Expr]] = {1: leaves}
     all_structs: list[Expr] = list(leaves)
     for size in range(2, max_nodes + 1):
@@ -202,7 +205,7 @@ def refit_symbolic_model(
     """Refit a fixed expression's constant on new data (structure held fixed)."""
     y = np.asarray(target, dtype=float)
     n = y.size
-    env = dict(variables)
+    env: dict[str, float | np.ndarray] = {k: v for k, v in variables.items()}
     has_param = model.param_name in model.expr.parameters()
     env[model.param_name] = 1.0
     g = np.asarray(model.expr.evaluate(env), dtype=float)

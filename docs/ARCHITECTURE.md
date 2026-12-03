@@ -209,3 +209,25 @@ available, preserving parameter correlations; it falls back to independent
 marginal sampling only for models constructed without a joint covariance.
 `PendulumDomain.fit_from_trajectory` wires this fitting path to the reference
 domain.
+
+## 4. Quality gates
+
+Phase 0 locks the core with executable gates, not declarations:
+
+- **CI** (`.github/workflows/ci.yml`) runs pytest, pyflakes and mypy on Python
+  3.11, 3.12 and 3.13.
+- **Typing** is `mypy --strict` for `nia/` and `benchmarks/`; the configuration
+  lives in `pyproject.toml`.
+- **Property tests** (`tests/test_properties.py`) cover mechanism round-trips,
+  exact counterfactual interventions, distribution serialisation and
+  d-separation on canonical motifs.
+- **Baseline** (`benchmarks/run.py` → `benchmarks/baseline.json`) records
+  deterministic functional metrics plus timing samples for the research loop,
+  symbolic regression, memory search and pendulum fitting.
+- **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
+  the current hot paths.
+- **ADR-0001** (`docs/adr/ADR-0001-baseline.md`) records the reference runtime
+  and the measured triggers that justify any later migration.
+
+No phase is considered complete until these gates are green on the supported
+Python matrix.
