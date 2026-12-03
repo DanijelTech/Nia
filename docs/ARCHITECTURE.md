@@ -245,6 +245,29 @@ schema in `nia/data/files/README.md`.  The `trees` slice discovers
 `Volume ≈ a · Girth²`; the `airfoil` slice honestly reports that the simple
 grammar fails the tolerance.
 
+### 3.11 Parametric laws, units and SINDy
+
+Phase 2 adds three discovery layers:
+
+- `discovery/parametric.py` fits a bounded library of interpretable templates
+  (power law, product of powers, exponential growth/decay, sinusoid,
+  affine/quadratic, ratio) with nonlinear least squares.  Each model carries a
+  full parameter covariance, a BIC score and a permutation-test false-discovery
+  guard.  The library is explicit; this is not an unbounded expression search.
+- `discovery/units.py` represents units as exponents over seven base
+  dimensions.  Addition/subtraction require equal dimensions, multiplication
+  and division combine them, powers require a numeric constant exponent, and
+  `sin/cos/exp/log/tanh` require dimensionless arguments.  Numeric constants
+  are treated as dimensionless, so parameter units must be declared explicitly.
+- `discovery/sindy.py` estimates derivatives with central differences and fits
+  a sparse coefficient matrix with STLSQ over a polynomial (optionally `sin`)
+  library.  `SINDyModel.to_odemodel()` produces an executable `ODEModel`.
+
+`benchmarks/law_bench.py` checks five reference laws: ideal gas, Ohm, Kepler,
+exponential decay and the pendulum.  The first four also pass dimensional
+checks; the pendulum is validated by SINDy coefficients and simulation.
+NIA-Bench includes this suite as its `laws` task.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
@@ -263,9 +286,11 @@ Phase 0 locks the core with executable gates, not declarations:
 - **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
   the current hot paths.
 - **NIA-Bench** (`benchmarks/nia_bench.py` → `benchmarks/nia_bench.json`) runs
-  seven reproducible tasks: prediction, causal adjustment, intervention,
-  calibration, transfer, exploration and a real-data slice.  A failing task
-  makes the command exit non-zero.
+  eight reproducible tasks: prediction, causal adjustment, intervention,
+  calibration, transfer, exploration, a real-data slice and the five-law
+  suite.  A failing task makes the command exit non-zero.
+- **Law bench** (`benchmarks/law_bench.py` → `benchmarks/law_bench.json`) checks
+  ideal gas, Ohm, Kepler, exponential decay and SINDy pendulum discovery.
 - **ADR-0001** (`docs/adr/ADR-0001-baseline.md`) records the reference runtime
   and the measured triggers that justify any later migration.
 

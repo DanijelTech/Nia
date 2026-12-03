@@ -7,58 +7,58 @@ locating hot paths, not for absolute performance claims.
 ## ResearchLoop (ideal_gas)
 
 ```
-         10440008 function calls (10414201 primitive calls) in 9.984 seconds
+         10440008 function calls (10414199 primitive calls) in 9.801 seconds
 
    Ordered by: cumulative time
    List reduced from 478 to 20 due to restriction <20>
 
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
-        1    0.000    0.000    9.996    9.996 benchmarks/profile.py:51(_research_workload)
-        1    0.000    0.000    9.994    9.994 nia/research/loop.py:535(run)
-        1    0.000    0.000    9.831    9.831 nia/research/loop.py:295(plan)
-        1    0.000    0.000    9.831    9.831 nia/exploration/active.py:75(select_experiment)
-       16    0.786    0.049    9.831    0.614 nia/exploration/active.py:29(mc_expected_information_gain)
-    32000    0.462    0.000    4.675    0.000 site-packages/scipy/special/_logsumexp.py:15(logsumexp)
-    64010    1.378    0.000    4.222    0.000 site-packages/scipy/stats/_distn_infrastructure.py:2093(logpdf)
-    32000    0.793    0.000    2.981    0.000 site-packages/scipy/special/_logsumexp.py:201(_logsumexp)
-    64041    0.281    0.000    1.495    0.000 site-packages/scipy/stats/_distn_infrastructure.py:613(argsreduce)
-    64000    0.036    0.000    0.822    0.000 site-packages/scipy/_external/array_api_extra/_lib/_at.py:362(set)
-    64000    0.315    0.000    0.786    0.000 site-packages/scipy/_external/array_api_extra/_lib/_at.py:224(_op)
-    64034    0.155    0.000    0.647    0.000 site-packages/numpy/lib/_stride_tricks_impl.py:588(broadcast_arrays)
-    32000    0.178    0.000    0.593    0.000 site-packages/scipy/_lib/_array_api.py:548(xp_promote)
-   129103    0.173    0.000    0.578    0.000 site-packages/numpy/_core/fromnumeric.py:86(_wrapreduction_any_all)
-   259847    0.493    0.000    0.493    0.000 {method 'reduce' of 'numpy.ufunc' objects}
-    64010    0.296    0.000    0.453    0.000 site-packages/scipy/stats/_distn_infrastructure.py:1040(_support_mask)
-   128000    0.160    0.000    0.438    0.000 site-packages/numpy/_core/numerictypes.py:328(isdtype)
-    97707    0.100    0.000    0.431    0.000 site-packages/numpy/_core/fromnumeric.py:2342(sum)
-   130620    0.171    0.000    0.429    0.000 site-packages/numpy/_core/fromnumeric.py:66(_wrapreduction)
-    64000    0.044    0.000    0.393    0.000 site-packages/scipy/_external/array_api_compat/_internal.py:33(wrapped_f)
+        1    0.000    0.000    9.812    9.812 benchmarks/profile.py:51(_research_workload)
+        1    0.000    0.000    9.811    9.811 nia/research/loop.py:535(run)
+        1    0.000    0.000    9.653    9.653 nia/research/loop.py:295(plan)
+        1    0.000    0.000    9.652    9.652 nia/exploration/active.py:75(select_experiment)
+       16    0.769    0.048    9.652    0.603 nia/exploration/active.py:29(mc_expected_information_gain)
+    32000    0.449    0.000    4.589    0.000 site-packages/scipy/special/_logsumexp.py:15(logsumexp)
+    64010    1.358    0.000    4.145    0.000 site-packages/scipy/stats/_distn_infrastructure.py:2093(logpdf)
+    32000    0.779    0.000    2.936    0.000 site-packages/scipy/special/_logsumexp.py:201(_logsumexp)
+    64041    0.271    0.000    1.463    0.000 site-packages/scipy/stats/_distn_infrastructure.py:613(argsreduce)
+    64000    0.032    0.000    0.804    0.000 site-packages/scipy/_external/array_api_extra/_lib/_at.py:362(set)
+    64000    0.310    0.000    0.771    0.000 site-packages/scipy/_external/array_api_extra/_lib/_at.py:224(_op)
+    64034    0.147    0.000    0.630    0.000 site-packages/numpy/lib/_stride_tricks_impl.py:588(broadcast_arrays)
+   129103    0.175    0.000    0.571    0.000 site-packages/numpy/_core/fromnumeric.py:86(_wrapreduction_any_all)
+    32000    0.170    0.000    0.569    0.000 site-packages/scipy/_lib/_array_api.py:548(xp_promote)
+   259847    0.480    0.000    0.480    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+    64010    0.288    0.000    0.445    0.000 site-packages/scipy/stats/_distn_infrastructure.py:1040(_support_mask)
+   128000    0.157    0.000    0.440    0.000 site-packages/numpy/_core/numerictypes.py:328(isdtype)
+   130620    0.169    0.000    0.423    0.000 site-packages/numpy/_core/fromnumeric.py:66(_wrapreduction)
+    97707    0.096    0.000    0.423    0.000 site-packages/numpy/_core/fromnumeric.py:2342(sum)
+    32000    0.113    0.000    0.389    0.000 site-packages/scipy/special/_logsumexp.py:169(_elements_and_indices_with_max_real)
 ```
 
 ## symbolic_regression
 
 ```
-         217947 function calls (182605 primitive calls) in 0.120 seconds
+         217947 function calls (182605 primitive calls) in 0.118 seconds
 
    Ordered by: cumulative time
    List reduced from 67 to 20 due to restriction <20>
 
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
-        1    0.001    0.001    0.123    0.123 benchmarks/profile.py:55(_symbolic_workload)
-        1    0.000    0.000    0.122    0.122 nia/discovery/symbolic.py:188(symbolic_regression)
-        1    0.028    0.028    0.122    0.122 nia/discovery/symbolic.py:147(symbolic_regression_candidates)
-     1704    0.009    0.000    0.045    0.000 nia/discovery/symbolic.py:134(_safe_eval)
+        1    0.001    0.001    0.121    0.121 benchmarks/profile.py:55(_symbolic_workload)
+        1    0.000    0.000    0.120    0.120 nia/discovery/symbolic.py:188(symbolic_regression)
+        1    0.027    0.027    0.120    0.120 nia/discovery/symbolic.py:147(symbolic_regression_candidates)
+     1704    0.009    0.000    0.044    0.000 nia/discovery/symbolic.py:134(_safe_eval)
         1    0.002    0.002    0.019    0.019 nia/discovery/symbolic.py:104(_enumerate_structures)
 2720/1620    0.010    0.000    0.018    0.000 nia/expression.py:160(evaluate)
 11084/2874    0.007    0.000    0.016    0.000 nia/expression.py:47(complexity)
      1900    0.000    0.000    0.015    0.000 nia/expression.py:50(__str__)
-7380/1900    0.005    0.000    0.014    0.000 nia/expression.py:186(_render)
-11084/2874    0.004    0.000    0.014    0.000 {built-in method builtins.sum}
+7380/1900    0.004    0.000    0.014    0.000 nia/expression.py:186(_render)
+11084/2874    0.004    0.000    0.013    0.000 {built-in method builtins.sum}
 19294/6952    0.003    0.000    0.012    0.000 nia/expression.py:48(<genexpr>)
     25726    0.005    0.000    0.010    0.000 {built-in method builtins.isinstance}
      1080    0.004    0.000    0.010    0.000 nia/expression.py:140(evaluate)
      4432    0.005    0.000    0.009    0.000 site-packages/numpy/_core/fromnumeric.py:66(_wrapreduction)
-     2875    0.003    0.000    0.009    0.000 site-packages/numpy/_core/fromnumeric.py:2342(sum)
+     2875    0.002    0.000    0.009    0.000 site-packages/numpy/_core/fromnumeric.py:2342(sum)
      5504    0.003    0.000    0.006    0.000 site-packages/numpy/_core/_ufunc_config.py:472(__enter__)
     15471    0.003    0.000    0.005    0.000 <frozen abc>:117(__instancecheck__)
      6137    0.005    0.000    0.005    0.000 {method 'reduce' of 'numpy.ufunc' objects}
@@ -69,26 +69,26 @@ locating hot paths, not for absolute performance claims.
 ## MemoryStore.search (1000 items)
 
 ```
-         64152 function calls in 0.044 seconds
+         64152 function calls in 0.043 seconds
 
    Ordered by: cumulative time
    List reduced from 46 to 20 due to restriction <20>
 
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
-        1    0.001    0.001    0.044    0.044 benchmarks/profile.py:79(_memory_workload)
-     1000    0.003    0.000    0.026    0.000 nia/memory/store.py:87(put)
-        1    0.009    0.009    0.017    0.017 nia/memory/store.py:170(search)
+        1    0.001    0.001    0.043    0.043 benchmarks/profile.py:79(_memory_workload)
+     1000    0.003    0.000    0.025    0.000 nia/memory/store.py:87(put)
+        1    0.010    0.010    0.017    0.017 nia/memory/store.py:170(search)
      1000    0.001    0.000    0.011    0.000 nia/memory/store.py:144(get)
      3001    0.008    0.000    0.008    0.000 {method 'execute' of 'sqlite3.Connection' objects}
      1010    0.002    0.000    0.006    0.000 nia/memory/store.py:136(_row_to_item)
      1000    0.001    0.000    0.004    0.000 stdlib/json/__init__.py:185(dumps)
      1010    0.001    0.000    0.004    0.000 stdlib/json/__init__.py:304(loads)
-     1001    0.001    0.000    0.003    0.000 nia/memory/store.py:27(_tokens)
+     1001    0.001    0.000    0.004    0.000 nia/memory/store.py:27(_tokens)
      1000    0.001    0.000    0.003    0.000 stdlib/json/encoder.py:185(encode)
      1010    0.001    0.000    0.003    0.000 stdlib/json/decoder.py:340(decode)
-     2000    0.002    0.000    0.002    0.000 {method 'fetchone' of 'sqlite3.Cursor' objects}
     13000    0.002    0.000    0.002    0.000 {method 'get' of 'dict' objects}
-     1000    0.002    0.000    0.002    0.000 stdlib/json/encoder.py:207(iterencode)
+     2000    0.002    0.000    0.002    0.000 {method 'fetchone' of 'sqlite3.Cursor' objects}
+     1000    0.001    0.000    0.001    0.000 stdlib/json/encoder.py:207(iterencode)
      1001    0.001    0.000    0.001    0.000 {method 'commit' of 'sqlite3.Connection' objects}
      1001    0.001    0.000    0.001    0.000 {method 'findall' of 're.Pattern' objects}
      7003    0.001    0.000    0.001    0.000 {method 'lower' of 'str' objects}
@@ -112,35 +112,35 @@ locating hot paths, not for absolute performance claims.
       204    0.001    0.000    0.004    0.000 nia/discovery/symbolic.py:134(_safe_eval)
         1    0.000    0.000    0.002    0.002 nia/data/reference.py:70(load_trees_dataset)
         1    0.000    0.000    0.002    0.002 nia/discovery/symbolic.py:104(_enumerate_structures)
-      224    0.000    0.000    0.001    0.000 nia/expression.py:50(__str__)
-  692/224    0.000    0.000    0.001    0.000 nia/expression.py:186(_render)
- 1019/355    0.001    0.000    0.001    0.000 nia/expression.py:47(complexity)
         1    0.000    0.000    0.001    0.001 stdlib/importlib/resources/_common.py:33(wrapper)
         1    0.000    0.000    0.001    0.001 stdlib/importlib/resources/_common.py:51(files)
+ 1019/355    0.001    0.000    0.001    0.000 nia/expression.py:47(complexity)
         1    0.000    0.000    0.001    0.001 stdlib/importlib/resources/_common.py:108(from_package)
+      224    0.000    0.000    0.001    0.000 nia/expression.py:50(__str__)
+  692/224    0.000    0.000    0.001    0.000 nia/expression.py:186(_render)
       5/3    0.000    0.000    0.001    0.000 <frozen importlib._bootstrap>:1349(_find_and_load)
       4/2    0.000    0.000    0.001    0.001 <frozen importlib._bootstrap>:1304(_find_and_load_unlocked)
  1024/356    0.000    0.000    0.001    0.000 {built-in method builtins.sum}
       361    0.000    0.000    0.001    0.000 site-packages/numpy/_core/fromnumeric.py:2342(sum)
-     2549    0.001    0.000    0.001    0.000 {built-in method builtins.isinstance}
       554    0.001    0.000    0.001    0.000 site-packages/numpy/_core/fromnumeric.py:66(_wrapreduction)
       4/2    0.000    0.000    0.001    0.001 <frozen importlib._bootstrap>:911(_load_unlocked)
       4/2    0.000    0.000    0.001    0.000 <frozen importlib._bootstrap_external>:1017(exec_module)
+     2549    0.001    0.000    0.001    0.000 {built-in method builtins.isinstance}
 ```
 
 ## Data pipeline (airfoil)
 
 ```
-         89364 function calls (83371 primitive calls) in 0.051 seconds
+         89364 function calls (83371 primitive calls) in 0.052 seconds
 
    Ordered by: cumulative time
    List reduced from 353 to 20 due to restriction <20>
 
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
         1    0.000    0.000    0.052    0.052 benchmarks/profile.py:69(_data_airfoil_workload)
-        1    0.000    0.000    0.042    0.042 nia/data/pipeline.py:194(run)
-        1    0.007    0.007    0.028    0.028 nia/discovery/symbolic.py:147(symbolic_regression_candidates)
-      442    0.002    0.000    0.010    0.000 nia/discovery/symbolic.py:134(_safe_eval)
+        1    0.000    0.000    0.043    0.043 nia/data/pipeline.py:194(run)
+        1    0.008    0.008    0.029    0.029 nia/discovery/symbolic.py:147(symbolic_regression_candidates)
+      442    0.002    0.000    0.011    0.000 nia/discovery/symbolic.py:134(_safe_eval)
         1    0.000    0.000    0.009    0.009 nia/data/reference.py:45(load_airfoil_dataset)
         1    0.001    0.001    0.009    0.009 nia/data/io.py:74(read_whitespace)
         1    0.001    0.001    0.009    0.009 nia/research/falsification.py:134(falsify_against_data)
@@ -150,44 +150,44 @@ locating hot paths, not for absolute performance claims.
   867/550    0.003    0.000    0.005    0.000 nia/expression.py:140(evaluate)
         1    0.001    0.001    0.004    0.004 nia/discovery/symbolic.py:104(_enumerate_structures)
       301    0.000    0.000    0.004    0.000 nia/core/mechanism.py:149(evaluate)
- 2159/747    0.001    0.000    0.003    0.000 nia/expression.py:47(complexity)
   397/218    0.002    0.000    0.003    0.000 nia/expression.py:160(evaluate)
+ 2159/747    0.001    0.000    0.003    0.000 nia/expression.py:47(complexity)
       479    0.000    0.000    0.003    0.000 nia/expression.py:50(__str__)
  1446/479    0.001    0.000    0.003    0.000 nia/expression.py:186(_render)
-     1153    0.001    0.000    0.002    0.000 site-packages/numpy/_core/fromnumeric.py:66(_wrapreduction)
- 2164/748    0.001    0.000    0.002    0.000 {built-in method builtins.sum}
+     1153    0.001    0.000    0.003    0.000 site-packages/numpy/_core/fromnumeric.py:66(_wrapreduction)
+ 2164/748    0.001    0.000    0.003    0.000 {built-in method builtins.sum}
       753    0.001    0.000    0.002    0.000 site-packages/numpy/_core/fromnumeric.py:2342(sum)
 ```
 
 ## NIA-Bench (all tasks)
 
 ```
-         4324946 function calls (4253246 primitive calls) in 3.991 seconds
+         6404180 function calls (6279802 primitive calls) in 5.739 seconds
 
    Ordered by: cumulative time
-   List reduced from 473 to 20 due to restriction <20>
+   List reduced from 655 to 20 due to restriction <20>
 
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
-        1    0.000    0.000    4.003    4.003 benchmarks/profile.py:75(_nia_bench_workload)
-        1    0.000    0.000    4.003    4.003 benchmarks/nia_bench.py:229(run_benchmark)
-        1    0.000    0.000    3.707    3.707 benchmarks/nia_bench.py:191(_exploration_task)
-        1    0.000    0.000    3.707    3.707 nia/exploration/active.py:75(select_experiment)
-        3    0.295    0.098    3.707    1.236 nia/exploration/active.py:29(mc_expected_information_gain)
-    12000    0.176    0.000    1.769    0.000 site-packages/scipy/special/_logsumexp.py:15(logsumexp)
-    24005    0.515    0.000    1.588    0.000 site-packages/scipy/stats/_distn_infrastructure.py:2093(logpdf)
-    12000    0.298    0.000    1.128    0.000 site-packages/scipy/special/_logsumexp.py:201(_logsumexp)
-    24030    0.107    0.000    0.567    0.000 site-packages/scipy/stats/_distn_infrastructure.py:613(argsreduce)
-    24000    0.014    0.000    0.313    0.000 site-packages/scipy/_external/array_api_extra/_lib/_at.py:362(set)
-    24000    0.120    0.000    0.299    0.000 site-packages/scipy/_external/array_api_extra/_lib/_at.py:224(_op)
-        4    0.054    0.014    0.270    0.067 nia/discovery/symbolic.py:147(symbolic_regression_candidates)
-        3    0.000    0.000    0.257    0.086 nia/discovery/symbolic.py:188(symbolic_regression)
-    24014    0.059    0.000    0.245    0.000 site-packages/numpy/lib/_stride_tricks_impl.py:588(broadcast_arrays)
-    51322    0.069    0.000    0.225    0.000 site-packages/numpy/_core/fromnumeric.py:86(_wrapreduction_any_all)
-    12000    0.068    0.000    0.222    0.000 site-packages/scipy/_lib/_array_api.py:548(xp_promote)
-   107497    0.194    0.000    0.194    0.000 {method 'reduce' of 'numpy.ufunc' objects}
-    41266    0.042    0.000    0.179    0.000 site-packages/numpy/_core/fromnumeric.py:2342(sum)
-    56094    0.073    0.000    0.178    0.000 site-packages/numpy/_core/fromnumeric.py:66(_wrapreduction)
-    24005    0.111    0.000    0.170    0.000 site-packages/scipy/stats/_distn_infrastructure.py:1040(_support_mask)
+        1    0.000    0.000    5.751    5.751 benchmarks/profile.py:75(_nia_bench_workload)
+        1    0.000    0.000    5.751    5.751 benchmarks/nia_bench.py:241(run_benchmark)
+        1    0.000    0.000    3.642    3.642 benchmarks/nia_bench.py:192(_exploration_task)
+        1    0.000    0.000    3.642    3.642 nia/exploration/active.py:75(select_experiment)
+        3    0.289    0.096    3.642    1.214 nia/exploration/active.py:29(mc_expected_information_gain)
+        1    0.000    0.000    1.802    1.802 benchmarks/nia_bench.py:230(_laws_task)
+        1    0.000    0.000    1.802    1.802 benchmarks/law_bench.py:190(run_law_bench)
+    12000    0.173    0.000    1.742    0.000 site-packages/scipy/special/_logsumexp.py:15(logsumexp)
+        4    0.000    0.000    1.616    0.404 nia/discovery/parametric.py:358(select_parametric)
+        4    0.000    0.000    1.616    0.404 nia/discovery/parametric.py:339(parametric_regression)
+       50    0.003    0.000    1.613    0.032 nia/discovery/parametric.py:285(fit_parametric_model)
+       50    0.000    0.000    1.596    0.032 site-packages/scipy/_lib/_util.py:650(inner)
+       50    0.002    0.000    1.595    0.032 site-packages/scipy/optimize/_lsq/least_squares.py:266(least_squares)
+       50    0.000    0.000    1.574    0.031 site-packages/scipy/optimize/_lsq/trf.py:113(trf)
+    24005    0.510    0.000    1.558    0.000 site-packages/scipy/stats/_distn_infrastructure.py:2093(logpdf)
+       12    0.098    0.008    1.513    0.126 site-packages/scipy/optimize/_lsq/trf.py:206(trf_bounds)
+    12000    0.295    0.000    1.112    0.000 site-packages/scipy/special/_logsumexp.py:201(_logsumexp)
+        1    0.000    0.000    1.046    1.046 benchmarks/law_bench.py:68(_ideal_gas)
+     3028    0.004    0.000    0.711    0.000 site-packages/scipy/optimize/_differentiable_functions.py:748(jac)
+     3028    0.006    0.000    0.686    0.000 site-packages/scipy/optimize/_differentiable_functions.py:711(_update_jac)
 ```
 
 ## Observations
@@ -196,8 +196,8 @@ locating hot paths, not for absolute performance claims.
   design grid with a Monte-Carlo expected-information-gain estimate;
   `scipy.stats.norm.logpdf` and `scipy.special.logsumexp` account for most
   of that time.
-- `symbolic_regression`, `MemoryStore.search` and both real-data
-  pipelines are small compared with the research loop at the current
-  grammar and dataset sizes.
+- `symbolic_regression`, `MemoryStore.search`, both real-data
+  pipelines, NIA-Bench and the law bench are small compared with the
+  research loop at the current grammar and dataset sizes.
 - The loop hot path is a candidate for vectorisation in Phase 5, but no
   semantic change is justified before a measured budget is missed.

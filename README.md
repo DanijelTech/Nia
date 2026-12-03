@@ -281,9 +281,9 @@ Priložena sta dva resnična dataseta z virom in citatom:
 
 ## NIA-Bench
 
-`benchmarks/nia_bench.py` je reproducibilni skeleton z **7 nalogami**:
-prediction, causality, intervention, calibration, transfer, exploration in
-real_data_trees. Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
+`benchmarks/nia_bench.py` je reproducibilni skeleton z **8 nalogami**:
+prediction, causality, intervention, calibration, transfer, exploration,
+real_data_trees in laws (5 referenčnih zakonov). Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
 strojno berljiv PASS/FAIL. Rezultat se zapiše v `benchmarks/nia_bench.json`;
 ukaz vrne ne-nič, če katera naloga pade.
 
@@ -292,15 +292,44 @@ python -m benchmarks.nia_bench
 python -m benchmarks.nia_bench --seed 0 --json
 ```
 
+## Večparametrska indukcija, enote in SINDy
+
+Faza 2 presega eno multiplikativno konstanto:
+
+- `nia/discovery/parametric.py` — omejena knjižnica interpretabilnih šablonov
+  (potenčni zakon, produkt potenc, eksponentna rast/razpad, sinusoida,
+  afina/kvadratna oblika, razmerje) z nelinearnim najmanjšimi kvadrati,
+  polno kovarianco parametrov, BIC in permutacijskim testom lažnih odkritij.
+- `nia/discovery/units.py` — sedemdimenzijska analiza enot; seštevanje zahteva
+  enake dimenzije, transcendentalne funkcije zahtevajo brezdimenzijski argument,
+  potence zahtevajo numerično konstanto.
+- `nia/discovery/sindy.py` — SINDy/STLSQ iz časovnih vrst; knjižnica
+  polinomov in `sin` členov, pretvorba v izvršljiv `ODEModel`.
+
+Pet referenčnih zakonov preverja `benchmarks/law_bench.py`:
+
+```bash
+python -m benchmarks.law_bench
+```
+
+| Zakon | Preverjanje |
+| --- | --- |
+| ideal gas | `P = k·T/V`, `k ≈ 8.314`, enote Pa |
+| Ohm | `I = a·V/R`, `a ≈ 1`, enote A |
+| Kepler | `T² = k·a³`, eksponent ≈ 3, enote s² |
+| exponential decay | `y = y0·exp(-k t)`, `y0 ≈ 3`, `k ≈ 0.7`, enote |
+| pendulum | SINDy: `θ' = ω`, `ω' = -(g/L)sin θ - c ω` |
+
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 117 testov, vključno s Hypothesis
+python -m pytest -q                  # 137 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
 python -m benchmarks.profile         # zapiše benchmarks/PROFILING.md
 python -m benchmarks.nia_bench       # zapiše benchmarks/nia_bench.json
+python -m benchmarks.law_bench       # zapiše benchmarks/law_bench.json
 ```
 
 CI (`.github/workflows/ci.yml`) izvaja pytest, pyflakes in mypy na Python
@@ -320,8 +349,10 @@ eksaktnost kontrafaktualne intervencije, serializacijo porazdelitev in
 d-separacijo na kanoničnih motivih. Podatkovni sloj (`tests/test_data.py`)
 pokriva shemo/enote, CSV/whitespace/Parquet/Arrow, register, leakage,
 adapterje ter oba resnična dataseta od začetka do konca. NIA-Bench
-(`tests/test_nia_bench.py`) preverja, da vseh 7 nalog ostane zelenih in da je
-poročilo deterministično ter JSON-varno.
+(`tests/test_nia_bench.py`) preverja, da vseh 8 nalog ostane zelenih in da je
+poročilo deterministično ter JSON-varno. Faza 2 je pokrita s
+`tests/test_units.py`, `tests/test_parametric.py`, `tests/test_sindy.py` in
+`tests/test_law_bench.py`.
 
 ## Razvojni plan
 
@@ -363,8 +394,17 @@ gotovost:
 - **Preprosta gramatika na resničnih podatkih.** Ista omejena simbolična
   gramatika se uporablja tudi na resničnih meritvah; na kompleksnih datasetih
   (npr. airfoil) lahko pošteno odpove. To je rezultat, ne skriti fallback.
-- **NIA-Bench.** To je skeleton z 7 nalogami, ne še javni benchmark z
+- **NIA-Bench.** To je skeleton z 8 nalogami, ne še javni benchmark z
   neodvisnimi zunanjimi datasetti in zgodovinskimi regresijskimi pragovi.
+- **Parametrična indukcija.** Faza 2 išče po omejeni knjižnici šablonov
+  (potence, produkti potenc, eksponentne, sinusoidne, afine/kvadratne in
+  razmerja), ne po poljubnem prostoru izrazov. Večparametrsko nelinearno
+  prilagajanje je lokalno in nima garancije globalnega optimuma.
+- **Enote.** Numerične konstante so pri analizi enot brezdimenzijske; parametri
+  morajo imeti eksplicitno deklarirane enote, sicer analiza ni smiselna.
+- **SINDy.** Odkritje ODE temelji na centralnih diferenčnih odvodih in izbrani
+  knjižnici (polinomi in `sin`). Na zelo šumnih, togih ali redkih časovnih
+  vrstah lahko odpove; rezultat je treba preveriti z neodvisno simulacijo.
 - **Pomen "razumevanja".** Trditev NIA je operacionalna: gradi izvršljive,
   ovržljive modele, ki podpirajo intervencije. Ne trdi zavesti, čutečnosti
   ali splošne inteligence.
@@ -393,7 +433,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 117 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 137 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -401,7 +441,10 @@ GitHubu potrdi celotno matriko.
 Faza 1 je izvedena kot prvi vertikalni rez na resničnih podatkih: shema/enote,
 CSV/Parquet/Arrow, register s provenance, leakage preverjanja, adapterji in
 podatkovni krog. Na `trees` krog odkrije `Volume ≈ a · Girth²`; na `airfoil`
-preprosta gramatika pošteno odpove. NIA-Bench skeleton pokriva 7 nalog in je
-del CI/preverjanja. Naslednja stopnja je Faza 2: večparametrska in dimenzijsko
-dosledna indukcija zakonov; to so razširitve, ne manjkajoči deli trenutnega
-postopka.
+preprosta gramatika pošteno odpove. NIA-Bench skeleton pokriva 8 nalog in je
+del CI/preverjanja.
+
+Faza 2 je izvedena: večparametrska indukcija, dimenzijska analiza, SINDy ODE
+in pet referenčnih zakonov (ideal gas, Ohm, Kepler, eksponentni razpad,
+nihalo). Naslednja stopnja je Faza 3: nelinearni SCM in kontrafaktuali; to so
+razširitve, ne manjkajoči deli trenutnega postopka.

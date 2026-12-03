@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 117 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 137 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -46,14 +46,16 @@ commita.
 - profiling harness in poročilo (`benchmarks/profile.py`,
   `benchmarks/PROFILING.md`),
 - ADR-0001 (`docs/adr/ADR-0001-baseline.md`),
-- NIA-Bench skeleton s 7 nalogami (`benchmarks/nia_bench.py`,
-  `benchmarks/nia_bench.json`).
+- NIA-Bench skeleton z 8 nalogami (`benchmarks/nia_bench.py`,
+  `benchmarks/nia_bench.json`) in 5 referenčnih zakonov
+  (`benchmarks/law_bench.py`, `benchmarks/law_bench.json`),
+- večparametrska parametrična regresija, dimenzijska analiza in SINDy
+  (`nia/discovery/parametric.py`, `units.py`, `sindy.py`, `selection.py`).
 
 ### 1.2 Kar še ne obstaja
 
 - zunanji znanstveni korpusi, samodejno nalaganje podatkov in fizični
   instrumenti,
-- večparametrska in dimenzijsko dosledna simbolična regresija,
 - nelinearni SCM in nelinearni kontrafaktuali,
 - pomnilnik in poizvedbe pri 5 TB ter sočasnem dostopu,
 - compiled jedra in GPU pospeševanje,
@@ -65,11 +67,11 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 117 passed |
-| Čas testov | ~34 s |
-| Koda `nia/` | ~6.242 vrstic |
-| Testi `tests/` | ~1.593 vrstic |
-| Benchmarki `benchmarks/` | ~600 vrstic |
+| Testi | 137 passed |
+| Čas testov | ~42 s |
+| Koda `nia/` | ~7.110 vrstic |
+| Testi `tests/` | ~1.855 vrstic |
+| Benchmarki `benchmarks/` | ~840 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
 | Krog `ideal_gas` | NIA* = 0.2542 |
@@ -155,9 +157,11 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** večparametrska simbolična regresija, dimenzijska analiza,
   enote, izbira razreda modela, odkrivanje ODE, invariantnost.
-- **Zdaj:** ena multiplikativna konstanta, omejena gramatika.
-- **Naprej:** več parametrov z nelinearnimi najmanjšimi kvadrati,
-  dimenzijske omejitve, SINDy-style odkrivanje ODE, negotovost parametrov.
+- **Zdaj:** ena multiplikativna konstanta plus večparametrska parametrična
+  regresija, dimenzijske omejitve, SINDy ODE, negotovost parametrov in
+  permutacijski nadzor lažnih odkritij.
+- **Naprej:** širša gramatika, SINDy z boljšimi knjižnicami in robustnejšimi
+  odvodi, večja dimenzijska pokritost.
 - **Izhod:** obnovljeni referenčni zakoni (Kepler, nihalo, eksponentni
   razpad, idealni plin, Ohm) znotraj toleranc; nadzor lažnih odkritij.
 
@@ -211,7 +215,7 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 - **Obseg:** benchmark suite, referenčne resnice, metrike, regresijski
   testi, zunanji dataseti.
 - **Zdaj:** testi po slojih, dve sintetični domeni, real-data slice in
-  NIA-Bench skeleton (7 nalog).
+  NIA-Bench skeleton (8 nalog).
 - **Naprej:** razširitev NIA-Bench v1 (več domen, zunanji dataseti,
   regresijski pragovi, javno reproducibilno poročilo).
 - **Izhod:** javno ponovljiv benchmark; brez izbiranja ugodnih primerov.
@@ -280,8 +284,8 @@ sintetičnih domenah.
 - [x] Dva resnična dataseta od začetka do konca: `trees` (uspeh) in `airfoil`
   (pošten neuspeh preproste gramatike); indukcija, falsifikacija, kalibracija,
   poročilo.
-- [x] NIA-Bench skeleton z 7 nalogami (prediction, causality, intervention,
-  calibration, transfer, exploration, real_data_trees).
+- [x] NIA-Bench skeleton z 8 nalogami (prediction, causality, intervention,
+  calibration, transfer, exploration, real_data_trees, laws).
 - [x] Posodobljeni README/ARCHITECTURE/DEVELOPMENT_PLAN/AGENTS.
 
 **Izhodni pogoj:**
@@ -297,21 +301,29 @@ sintetičnih domenah.
 
 ### Faza 2 — Bogatejša indukcija zakonov (7 tednov)
 
+**Status:** izvedeno.
+
 **Cilj:** preseči eno multiplikativno konstanto in omejeno gramatiko.
 
 **Dobavnine:**
-- Večparametrska simbolična regresija z nelinearnim prilagajanjem.
-- Dimenzijska analiza in omejitve enot.
-- Izbira razreda modela (algebraični, ODE, SCM).
-- SINDy-style odkrivanje ODE iz časovnih vrst.
-- Benchmark zakoni: Kepler, nihalo, eksponentni razpad, idealni plin, Ohm.
-- Nadzor lažnih odkritij in negotovost parametrov.
+- [x] Večparametrska simbolična regresija z nelinearnim prilagajanjem
+  (`nia/discovery/parametric.py`).
+- [x] Dimenzijska analiza in omejitve enot (`nia/discovery/units.py`).
+- [x] Izbira razreda modela (algebraični, ODE, SCM)
+  (`nia/discovery/selection.py`).
+- [x] SINDy-style odkrivanje ODE iz časovnih vrst
+  (`nia/discovery/sindy.py`).
+- [x] Benchmark zakoni: Kepler, nihalo, eksponentni razpad, idealni plin, Ohm
+  (`benchmarks/law_bench.py`; 5/5).
+- [x] Nadzor lažnih odkritij (permutacijski test) in negotovost parametrov
+  (polna kovarianca, 3σ test).
 
 **Izhodni pogoj:**
-- Vsi benchmark zakoni obnovljeni znotraj dogovorjenih toleranc.
-- Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah.
-- Negotovost parametrov kalibrirana.
-- Brez regresije na obstoječih 117 testih.
+- Vsi benchmark zakoni obnovljeni znotraj dogovorjenih toleranc — *5/5.*
+- Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah — *permutacijski
+  test na šumu vrne guard=False.*
+- Negotovost parametrov kalibrirana — *3σ test pokrije resnične parametre.*
+- Brez regresije na obstoječih 117 testih — *zdaj 137 testov, vsi zeleni.*
 
 **Odvisnosti:** Faza 1, W3, W9.
 
@@ -471,7 +483,7 @@ Prioritete: **P0** = nujno za prvi vertikalni rez; **P1** = nujno za
 avtonomni sistem; **P2** = optimizacija in utrjevanje.
 
 **Stanje:** P0-01–P0-05 so zaključeni v Fazi 0. P0-06–P0-10 so zaključeni v
-Fazi 1.
+Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2.
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -560,7 +572,7 @@ preostala zunanja potrditev.
 - Property testi zeleni — *izpolnjeno.*
 - Baseline JSON je shranjen in ponovljiv — *izpolnjeno.*
 - ADR-0001 je zaključen — *izpolnjeno.*
-- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 117 testov.*
+- Nobena obstoječa funkcija ni oslabljena — *izpolnjeno; 137 testov.*
 
 ## 12. Povezave
 

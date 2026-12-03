@@ -6,7 +6,7 @@ executable component:
 
 * :mod:`nia.core`          - mechanisms, evidence, mechanism network
 * :mod:`nia.causal`        - structural causal models, interventions, discovery
-* :mod:`nia.discovery`     - invariance detection and symbolic regression
+* :mod:`nia.discovery`     - invariance, symbolic/parametric regression, units, SINDy
 * :mod:`nia.models`        - Bayesian linear and ODE dynamical models
 * :mod:`nia.exploration`   - hypotheses and active experiment design
 * :mod:`nia.metacognition` - calibration, novelty, uncertainty decomposition

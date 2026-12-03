@@ -1,0 +1,99 @@
+{
+  "seed": 0,
+  "summary": {
+    "failed": 0,
+    "pass_rate": 1.0,
+    "passed": 5,
+    "total": 5
+  },
+  "tasks": [
+    {
+      "details": {
+        "expression": "(p0 mul (T div V))",
+        "p0": 8.314,
+        "unit_consistent": true
+      },
+      "metric": "r2",
+      "name": "ideal_gas",
+      "passed": true,
+      "threshold": 0.999,
+      "value": 1.0
+    },
+    {
+      "details": {
+        "expression": "(p0 mul (V div R))",
+        "p0": 1.0,
+        "unit_consistent": true
+      },
+      "metric": "r2",
+      "name": "ohm",
+      "passed": true,
+      "threshold": 0.999,
+      "value": 1.0
+    },
+    {
+      "details": {
+        "expression": "(p0 mul (a pow p1))",
+        "p0": 7.535088646281677e-21,
+        "r2": 1.0,
+        "unit_consistent": true
+      },
+      "metric": "exponent",
+      "name": "kepler",
+      "passed": true,
+      "threshold": 3.0,
+      "value": 3.000000000000001
+    },
+    {
+      "details": {
+        "expression": "(p0 mul exp((p1 mul t)))",
+        "p0": 3.0000001052913348,
+        "r2": 0.9999999999982736,
+        "unit_consistent": true
+      },
+      "metric": "rate",
+      "name": "exponential_decay",
+      "passed": true,
+      "threshold": 0.7,
+      "value": 0.7000000253051571
+    },
+    {
+      "details": {
+        "coefficients": [
+          [
+            0.0,
+            0.0,
+            0.9979185080804276,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            -0.19717514901131536,
+            0.0,
+            0.0,
+            0.0,
+            -9.780861461612949,
+            0.0
+          ]
+        ],
+        "omega_damping": -0.19717514901131536,
+        "omega_sin": -9.780861461612949,
+        "r2": {
+          "omega": 0.9999074099054136,
+          "theta": 0.9994496027841487
+        },
+        "theta_omega": 0.9979185080804276
+      },
+      "metric": "min_r2",
+      "name": "pendulum",
+      "passed": true,
+      "threshold": 0.99,
+      "value": 0.9994496027841487
+    }
+  ]
+}

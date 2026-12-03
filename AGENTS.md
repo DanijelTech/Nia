@@ -27,7 +27,8 @@ python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
 python -m benchmarks.run            # baseline JSON
 python -m benchmarks.profile        # profiling report
-python -m benchmarks.nia_bench      # 7-task NIA-Bench skeleton
+python -m benchmarks.nia_bench      # 8-task NIA-Bench skeleton
+python -m benchmarks.law_bench      # 5 reference-law tasks
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -44,7 +45,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/causal/` — `CausalGraph` (d-separation, backdoor sets), `LinearGaussianSCM`
   (do, counterfactuals), `pc_algorithm`.
 - `nia/discovery/` — `invariant_causal_prediction`, `symbolic_regression`,
-  `refit_symbolic_model`, `classify_form`.
+  `refit_symbolic_model`, `classify_form`, multi-parameter `parametric.py`,
+  dimensional analysis `units.py` and SINDy `sindy.py`.
 - `nia/models/` — `BayesianLinearRegression`, `ODEModel`.
 - `nia/exploration/` — `HypothesisSet`, expected information gain, design.
 - `nia/metacognition/` — calibration, conformal prediction, novelty, conflict.
@@ -60,8 +62,10 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   is the committed baseline artefact.
 - `benchmarks/profile.py` — cProfile harness; `benchmarks/PROFILING.md` is the
   committed profiling artefact.
-- `benchmarks/nia_bench.py` — 7-task NIA-Bench skeleton;
+- `benchmarks/nia_bench.py` — 8-task NIA-Bench skeleton;
   `benchmarks/nia_bench.json` is the committed result artefact.
+- `benchmarks/law_bench.py` — five reference-law tasks;
+  `benchmarks/law_bench.json` is the committed result artefact.
 - `docs/ARCHITECTURE.md` — vision-to-code map and formal definitions.
 - `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
   milestones, backlog, risks, first sprint).
@@ -167,8 +171,12 @@ on Python 3.11–3.13; Hypothesis property tests cover four core invariants; the
 baseline benchmark and profiling artefacts live in `benchmarks/`.
 
 NIA-Bench (`benchmarks/nia_bench.py`) runs prediction, causality,
-intervention, calibration, transfer, exploration and real-data tasks; a failing
-task exits non-zero.
+intervention, calibration, transfer, exploration, real-data and law tasks; a
+failing task exits non-zero.
+
+Phase 2 adds multi-parameter parametric regression, dimensional analysis and
+SINDy ODE discovery.  The five reference laws (ideal gas, Ohm, Kepler,
+exponential decay, pendulum) are checked by `benchmarks/law_bench.py`.
 
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
@@ -210,6 +218,15 @@ harder dataset where the simple grammar honestly fails the tolerance.
   citation in `README.md`; never replace them with synthetic data.
 - NIA-Bench thresholds are part of the contract. Do not loosen a threshold to
   hide a regression; change it only with a documented measurement reason.
+- `nia.discovery.parametric` searches a bounded template library, not an
+  arbitrary expression space.  Add a template only with a test and a stated
+  physical motivation.
+- `nia.discovery.units` treats numeric constants as dimensionless; parameter
+  units must be supplied explicitly.  Do not weaken the dimensional checks to
+  make an inconsistent law pass.
+- `nia.discovery.sindy` uses central-difference derivatives and the selected
+  library.  Validate discovered ODEs by independent simulation; do not treat a
+  low STLSQ residual as proof of the true ODE.
 - `CausalGraph.is_valid_adjustment` removes edges **out of** the cause before
   d-separation. This is the backdoor criterion, not the front-door criterion.
 - `pc_algorithm` returns a `PDAG`. Undirected edges are genuine ambiguity; do
@@ -280,3 +297,7 @@ ODE fitting path stays wired and testable.
 | property invariants | `tests/test_properties.py` |
 | real data layer | `tests/test_data.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
+| units | `tests/test_units.py` |
+| parametric regression | `tests/test_parametric.py` |
+| SINDy | `tests/test_sindy.py` |
+| law bench | `tests/test_law_bench.py` |
