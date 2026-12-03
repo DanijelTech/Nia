@@ -443,9 +443,15 @@ python -m pytest -q
 python -m nia.supervise --allow-external --duration 7d
 ```
 
-Trajanje izbereš z `--duration`: `1h`, `6h`, `1d`, `7d`. Rast razumevanja
-spremljaš v logu (`understanding: mechanisms=... evidence=... predictions=...`)
-in z `python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite`.
+Trajanje izbereš z `--duration`: `1h`, `6h`, `1d`, `7d`. Vsak cikel izpiše
+vsak korak (`step 1: derive_predictions -> ...`) in nato `understanding:`
+snapshot. Podrobnosti mehanizmov in zadnje dogodke prikaže
+`python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite`.
+
+Trije vgrajeni viri so **seme, ne meja**. Privzeto `--multi-target` poskusi
+vsak merjeni stolpec kot cilj, zato en vir rodi več mehanizmov. Za poljubno
+novo domeno uporabi JSON manifest, npr.
+`--source-config deploy/sources.example.json`; manifest je podatek, ne koda.
 
 Za neprekinjeno delovanje pod systemd:
 

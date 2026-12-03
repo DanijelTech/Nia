@@ -391,6 +391,14 @@ def test_real_data_pipeline_reports_failure_on_hard_dataset():
     assert result.terms["prediction"] > 0.5
 
 
+def test_pipeline_rejects_a_constant_only_model():
+    x = np.linspace(0.0, 10.0, 30)
+    y = np.full_like(x, 5.0)
+    dataset = Dataset("toy", _toy_schema(), {"x": x, "y": y})
+    with pytest.raises(RuntimeError, match="constant"):
+        DataResearchPipeline(dataset, rng=np.random.default_rng(0)).run()
+
+
 def test_pipeline_correlation_threshold_is_explicit():
     x = np.linspace(0.0, 10.0, 100)
     y = 2.0 * x + 0.2 * np.sin(np.arange(100) * 1.7)

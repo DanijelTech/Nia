@@ -1,0 +1,32 @@
+{
+  "sources": [
+    {
+      "name": "example_csv",
+      "url": "https://data.example.org/measurements.csv",
+      "license": "CC BY 4.0",
+      "citation": "Example structured measurements; replace with the real source.",
+      "format_suffix": ".csv",
+      "layout": {
+        "delimiter": ",",
+        "header_prefix": "time,",
+        "strip_header_units": true,
+        "header_renames": {
+          "temperature_2m": "T2M",
+          "relative_humidity_2m": "RH2M"
+        },
+        "keep_columns": ["T2M", "RH2M"],
+        "missing_values": ["", "-999"]
+      },
+      "schema": {
+        "name": "example_csv",
+        "target": "T2M",
+        "columns": [
+          {"name": "T2M", "unit": "degC", "role": "target",
+           "minimum": -90.0, "maximum": 60.0},
+          {"name": "RH2M", "unit": "%", "role": "input",
+           "minimum": 0.0, "maximum": 100.0}
+        ]
+      }
+    }
+  ]
+}

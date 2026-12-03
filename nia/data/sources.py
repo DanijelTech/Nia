@@ -11,10 +11,12 @@ unknown parameter: an unsupported name raises.
 """
 from __future__ import annotations
 
+import json
 import urllib.parse
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from .io import CsvLayout
@@ -117,6 +119,10 @@ class SourceRegistry:
         if not self._sources:
             raise ValueError("registry needs at least one source")
 
+    @classmethod
+    def from_manifest(cls, path: str | Path) -> "SourceRegistry":
+        return cls(load_source_manifest(path))
+
     def names(self) -> list[str]:
         return sorted(self._sources)
 
@@ -145,6 +151,105 @@ class SourceRegistry:
             source.url, source.schema, source.policy(),
             transport=transport, layout=source.layout,
             suffix=source.format_suffix)
+
+
+def _layout_from_dict(data: Mapping[str, Any]) -> CsvLayout:
+    values = dict(data)
+    if "missing_values" in values:
+        values["missing_values"] = frozenset(
+            str(value) for value in values["missing_values"])
+    if "column_patterns" in values:
+        values["column_patterns"] = tuple(
+            tuple(pair) for pair in values["column_patterns"])
+    if "keep_columns" in values:
+        values["keep_columns"] = tuple(values["keep_columns"])
+    return CsvLayout(**values)
+
+
+def load_source_manifest(path: str | Path) -> list[RemoteSource]:
+    """Load arbitrary structured sources from a JSON manifest.
+
+    The manifest is data, not code.  Each entry declares its URL, schema,
+    units, licence, citation and text layout, so adding a new domain does not
+    require changing the engine.
+    """
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    entries = raw.get("sources")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("manifest must contain a non-empty 'sources' list")
+    sources: list[RemoteSource] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("each manifest source must be an object")
+        schema = DatasetSchema.from_dict(entry["schema"])
+        layout_data = entry.get("layout")
+        layout = (_layout_from_dict(layout_data)
+                  if isinstance(layout_data, dict) else None)
+        sources.append(RemoteSource(
+            name=str(entry["name"]),
+            url=str(entry["url"]),
+            schema=schema,
+            license=str(entry["license"]),
+            citation=str(entry["citation"]),
+            layout=layout,
+            format_suffix=(None if entry.get("format_suffix") is None
+                           else str(entry["format_suffix"])),
+            max_bytes=int(entry.get("max_bytes", DEFAULT_MAX_BYTES)),
+            description=str(entry.get("description", "")),
+        ))
+    return sources
+
+
+def retarget_source(source: RemoteSource, target: str) -> RemoteSource:
+    """Derive a source whose target is another measured column."""
+    available = [column.name for column in source.schema.columns
+                 if column.role in {"input", "target"}]
+    if target not in available:
+        raise ValueError(f"target {target!r} is not a measured column")
+    columns = []
+    for column in source.schema.columns:
+        if column.role in {"context", "time"}:
+            columns.append(column)
+        else:
+            columns.append(ColumnSpec(
+                column.name, column.unit,
+                role="target" if column.name == target else "input",
+                minimum=column.minimum, maximum=column.maximum,
+                allow_nonfinite=column.allow_nonfinite))
+    schema = DatasetSchema(
+        name=f"{source.schema.name}__{target}",
+        columns=columns,
+        target=target,
+        description=source.schema.description,
+        source=source.schema.source,
+        license=source.schema.license,
+        citation=source.schema.citation,
+        metadata=dict(source.schema.metadata),
+    )
+    return RemoteSource(
+        name=f"{source.name}__{target}",
+        url=source.url,
+        schema=schema,
+        license=source.license,
+        citation=source.citation,
+        layout=source.layout,
+        format_suffix=source.format_suffix,
+        max_bytes=source.max_bytes,
+        description=f"{source.description} [target={target}]",
+    )
+
+
+def retarget_sources(source: RemoteSource,
+                     targets: Iterable[str] | None = None) -> list[RemoteSource]:
+    available = [column.name for column in source.schema.columns
+                 if column.role in {"input", "target"}]
+    selected = list(available if targets is None else targets)
+    if not selected:
+        raise ValueError("at least one target is required")
+    for target in selected:
+        if target not in available:
+            raise ValueError(f"target {target!r} is not a measured column")
+    return [retarget_source(source, target) for target in selected]
 
 
 def _validate_date(value: str, label: str) -> None:

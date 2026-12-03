@@ -161,6 +161,23 @@ class Supervisor:
                     cycles, result.completed, result.blocked,
                     result.needs_review, result.cancelled, result.recovered,
                     result.queued_remaining)
+                if result.steps:
+                    for index, step in enumerate(result.steps, 1):
+                        evidence = (f" | evidence={step['evidence_id']}"
+                                    if step.get("evidence_id") else "")
+                        logger.info(
+                            "  step %d: %s -> %s: %s (%s) | %s%s",
+                            index, step.get("kind", "?"),
+                            step.get("target", "?"), step.get("status", "?"),
+                            "approved" if step.get("approved", True)
+                            else "denied",
+                            step.get("summary", ""), evidence)
+                        logger.debug("    rationale: %s",
+                                     step.get("rationale", ""))
+                        if step.get("outcome") is not None:
+                            logger.debug("    outcome: %s", step["outcome"])
+                else:
+                    logger.info("  no steps executed (queue empty)")
                 network = getattr(self.scheduler, "network", None)
                 memory = getattr(self.scheduler, "memory", None)
                 if memory is not None:

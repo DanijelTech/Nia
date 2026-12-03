@@ -6,7 +6,7 @@ from .adapters import (
     RemoteDatasetAdapter,
     SimulationAdapter,
 )
-from .bootstrap import bootstrap_from_source
+from .bootstrap import bootstrap_from_source, bootstrap_targets_from_source
 from .crosscheck import transfer_error
 from .dataset import Dataset
 from .io import (
@@ -46,16 +46,19 @@ from .schema import ColumnSpec, DatasetSchema
 from .sources import (
     RemoteSource,
     SourceRegistry,
+    load_source_manifest,
     nasa_power_daily_source,
     open_meteo_archive_source,
+    retarget_source,
+    retarget_sources,
     usgs_water_source,
 )
 
 __all__ = [
     "CallableExperimentAdapter", "ExperimentAdapter", "HistoricalDatasetAdapter",
     "RemoteDatasetAdapter", "SimulationAdapter", "Dataset",
-    "bootstrap_from_source", "transfer_error", "read_arrow",
-    "read_csv", "read_dataset",
+    "bootstrap_from_source", "bootstrap_targets_from_source",
+    "transfer_error", "read_arrow", "read_csv", "read_dataset",
     "read_parquet", "read_whitespace", "LeakageFinding", "LeakageReport",
     "check_perfect_correlation", "check_schema_leakage", "check_temporal_leakage",
     "run_leakage_checks", "DataResearchPipeline", "DataResearchResult",
@@ -65,6 +68,7 @@ __all__ = [
     "HttpClientTransport", "HttpTransport", "RemoteDataset",
     "RemoteFetchError", "RemotePolicy", "RemoteSnapshot", "fetch_dataset",
     "validate_url", "CsvLayout", "read_delimited", "RemoteSource",
-    "SourceRegistry", "nasa_power_daily_source", "open_meteo_archive_source",
-    "usgs_water_source",
+    "SourceRegistry", "load_source_manifest", "retarget_source",
+    "retarget_sources", "nasa_power_daily_source",
+    "open_meteo_archive_source", "usgs_water_source",
 ]

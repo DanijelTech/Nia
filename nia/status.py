@@ -19,6 +19,8 @@ def main(argv: list[str] | None = None) -> int:
                         default=Path("nia_memory.sqlite"))
     parser.add_argument("--journal", type=Path,
                         default=Path("nia_journal.sqlite"))
+    parser.add_argument("--events", type=int, default=50,
+                        help="number of recent journal events to show")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
@@ -37,6 +39,8 @@ def main(argv: list[str] | None = None) -> int:
             "completed_tasks": stats["completed_tasks"],
             "queue": journal.queue_stats(),
         }
+        payload["recent_events"] = [
+            event.to_dict() for event in journal.recent_events(args.events)]
         journal.close()
 
     if args.json:
@@ -58,6 +62,37 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  domains: {payload['domains']}")
     if "journal" in payload:
         print(f"  journal: {payload['journal']}")
+    print()
+    print("mechanisms:")
+    for detail in payload["mechanism_details"]:
+        print(f"  - {detail['id']} [{detail['status']}] "
+              f"domain={detail['domain']}")
+        for law in detail["laws"]:
+            for output, expression in law["expressions"].items():
+                print(f"      {output} = {expression}")
+            if law["parameters"]:
+                rendered = ", ".join(
+                    f"{name}={value['mean']:.6g}±{value['std']:.3g}"
+                    for name, value in law["parameters"].items())
+                print(f"      parameters: {rendered}")
+        if detail["validity_conditions"]:
+            print(f"      validity: {detail['validity_conditions']}")
+        print(f"      evidence: {len(detail['evidence_ids'])} item(s)")
+        if detail["predictions"]:
+            predictions = ", ".join(
+                f"{prediction['status']}:{prediction['statement']}"
+                for prediction in detail["predictions"])
+            print(f"      predictions: {predictions}")
+        if detail["limitations"]:
+            print(f"      limitations: {detail['limitations']}")
+    recent = payload.get("recent_events", [])
+    if recent:
+        print()
+        print("recent events:")
+        for event in recent:
+            target = event["target"] or ""
+            print(f"  {event['timestamp']} {event['kind']} "
+                  f"{event['status']} {target} | {event['detail']}")
     return 0
 
 

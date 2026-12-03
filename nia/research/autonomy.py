@@ -120,6 +120,14 @@ class ResearchJournal:
             timestamp=timestamp, kind=kind, task_id=task_id, target=target,
             status=status, detail=detail, payload=dict(payload or {}))
 
+    @staticmethod
+    def _row_to_event(row: sqlite3.Row) -> AuditEvent:
+        return AuditEvent(
+            event_id=row["event_id"], timestamp=row["timestamp"],
+            kind=row["kind"], task_id=row["task_id"], target=row["target"],
+            status=row["status"], detail=row["detail"],
+            payload=json.loads(row["payload"]))
+
     def events(self, limit: int | None = None) -> list[AuditEvent]:
         sql = "SELECT * FROM events ORDER BY event_id"
         args: tuple[Any, ...] = ()
@@ -128,14 +136,17 @@ class ResearchJournal:
                 raise ValueError("limit must be non-negative")
             sql += " LIMIT ?"
             args = (limit,)
-        return [
-            AuditEvent(
-                event_id=row["event_id"], timestamp=row["timestamp"],
-                kind=row["kind"], task_id=row["task_id"], target=row["target"],
-                status=row["status"], detail=row["detail"],
-                payload=json.loads(row["payload"]))
-            for row in self._conn.execute(sql, args)
-        ]
+        return [self._row_to_event(row)
+                for row in self._conn.execute(sql, args)]
+
+    def recent_events(self, limit: int = 20) -> list[AuditEvent]:
+        """Return the newest ``limit`` events in chronological order."""
+        if limit < 0:
+            raise ValueError("limit must be non-negative")
+        rows = self._conn.execute(
+            "SELECT * FROM events ORDER BY event_id DESC LIMIT ?",
+            (limit,)).fetchall()
+        return [self._row_to_event(row) for row in reversed(rows)]
 
     def mark_completed(self, task_id: str, status: str, summary: str,
                        payload: dict[str, Any] | None = None) -> None:

@@ -1,3 +1,4 @@
+import json
 import urllib.parse
 from typing import Any
 
@@ -13,8 +14,10 @@ from nia.data import (
 from nia.data.io import CsvLayout
 from nia.data.sources import (
     RemoteSource,
+    load_source_manifest,
     nasa_power_daily_source,
     open_meteo_archive_source,
+    retarget_source,
     usgs_water_source,
 )
 
@@ -176,6 +179,60 @@ def test_usgs_source_rejects_invalid_parameters():
         usgs_water_source(parameter_codes=("00065", "00065"))
     with pytest.raises(ValueError):
         usgs_water_source(period="7D")
+
+
+def test_retarget_source_changes_only_the_target_role():
+    source = RemoteSource(
+        name="toy",
+        url="https://data.example.org/toy.csv",
+        schema=DatasetSchema(
+            name="toy", target="y",
+            columns=[ColumnSpec("x", "m", "input"),
+                     ColumnSpec("y", "m", "target"),
+                     ColumnSpec("z", "m", "input")]),
+        license="test",
+        citation="test",
+        layout=CsvLayout())
+    derived = retarget_source(source, "z")
+    assert derived.name == "toy__z"
+    assert derived.schema.name == "toy__z"
+    assert derived.schema.target == "z"
+    assert derived.schema.column("z").role == "target"
+    assert derived.schema.column("y").role == "input"
+    assert derived.url == source.url
+    assert derived.license == source.license
+
+
+def test_load_source_manifest_declares_arbitrary_sources(tmp_path):
+    manifest = {
+        "sources": [{
+            "name": "toy",
+            "url": "https://data.example.org/toy.csv",
+            "license": "test",
+            "citation": "test",
+            "schema": {
+                "name": "toy",
+                "target": "y",
+                "columns": [
+                    {"name": "x", "unit": "m", "role": "input",
+                     "minimum": 0.0, "maximum": 10.0},
+                    {"name": "y", "unit": "m", "role": "target"},
+                ],
+            },
+            "layout": {"missing_values": ["-999"],
+                       "keep_columns": ["x", "y"]},
+        }],
+    }
+    path = tmp_path / "sources.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    sources = load_source_manifest(path)
+    assert len(sources) == 1
+    source = sources[0]
+    assert source.name == "toy"
+    assert source.schema.target == "y"
+    assert source.layout is not None
+    assert source.layout.missing_values == frozenset({"-999"})
+    assert source.layout.keep_columns == ("x", "y")
 
 
 def test_remote_dataset_adapter_fetches_lazily_and_refreshes():

@@ -99,8 +99,9 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/status.py` — read-only CLI that prints mechanisms, evidence, prediction
   outcomes and mean parameter uncertainty from a memory/journal pair.
 - `deploy/` — production install (`install.sh`), systemd unit and wrapper
-  (`nia-supervisor.service`, `run-supervisor.sh`), start/stop/status scripts
-  and an optional logrotate policy.
+  (`nia-supervisor.service`, `run-supervisor.sh`), start/stop/status scripts,
+  an optional logrotate policy and a source-manifest example
+  (`sources.example.json`).
 - `Dockerfile`, `docker-compose.yml`, `Makefile` — container and local
   production entry points.
 - `docs/PRODUCTION.md` — all installation, run, monitoring and recovery
@@ -109,10 +110,11 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
   with `CsvLayout`, bounded remote acquisition (`remote.py`), allowlisted
-  source registry (`sources.py`), remote bootstrap (`bootstrap.py`),
-  cross-source transfer (`crosscheck.py`), SQLite registry, leakage checks,
-  experiment adapters and the data-only research pipeline; bundled real data
-  lives in `nia/data/files/`.
+  source registry with JSON manifests and multi-target retargeting
+  (`sources.py`), remote bootstrap (`bootstrap.py`), cross-source transfer
+  (`crosscheck.py`), SQLite registry, leakage checks, experiment adapters and
+  the data-only research pipeline; bundled real data lives in
+  `nia/data/files/`.
 - `benchmarks/run.py` — deterministic baseline harness; `benchmarks/baseline.json`
   is the committed baseline artefact; `--check` compares functional metrics
   against it and fails on drift.  `benchmarks/budgets.json` holds an explicit
@@ -333,6 +335,14 @@ harder dataset where the simple grammar honestly fails the tolerance.
   `observe` performs the fetch.  `RemoteSourceResolver` matches a mechanism to
   a source by covering its inputs and target; it never gathers evidence from an
   unrelated schema.  `refresh_all()` invalidates snapshots for the next cycle.
+- `retarget_sources` derives one schema per measured target; the CLI default
+  `--multi-target` bootstraps every measured column, so one source can yield
+  many mechanisms.  A target whose only admissible model is constant raises
+  "symbolic regression found only constant models"; it is never turned into a
+  fake mechanism.  `--single-target` restores one target per source.
+- `--source-config` loads `RemoteSource` declarations from a JSON manifest;
+  the manifest is data, not engine code.  Derived sources are added to the
+  registry so the resolver can gather evidence for every target.
 - `ResearchAgenda` requests fresh evidence only after
   `evidence_max_age_seconds`; the question carries a stable `stale_bucket`, not
   a per-call timestamp, so the scheduler does not enqueue endless duplicates.
@@ -346,10 +356,12 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `--log-file` uses a rotating handler (10 MiB × 5 by default); do not combine
   it with the optional logrotate policy on the same file.
 - `--duration` accepts `m`, `h` and `d` (`30m`, `1h`, `6h`, `1d`, `7d`);
-  `--days` is the legacy alternative.  The supervisor logs a read-only
-  `understanding:` snapshot after every cycle, and `nia.status` prints the same
-  fields on demand.  Neither is a progress score; falsification remains the
-  gate.
+  `--days` is the legacy alternative.  The supervisor logs every scheduler
+  step, then a read-only `understanding:` snapshot; `nia.status` prints the
+  aggregate, each mechanism's law/parameters/validity/evidence/predictions and
+  the newest journal events (`--events`, default 50).  Neither is a progress
+  score; falsification remains the gate.  `--log-level DEBUG` adds each step's
+  rationale and full outcome.
 - Do not add browser automation, HTML scraping or a headless login.  NIA reads
   structured APIs and files over direct HTTPS; a source that needs a browser is
   not an acceptable evidence source.

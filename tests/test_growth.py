@@ -48,6 +48,11 @@ def test_understanding_snapshot_counts_mechanisms_evidence_and_predictions():
     assert snapshot.mean_parameter_relative_uncertainty is not None
     assert snapshot.domains == {"toy": 1}
     assert snapshot.to_dict()["mechanisms"] == 1
+    detail = snapshot.mechanism_details[0]
+    assert detail["id"] == "toy_mechanism"
+    assert detail["laws"][0]["expressions"]["y"] == "(a mul x)"
+    assert detail["laws"][0]["parameters"]["a"]["mean"] == 2.0
+    assert detail["predictions"][0]["status"] == "untested"
 
 
 def test_understanding_snapshot_can_rebuild_from_memory():
@@ -65,13 +70,17 @@ def test_status_cli_reports_a_snapshot(tmp_path, capsys):
     memory = MemoryStore(memory_path)
     memory.put_mechanism(_mechanism(), tier=3)
     journal = ResearchJournal(journal_path)
+    journal.record("approval", "task_1", "toy_mechanism", "approved", "ok", {})
     journal.close()
 
     assert status_main([
         "--memory", str(memory_path),
         "--journal", str(journal_path),
+        "--events", "5",
         "--json",
     ]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["mechanisms"] == 1
-    assert payload["journal"]["events"] == 0
+    assert payload["journal"]["events"] == 1
+    assert payload["mechanism_details"][0]["id"] == "toy_mechanism"
+    assert payload["recent_events"][0]["kind"] == "approval"

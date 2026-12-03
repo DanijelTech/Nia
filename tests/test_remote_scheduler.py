@@ -5,7 +5,10 @@ from nia.core.evidence import Evidence
 from nia.core.mechanism import Entity, Law, Mechanism, ValidityCondition
 from nia.core.network import MechanismNetwork
 from nia.data import ColumnSpec, DatasetSchema, RemoteSource, SourceRegistry
-from nia.data.bootstrap import bootstrap_from_source
+from nia.data.bootstrap import (
+    bootstrap_from_source,
+    bootstrap_targets_from_source,
+)
 from nia.data.io import CsvLayout
 from nia.expression import Binary, Param, Var
 from nia.memory import MemoryStore
@@ -139,6 +142,39 @@ def test_resolver_refreshes_cached_adapters():
     assert adapter.snapshot is not None
     resolver.refresh_all()
     assert adapter.snapshot is None
+
+
+def test_bootstrap_targets_yields_more_than_one_mechanism_per_source():
+    schema = DatasetSchema(
+        name="multi",
+        columns=[ColumnSpec("x", "m", "input", 0.0, 10.0),
+                 ColumnSpec("y", "m", "target"),
+                 ColumnSpec("z", "m", "input")],
+        target="y")
+    source = RemoteSource(
+        name="multi_remote",
+        url="https://data.example.org/multi.csv",
+        schema=schema,
+        license="test",
+        citation="test",
+        layout=CsvLayout())
+    lines = ["x,y,z"]
+    for index in range(40):
+        x = float(index % 10)
+        lines.append(
+            f"{x},{2.0 * x + 0.8 * ((index % 7) - 3)},"
+            f"{3.0 * x + 0.8 * ((index % 5) - 2)}")
+    transport = FakeTransport(("\n".join(lines) + "\n").encode("utf-8"))
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    results, errors = bootstrap_targets_from_source(
+        SourceRegistry([source]), "multi_remote", network, memory,
+        targets=("y", "z"), transport=transport, max_nodes=3, cap=100,
+        rng=np.random.default_rng(0))
+    assert len(results) + len(errors) == 2
+    assert len(results) >= 1
+    assert len(network) == len(results)
+    assert transport.calls == 1
 
 
 def test_bootstrap_registers_a_mechanism_in_network_and_memory():

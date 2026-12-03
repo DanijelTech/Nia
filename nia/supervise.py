@@ -30,8 +30,11 @@ from .data import (
     RemoteSource,
     SourceRegistry,
     bootstrap_from_source,
+    bootstrap_targets_from_source,
+    load_source_manifest,
     nasa_power_daily_source,
     open_meteo_archive_source,
+    retarget_sources,
     transfer_error,
     usgs_water_source,
 )
@@ -103,30 +106,79 @@ def _build_sources(names: list[str], latitude: float, longitude: float,
     return sources
 
 
+def _log_bootstrap(source_name: str, boot: Any) -> None:
+    logger.info("bootstrap %s: %d step(s)", source_name, len(boot.steps))
+    dropped = 0
+    for step in boot.steps:
+        logger.info("  bootstrap %s / %s: %s",
+                    source_name, step.name, step.summary)
+        if step.name == "observe":
+            dropped = int(
+                step.details.get("metadata", {}).get("dropped_rows", 0))
+            provenance = step.details.get("provenance", "")
+            if provenance:
+                logger.info("  snapshot: %s", provenance)
+    if boot.mechanism is not None:
+        logger.info("  mechanism: %s", boot.mechanism.description)
+    if boot.falsification:
+        logger.info(
+            "  falsification: passed=%s max_relative_error=%s",
+            boot.falsification.get("passed"),
+            boot.falsification.get("max_relative_error"))
+    if boot.calibration:
+        logger.info("  calibration: ece=%s", boot.calibration.get("ece"))
+    if boot.conformal:
+        logger.info("  conformal: coverage=%s",
+                    boot.conformal.get("empirical_coverage"))
+    if boot.conflicts:
+        logger.info("  conflicts: %d", len(boot.conflicts))
+    if boot.metacognition:
+        logger.info("  metacognition: %s",
+                    boot.metacognition.get("status_counts"))
+    logger.info(
+        "bootstrapped %s%s", source_name,
+        (f" (dropped {dropped} rows with missing values)"
+         if dropped else ""))
+
+
 def _crosscheck(registry: SourceRegistry,
-                results: dict[str, Any]) -> list[dict[str, Any]]:
+                results: dict[str, list[Any]]) -> list[dict[str, Any]]:
     reports: list[dict[str, Any]] = []
+    cache: dict[str, Any] = {}
     names = registry.names()
-    for index, left_name in enumerate(names):
-        left = registry.source(left_name)
-        left_result = results.get(left_name)
-        if left_result is None or left_result.mechanism is None:
-            continue
-        for right_name in names[index + 1:]:
-            right = registry.source(right_name)
-            if (set(left.schema.inputs()) != set(right.schema.inputs())
-                    or left.schema.target != right.schema.target):
+    for left_name in names:
+        for left_result in results.get(left_name, []):
+            mechanism = left_result.mechanism
+            if mechanism is None:
                 continue
-            try:
-                remote = registry.fetch(right_name)
-                report = transfer_error(
-                    left_result.mechanism, remote.dataset)
-            except Exception as exc:
+            outputs = {name for law in mechanism.laws
+                       for name in law.outputs}
+            inputs = {name for law in mechanism.laws
+                      for name in law.inputs}
+            if len(outputs) != 1:
+                continue
+            target = next(iter(outputs))
+            for right_name in names:
+                if right_name == left_name:
+                    continue
+                right = registry.source(right_name)
+                if right.schema.target != target:
+                    continue
+                if not inputs <= set(right.schema.inputs()):
+                    continue
+                try:
+                    if right_name not in cache:
+                        cache[right_name] = registry.fetch(right_name).dataset
+                    report = transfer_error(mechanism, cache[right_name])
+                except Exception as exc:
+                    reports.append({
+                        "from": left_name, "to": right_name,
+                        "mechanism": mechanism.id,
+                        "error": f"{type(exc).__name__}: {exc}"})
+                    continue
                 reports.append({
                     "from": left_name, "to": right_name,
-                    "error": f"{type(exc).__name__}: {exc}"})
-                continue
-            reports.append({"from": left_name, "to": right_name, **report})
+                    "mechanism": mechanism.id, **report})
     return reports
 
 
@@ -136,7 +188,11 @@ def main(argv: list[str] | None = None) -> int:
         description="Run allowlisted remote research for a bounded period.")
     parser.add_argument("--source", action="append", dest="sources",
                         choices=["nasa_power", "open_meteo", "usgs"],
-                        help="source to register (repeatable)")
+                        help="built-in source to register (repeatable)")
+    parser.add_argument("--source-config", action="append", type=Path,
+                        help="JSON manifest of additional structured sources")
+    parser.add_argument("--single-target", action="store_true",
+                        help="bootstrap only each source's declared target")
     duration_group = parser.add_mutually_exclusive_group()
     duration_group.add_argument(
         "--duration", help="run length, e.g. 1h, 6h, 1d, 7d")
@@ -189,13 +245,26 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("--cycle-seconds must be non-negative")
         return 2
 
-    names = args.sources or ["nasa_power", "open_meteo", "usgs"]
-    sources = _build_sources(
-        names, args.latitude, args.longitude, args.window_days)
-    registry = SourceRegistry(sources)
+    manifest_sources: list[RemoteSource] = []
+    for path in args.source_config or []:
+        manifest_sources.extend(load_source_manifest(path))
+    if args.sources is None and manifest_sources:
+        sources = manifest_sources
+    else:
+        names = args.sources or ["nasa_power", "open_meteo", "usgs"]
+        sources = _build_sources(
+            names, args.latitude, args.longitude, args.window_days)
+        sources.extend(manifest_sources)
+    if args.single_target:
+        registry_sources = list(sources)
+    else:
+        registry_sources = list(sources)
+        for source in sources:
+            registry_sources.extend(retarget_sources(source, None))
+    registry = SourceRegistry(registry_sources)
     memory = MemoryStore(args.memory)
     journal = ResearchJournal(args.journal)
-    results: dict[str, Any] = {}
+    results: dict[str, list[Any]] = {}
 
     if args.no_bootstrap:
         network = load_network_from_memory(memory)
@@ -206,27 +275,34 @@ def main(argv: list[str] | None = None) -> int:
     else:
         network = MechanismNetwork()
         for source in sources:
+            # USGS discharge/gage height is a deterministic rating curve;
+            # its near-perfect correlation is expected, so only the
+            # correlation guard is relaxed for this source.  Name-based and
+            # temporal leakage checks remain active.
+            threshold = (0.9999 if source.name == "usgs_water" else 0.999)
+            if args.single_target:
+                try:
+                    boot = bootstrap_from_source(
+                        registry, source.name, network, memory,
+                        rng=np.random.default_rng(0),
+                        correlation_threshold=threshold)
+                    results[source.name] = [boot]
+                    _log_bootstrap(source.name, boot)
+                except Exception as exc:
+                    logger.error("bootstrap %s failed: %s: %s",
+                                 source.name, type(exc).__name__, exc)
+                continue
             try:
-                # USGS discharge/gage height is a deterministic rating curve;
-                # its near-perfect correlation is expected, so only the
-                # correlation guard is relaxed for this source.  Name-based
-                # and temporal leakage checks remain active.
-                threshold = (0.9999 if source.name == "usgs_water" else 0.999)
-                boot = bootstrap_from_source(
+                boots, errors = bootstrap_targets_from_source(
                     registry, source.name, network, memory,
                     rng=np.random.default_rng(0),
                     correlation_threshold=threshold)
-                results[source.name] = boot
-                dropped = 0
-                for step in boot.steps:
-                    if step.name == "observe":
-                        dropped = int(
-                            step.details.get("metadata", {}).get(
-                                "dropped_rows", 0))
-                logger.info(
-                    "bootstrapped %s%s", source.name,
-                    (f" (dropped {dropped} rows with missing values)"
-                     if dropped else ""))
+                results[source.name] = boots
+                for boot in boots:
+                    _log_bootstrap(source.name, boot)
+                for error in errors:
+                    logger.error("bootstrap %s failed: %s",
+                                 error["source"], error["error"])
             except Exception as exc:
                 logger.error("bootstrap %s failed: %s: %s",
                              source.name, type(exc).__name__, exc)

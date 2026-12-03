@@ -473,6 +473,13 @@ The remote path is deliberately narrow:
 - `transfer_error()` evaluates an existing mechanism on another dataset and
   compares it with a constant baseline, so cross-source transfer is measured
   rather than asserted.
+- `retarget_sources()` derives one schema per measured target, so a single
+  structured source can yield several mechanisms.  The CLI's default
+  `--multi-target` mode attempts every measured column; a target whose only
+  admissible model is constant is rejected instead of being registered.
+- `load_source_manifest()` loads arbitrary `RemoteSource` declarations from
+  JSON.  Adding a domain is a data change, not an engine change; derived
+  sources are registered so the resolver can gather evidence for every target.
 - The correlation guard is explicit.  A near-perfect correlation is normally
   rejected as possible target leakage; the USGS rating curve is a documented
   physical relation, so its bootstrap raises the threshold to 0.9999 while

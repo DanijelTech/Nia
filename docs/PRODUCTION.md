@@ -171,6 +171,32 @@ Podatki ostanejo v `./data` (`journal.sqlite`, `memory.sqlite`, `logs/`).
 Trajanje izbereš z `--duration`: `30m`, `1h`, `6h`, `1d`, `7d`. `--days` ostaja
 združljivostna alternativa (`--days 0.0416667` ≈ 1 ura).
 
+### 3.1 Trije vgrajeni viri so seme, ne meja
+
+NIA ni omejena na tri vire. Vsak vir lahko rodi **več mehanizmov**: privzeto
+`--multi-target` poskusi vsak merjeni stolpec kot cilj. Za vsak cilj se zgradi
+derivirana shema z istim URL-jem in layoutom; če preprosta gramatika ne najde
+zakona (samo konstantni model), se ta cilj pošteno zavrne, ostali pa se
+nadaljujejo. `--single-target` vrne staro vedenje (en cilj na vir).
+
+Za poljubno novo domeno uporabi JSON manifest. Primer je
+`deploy/sources.example.json`; zamenjaj URL, licenco, citat, shemo in layout:
+
+```bash
+python -m nia.supervise --allow-external --duration 1h \
+  --source-config deploy/sources.example.json
+```
+
+Če podaš samo `--source-config` (brez `--source`), se uporabijo samo viri iz
+manifesta. Če podaš oba, se vgrajeni in manifestni viri združijo. Manifest je
+**podatek, ne koda**: dodajanje domene ne zahteva spremembe jedra.
+
+Meja trenutnega odkrivanja ni v številu virov, ampak v **gramatiki**. Preprosta
+simbolična regresija najde zakone majhne kompleksnosti; ko zakon ne obstaja v
+tej gramatiki, sistem to pove (`symbolic regression found only constant
+models`) in ne izmisli mehanizma. Širjenje gramatike in strukturnih enačb je
+naslednji raziskovalni korak, ne skriti placeholder.
+
 ```bash
 cd /pot/do/Nia
 ./deploy/install.sh --with-test
@@ -272,11 +298,19 @@ supervisor stop: time_budget uptime=604800.0s cycles=168 completed=... errors=..
 
 ### 5.5 Rast razumevanja
 
-Vsak cikel zapiše v log tudi snapshot razumevanja:
+Vsak cikel zapiše **vsak korak** in nato snapshot razumevanja:
 
 ```text
-understanding: mechanisms=3 evidence=3 predictions=3 supported=0 refuted=0 untested=3 mean_rel_uncertainty=0.0136
+cycle 1 completed: completed=1 blocked=1 needs_review=0 cancelled=0 recovered=0 queued=3
+  step 1: derive_predictions -> data_nasa_power_daily: completed (approved) | derived 1 falsifiable predictions for data_nasa_power_daily
+  step 2: test_prediction -> data_nasa_power_daily: blocked (approved) | testing a prediction requires an adapter that can intervene
+understanding: mechanisms=3 evidence=3 predictions=1 supported=0 refuted=0 untested=1 mean_rel_uncertainty=0.0136
 ```
+
+Za še več podrobnosti (rationale in celoten `outcome`) uporabi
+`--log-level DEBUG`. Bootstrap prav tako izpiše vseh osem korakov
+(`observe`, `validate`, `split`, `discover`, `select`, `falsify`,
+`calibrate`, `evaluate`), SHA-256 snapshot in izid falsifikacije.
 
 Pomen polj:
 
@@ -291,7 +325,12 @@ Enkratni pregled:
 ```bash
 python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite
 python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite --json
+python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite --events 100
 ```
+
+Izpise tudi vsak mehanizem posebej: zakon, parametre z negotovostjo, pogoje
+veljavnosti, število dokazov, napovedi in omejitve, ter zadnje revizijske
+dogodke (`approval`, `task`, `supervisor_cycle`, ...).
 
 Na systemd namestitvi:
 

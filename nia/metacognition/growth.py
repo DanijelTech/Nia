@@ -30,6 +30,7 @@ class UnderstandingSnapshot:
     untested_predictions: int
     mean_parameter_relative_uncertainty: float | None
     domains: dict[str, int] = field(default_factory=dict)
+    mechanism_details: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -44,7 +45,46 @@ class UnderstandingSnapshot:
             "mean_parameter_relative_uncertainty":
                 self.mean_parameter_relative_uncertainty,
             "domains": dict(self.domains),
+            "mechanism_details": list(self.mechanism_details),
         }
+
+
+def _parameter_summary(distribution: Any) -> dict[str, float]:
+    return {
+        "mean": float(np.asarray(distribution.mean()).reshape(-1)[0]),
+        "std": float(np.asarray(distribution.std()).reshape(-1)[0]),
+    }
+
+
+def _mechanism_summary(mechanism: Mechanism) -> dict[str, Any]:
+    laws = []
+    for law in mechanism.laws:
+        laws.append({
+            "name": law.name,
+            "form": law.form,
+            "description": law.description,
+            "inputs": list(law.inputs),
+            "outputs": list(law.outputs),
+            "expressions": {name: str(expr)
+                            for name, expr in law.expressions.items()},
+            "parameters": {name: _parameter_summary(distribution)
+                           for name, distribution in law.params.items()},
+        })
+    return {
+        "id": mechanism.id,
+        "name": mechanism.name,
+        "domain": mechanism.domain,
+        "status": mechanism.status,
+        "description": mechanism.description,
+        "laws": laws,
+        "validity_conditions": [condition.description
+                                for condition in mechanism.validity_conditions],
+        "evidence_ids": list(mechanism.evidence_ids),
+        "predictions": [{"statement": prediction.statement,
+                         "status": prediction.status}
+                        for prediction in mechanism.predictions],
+        "limitations": list(mechanism.limitations),
+    }
 
 
 def _mechanisms_from_memory(memory: MemoryStore) -> list[Mechanism]:
@@ -104,4 +144,6 @@ def understanding_snapshot(network: MechanismNetwork | None,
         mean_parameter_relative_uncertainty=(
             float(np.mean(uncertainties)) if uncertainties else None),
         domains=domains,
+        mechanism_details=[_mechanism_summary(mechanism)
+                           for mechanism in mechanisms],
     )

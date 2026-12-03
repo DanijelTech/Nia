@@ -34,6 +34,14 @@ from .leakage import LeakageReport, run_leakage_checks
 from .registry import DatasetRegistry, DatasetRecord
 
 
+def _vector(value: Any, n: int) -> np.ndarray:
+    """Broadcast a scalar model output to the row count."""
+    array = np.asarray(value, dtype=float)
+    if array.ndim == 0:
+        return np.full(n, float(array))
+    return array
+
+
 @dataclass
 class DataResearchStep:
     name: str
@@ -254,6 +262,10 @@ class DataResearchPipeline:
                 break
         if not top:
             raise RuntimeError("symbolic regression found no admissible model on the real dataset")
+        top = [model for model in top if model.expr.variables()]
+        if not top:
+            raise RuntimeError(
+                "symbolic regression found only constant models on the real dataset")
         self._models = top
         self._hypotheses = [self._wrap(model, inputs) for model in top]
         hypothesis_set = HypothesisSet(self._hypotheses)
@@ -273,7 +285,9 @@ class DataResearchPipeline:
         validation_variables = {name: validation_matrix[:, i]
                                 for i, name in enumerate(inputs)}
         validation_rmse = [
-            normalized_rmse(validation.target(), model.predict(validation_variables))
+            normalized_rmse(
+                validation.target(),
+                _vector(model.predict(validation_variables), validation.n_rows))
             for model in self._models
         ]
         best_index = min(range(len(self._models)),
@@ -315,11 +329,13 @@ class DataResearchPipeline:
 
         test_matrix = self._matrix(test)
         test_variables = {name: test_matrix[:, i] for i, name in enumerate(inputs)}
-        prediction = final_model.predict(test_variables)
-        predictive_sd = final_model.predictive_std(test_variables)
+        prediction = _vector(final_model.predict(test_variables), test.n_rows)
+        predictive_sd = _vector(
+            final_model.predictive_std(test_variables), test.n_rows)
         calibration = gaussian_calibration_report(
             test.target(), prediction, predictive_sd)
-        validation_prediction = best.predict(validation_variables)
+        validation_prediction = _vector(
+            best.predict(validation_variables), validation.n_rows)
         conformal = SplitConformal().calibrate(
             validation.target(), validation_prediction)
         conformal_report = {
@@ -369,6 +385,7 @@ class DataResearchPipeline:
 
     def _metacognition_summary(self, train: Dataset, test: Dataset,
                                predictive_sd: np.ndarray) -> dict[str, Any]:
+        predictive_sd = _vector(predictive_sd, test.n_rows)
         detector = NoveltyDetector(0.01).fit(self._matrix(train))
         pvalues = detector.p_value(self._matrix(test))
         threshold = float(np.median(predictive_sd) * 2.0 + 1e-12)

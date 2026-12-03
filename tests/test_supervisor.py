@@ -108,6 +108,27 @@ def test_supervisor_logs_cycle_progress(caplog):
     assert "supervisor stop" in caplog.text
 
 
+def test_supervisor_logs_each_scheduler_step(caplog):
+    caplog.set_level(logging.INFO)
+    result = SchedulerResult(
+        steps=[{
+            "kind": "gather_evidence", "target": "toy",
+            "status": "completed", "summary": "gathered 50 rows",
+            "approved": True, "evidence_id": "ev_1"}],
+        stopped_because="max_steps", completed=1, blocked=0,
+        needs_review=0, cancelled=0, recovered=0, duration_seconds=0.0,
+        audit_events=0, queued_remaining=0)
+    clock = FakeClock()
+    journal = ResearchJournal(":memory:")
+    scheduler = FakeScheduler([result])
+    supervisor = Supervisor(
+        scheduler, journal, clock=clock, sleep=clock.sleep,
+        cycle_seconds=0.0, max_cycles=1)
+    supervisor.run()
+    assert "step 1: gather_evidence -> toy: completed" in caplog.text
+    assert "evidence=ev_1" in caplog.text
+
+
 def test_supervisor_logs_errors(caplog):
     caplog.set_level(logging.INFO)
     clock = FakeClock()
