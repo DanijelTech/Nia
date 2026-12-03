@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from nia.serialization import dist_from_dict, dist_to_dict
 from nia.uncertainty import Empirical, Gaussian, from_samples
@@ -40,3 +41,34 @@ def test_empirical_distribution_roundtrip_is_exact():
     restored = dist_from_dict(dist_to_dict(e))
     assert np.allclose(restored.samples(), e.samples())
     assert np.allclose(restored.weights(), e.weights())
+
+
+def test_empirical_accepts_one_dimensional_samples():
+    e = Empirical(np.array([1.0, 2.0, 3.0]))
+    assert e.samples().shape == (3, 1)
+    assert e.mean().shape == (1,)
+    assert e.credible_interval(0.9).shape == (1, 2)
+
+
+def test_empirical_rejects_invalid_weights():
+    with pytest.raises(ValueError):
+        Empirical(np.array([[1.0], [2.0]]), np.array([1.0]))
+    with pytest.raises(ValueError):
+        Empirical(np.array([[1.0], [2.0]]), np.array([1.0, -1.0]))
+    with pytest.raises(ValueError):
+        Empirical(np.array([[1.0], [2.0]]), np.array([0.0, 0.0]))
+
+
+def test_gaussian_condition_validates_indices():
+    g = Gaussian([0.0, 0.0], np.eye(2))
+    with pytest.raises(ValueError):
+        g.condition([0, 0], np.array([1.0, 2.0]))
+    with pytest.raises(IndexError):
+        g.condition([2], np.array([1.0]))
+    with pytest.raises(ValueError):
+        g.condition([0, 1], np.array([1.0]))
+
+
+def test_from_samples_rejects_single_gaussian_sample():
+    with pytest.raises(ValueError):
+        from_samples(np.array([[1.0, 2.0]]), gaussian=True)

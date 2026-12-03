@@ -12,7 +12,24 @@ from collections import Counter
 from dataclasses import dataclass, field
 from itertools import combinations
 
+from ..serialization import dist_to_dict
 from .mechanism import Entity, Mechanism, Relation, ValidityCondition
+
+
+def _entity_signature(entity: Entity) -> dict:
+    """Canonical, value-based signature used to compare entities across parts.
+
+    Dataclass equality compares ``Distribution`` objects by identity, so two
+    independently constructed but identical properties would be misclassified
+    as a conflict.  The serialised form compares values instead.
+    """
+    return {
+        "name": entity.name,
+        "properties": {
+            name: {"unit": prop.unit, "distribution": dist_to_dict(prop.distribution)}
+            for name, prop in entity.properties.items()
+        },
+    }
 
 
 @dataclass
@@ -81,15 +98,33 @@ class MechanismNetwork:
         """
         if not part_ids:
             raise ValueError("composition needs at least one part")
+        if len(set(part_ids)) != len(part_ids):
+            raise ValueError("composition part list contains duplicates")
         parts = [self.get(p) for p in part_ids]
         outputs: set[str] = set()
         entities: dict[str, Entity] = {}
+        entity_signatures: dict[str, dict] = {}
         relations: list[Relation] = []
         laws = []
         edges: list[tuple[str, str]] = []
         conditions: list[ValidityCondition] = []
         evidence: list[str] = []
         limitations: list[str] = []
+        counter_evidence: list[str] = []
+        predictions = []
+        initial_conditions: dict[str, float] = {}
+        boundary_conditions: dict[str, float] = {}
+        math_parts: list[str] = []
+        part_descriptions: list[str] = []
+
+        def merge_conditioned(target: dict[str, float], source: dict[str, float],
+                              label: str) -> None:
+            for key, value in source.items():
+                if key in target and target[key] != value:
+                    raise ValueError(
+                        f"conflicting {label} for {key!r}: {target[key]!r} vs {value!r}")
+                target[key] = value
+
         for part in parts:
             for law in part.laws:
                 overlap = outputs & set(law.outputs)
@@ -100,29 +135,48 @@ class MechanismNetwork:
                 outputs |= set(law.outputs)
                 laws.append(law)
             for ent in part.entities:
-                if ent.name in entities and entities[ent.name] != ent:
+                signature = _entity_signature(ent)
+                if ent.name in entity_signatures and entity_signatures[ent.name] != signature:
                     raise ValueError(f"entity {ent.name!r} defined inconsistently across parts")
+                entity_signatures[ent.name] = signature
                 entities[ent.name] = ent
             relations.extend(r for r in part.relations if r not in relations)
             for e in part.causal_edges:
                 if e not in edges:
                     edges.append(e)
-            conditions.extend(part.validity_conditions)
+            for condition in part.validity_conditions:
+                if condition not in conditions:
+                    conditions.append(condition)
             evidence.extend(part.evidence_ids)
             limitations.extend(part.limitations)
+            counter_evidence.extend(part.counter_evidence)
+            for prediction in part.predictions:
+                if prediction not in predictions:
+                    predictions.append(prediction)
+            merge_conditioned(initial_conditions, part.initial_conditions, "initial condition")
+            merge_conditioned(boundary_conditions, part.boundary_conditions, "boundary condition")
+            if part.math_description and part.math_description not in math_parts:
+                math_parts.append(part.math_description)
+            if part.description and part.description not in part_descriptions:
+                part_descriptions.append(part.description)
 
         composite = Mechanism(
             id=new_id,
             name=new_name,
             domain="composite",
-            description=description,
+            description=description or "; ".join(part_descriptions),
             entities=list(entities.values()),
             relations=relations,
             laws=laws,
             causal_edges=edges,
+            math_description=" ; ".join(math_parts),
+            initial_conditions=initial_conditions,
+            boundary_conditions=boundary_conditions,
             validity_conditions=conditions,
+            predictions=predictions,
             evidence_ids=sorted(set(evidence)),
             limitations=sorted(set(limitations)),
+            counter_evidence=sorted(set(counter_evidence)),
         )
         self.add(composite)
         for p in part_ids:

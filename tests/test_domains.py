@@ -1,6 +1,9 @@
+import json
+
 import numpy as np
 import pytest
 
+from nia.__main__ import main
 from nia.domains import IdealGasDomain, OhmDomain, PendulumDomain
 
 
@@ -25,6 +28,14 @@ def test_environments_and_grid():
     assert set(grid[0]) == {"T", "V"}
 
 
+def test_domain_rejects_incomplete_bounds():
+    domain = IdealGasDomain()
+    with pytest.raises(ValueError):
+        domain.sample(5, np.random.default_rng(0), bounds={"T": (200.0, 300.0)})
+    with pytest.raises(ValueError):
+        domain.design_grid(per_dim=0)
+
+
 def test_ohm_domain():
     domain = OhmDomain()
     gt = domain.ground_truth_mechanism()
@@ -38,3 +49,21 @@ def test_pendulum_domain_trajectory():
     assert times.size == 40
     assert observed["theta"].size == 40
     assert model.params["g_over_L"] == 9.81
+
+
+def test_pendulum_domain_fits_from_trajectory():
+    domain = PendulumDomain()
+    times, observed, _ = domain.sample_trajectory(
+        90, 4.0, noise_sd=0.002, rng=np.random.default_rng(0))
+    fit = domain.fit_from_trajectory(times, observed)
+    assert fit.params["g_over_L"] == pytest.approx(9.81, rel=0.02)
+    assert fit.params["damping"] == pytest.approx(0.2, abs=0.03)
+    assert fit.param_covariance is not None
+
+
+def test_cli_pendulum_report(capsys):
+    assert main(["--domain", "pendulum", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["domain"] == "pendulum"
+    assert set(report["fitted_params"]) == {"g_over_L", "damping"}
+    assert report["param_std"]["g_over_L"] > 0.0

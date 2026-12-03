@@ -77,6 +77,8 @@ def select_experiment(
     rng: np.random.Generator | None = None,
 ) -> tuple[object, list[tuple[object, float]]]:
     """Rank candidate experiments by Gaussian EIG; return the best and scores."""
+    if not candidates:
+        raise ValueError("need at least one candidate experiment")
     rng = rng or np.random.default_rng(0)
     scored = [(c, mc_expected_information_gain(hypotheses, weights, c, n_samples, rng))
               for c in candidates]

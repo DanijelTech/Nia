@@ -43,6 +43,7 @@ class ConsistencyReport:
     conflicts: list[Conflict] = field(default_factory=list)
     checked_claims: int = 0
     checked_pairs: int = 0
+    checked_predictions: int = 0
 
     @property
     def is_consistent(self) -> bool:
@@ -58,11 +59,16 @@ class ConsistencyReport:
     def to_dict(self) -> dict:
         return {"is_consistent": self.is_consistent, "checked_claims": self.checked_claims,
                 "checked_pairs": self.checked_pairs,
+                "checked_predictions": self.checked_predictions,
                 "conflicts": [c.to_dict() for c in self.conflicts]}
 
 
 def _mean_var(dist: Distribution) -> tuple[float, float]:
-    return float(np.atleast_1d(dist.mean())[0]), float(np.atleast_1d(dist.covariance())[0, 0])
+    mean = np.atleast_1d(dist.mean())
+    cov = np.atleast_2d(dist.covariance())
+    if mean.size != 1:
+        raise ValueError("quantity claims must be scalar distributions")
+    return float(mean[0]), float(cov[0, 0])
 
 
 def check_claims(claims: list[QuantityClaim], z_threshold: float = 3.0) -> ConsistencyReport:
@@ -140,5 +146,7 @@ def check_prediction_agreement(
                     out, a.id, b.id, float(z),
                     f"prediction for {out!r} differs: {va:.6g} vs {vb:.6g} "
                     f"(relative difference {z:.3g})"))
-    return ConsistencyReport(conflicts, 2 if ra.valid and rb.valid else 0,
-                             len(set(ra.values) & set(rb.values)))
+    both_valid = ra.valid and rb.valid
+    return ConsistencyReport(conflicts, 2 if both_valid else 0,
+                             len(set(ra.values) & set(rb.values)) if both_valid else 0,
+                             checked_predictions=1 if both_valid else 0)

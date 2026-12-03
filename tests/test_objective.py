@@ -10,6 +10,7 @@ from nia.optimize import (
     NIAObjective,
     ObjectiveTerms,
     ObjectiveWeights,
+    counterfactual_prediction_error,
     evaluate_model,
     mechanism_intervention_error,
     normalized_rmse,
@@ -48,6 +49,18 @@ def _mechanism(k: float = 2.0) -> Mechanism:
     return Mechanism(id="m", name="m", domain="d",
                      entities=[Entity("X"), Entity("Y")], laws=[law],
                      causal_edges=[("X", "Y")])
+
+
+def test_counterfactual_prediction_error():
+    true = _scm(2.0)
+    same = _scm(2.0)
+    wrong = _scm(3.0)
+    err_same = counterfactual_prediction_error(
+        true, same, {"X": 0.5}, {"X": 1.0}, ["Y"])
+    err_wrong = counterfactual_prediction_error(
+        true, wrong, {"X": 0.5}, {"X": 1.0}, ["Y"])
+    assert err_same == pytest.approx(0.0, abs=1e-9)
+    assert err_wrong > 0.1
 
 
 def test_mechanism_intervention_error():

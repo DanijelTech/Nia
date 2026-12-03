@@ -54,10 +54,10 @@ the document is stale; both must be fixed together.
  critique ──► active falsification + holdout check
                    │
                    ▼
- update ──► mechanism network + memory (tier 3 → 2) + consistency
-                   │
+ update ──► mechanism network + memory (tier 3 → 2)
+                   │  + parameter and prediction consistency
                    ▼
- generalize ──► transfer error + shared structure + analogy link
+ generalize ──► transfer error + shared structure vs. another domain
                    │
                    ▼
  evaluate ──► NIA* terms + metacognitive status distribution
@@ -87,6 +87,11 @@ A mechanism carries all twelve parts of vision §5:
 The twelve parts are therefore not a subset: every one has a concrete field,
 and `Mechanism.validate()` rejects structural inconsistencies.
 
+`MechanismNetwork.compose` merges all twelve parts rather than only laws,
+entities and edges.  Duplicate law outputs are rejected, identical entities
+are compared by their serialised value, and conflicting initial or boundary
+conditions raise instead of being silently dropped.
+
 ### 3.2 Structural causal model
 
 For a DAG `G` and weights `B`, the linear-Gaussian SCM is
@@ -102,7 +107,10 @@ Counterfactuals use the three steps:
 
 1. **Abduction.** Given evidence `X_E = e`, compute the posterior exogenous
    distribution `p(U | e)` by Gaussian conditioning on `A_E U = e − A_E c`.
-2. **Action.** Replace the model with `do(interventions)`.
+2. **Action.** Replace the model with `do(interventions)` and remove the
+   abducted exogenous noise of every intervened variable.  This makes the
+   intervened value exactly the requested constant; otherwise evidence that
+   informs `U_k` would leak into `X_k`.
 3. **Prediction.** Push the posterior `U` through the mutilated structural
    matrix `A_do`.
 
@@ -189,3 +197,15 @@ All terms are non-negative and computed from a concrete evaluation.
 - `NoveltyDetector` uses squared Mahalanobis distance and a chi-square tail
   probability; `assess` maps novelty and epistemic variance to
   `known / uncertain / unknown`.
+- `expected_calibration_error` uses closed-left bins so a confidence of exactly
+  `0` is counted rather than silently dropped.
+
+### 3.9 Dynamical models and uncertainty
+
+`ODEModel.fit` stores both the marginal parameter distributions and the full
+joint parameter covariance from the least-squares Jacobian.
+`ODEModel.trajectory_uncertainty` samples that joint Gaussian when it is
+available, preserving parameter correlations; it falls back to independent
+marginal sampling only for models constructed without a joint covariance.
+`PendulumDomain.fit_from_trajectory` wires this fitting path to the reference
+domain.

@@ -19,6 +19,20 @@ _BINARY_OPS = ("add", "sub", "mul", "div", "pow")
 _UNARY_OPS = ("sin", "cos", "exp", "log", "sqrt")
 
 
+def _choose_param_name(names: list[str]) -> str:
+    """Return a parameter name that cannot collide with an input variable.
+
+    ``a`` is used when available; otherwise underscores are appended until the
+    name is free.  This keeps the symbolic model executable even when a domain
+    contains a variable literally named ``a`` (which would otherwise be
+    shadowed by the fitted constant and produce silently wrong predictions).
+    """
+    candidate = "a"
+    while candidate in names:
+        candidate += "_"
+    return candidate
+
+
 @dataclass
 class SymbolicModel:
     expr: Expr
@@ -28,13 +42,17 @@ class SymbolicModel:
     bic: float
     r2: float
     n: int
+    param_name: str = "a"
 
     def predict(self, variables: dict[str, np.ndarray]) -> np.ndarray:
         env = dict(variables)
-        env["a"] = self.param_value
+        env[self.param_name] = self.param_value
         return np.asarray(self.expr.evaluate(env), dtype=float)
 
-    def parameter_distribution(self, name: str = "a") -> Gaussian:
+    def parameter_distribution(self, name: str | None = None) -> Gaussian:
+        if name is not None and name != self.param_name:
+            raise ValueError(
+                f"parameter is named {self.param_name!r}, not {name!r}")
         return Gaussian([self.param_value], [[max(self.param_variance, 1e-12)]])
 
     def predictive_std(self, variables: dict[str, np.ndarray]) -> np.ndarray:
@@ -42,9 +60,9 @@ class SymbolicModel:
         sigma2 = self.rss / max(self.n - 1, 1)
         h = max(abs(self.param_value) * 1e-6, 1e-9)
         env = dict(variables)
-        env["a"] = self.param_value + h
+        env[self.param_name] = self.param_value + h
         up = np.asarray(self.expr.evaluate(env), dtype=float)
-        env["a"] = self.param_value - h
+        env[self.param_name] = self.param_value - h
         down = np.asarray(self.expr.evaluate(env), dtype=float)
         grad = (up - down) / (2 * h)
         return np.sqrt(np.clip(sigma2 + grad ** 2 * self.param_variance, 1e-18, None))
@@ -134,6 +152,7 @@ def symbolic_regression_candidates(
     names = list(variables)
     if not names:
         raise ValueError("symbolic regression needs at least one variable")
+    param_name = _choose_param_name(names)
     y = np.asarray(target, dtype=float)
     n = y.size
     ss_tot = float(np.sum((y - y.mean()) ** 2))
@@ -147,7 +166,8 @@ def symbolic_regression_candidates(
             continue
         a = float(g @ y) / gg
         candidates = [(structure, 1.0, structure.complexity()),
-                      (Binary("mul", Param("a"), structure), a, structure.complexity() + 2)]
+                      (Binary("mul", Param(param_name), structure), a,
+                       structure.complexity() + 2)]
         for expr, param, k in candidates:
             pred = param * g
             rss = float(np.sum((y - pred) ** 2))
@@ -157,7 +177,7 @@ def symbolic_regression_candidates(
             sigma2 = rss / max(n - 1, 1)
             results.append(SymbolicModel(expr=expr, param_value=param,
                                          param_variance=sigma2 / gg, rss=rss, bic=float(bic),
-                                         r2=float(r2), n=n))
+                                         r2=float(r2), n=n, param_name=param_name))
     results.sort(key=lambda m: m.bic)
     return results
 
@@ -183,8 +203,8 @@ def refit_symbolic_model(
     y = np.asarray(target, dtype=float)
     n = y.size
     env = dict(variables)
-    has_param = "a" in model.expr.parameters()
-    env["a"] = 1.0
+    has_param = model.param_name in model.expr.parameters()
+    env[model.param_name] = 1.0
     g = np.asarray(model.expr.evaluate(env), dtype=float)
     if g.ndim == 0:
         g = np.full(n, float(g))
@@ -203,4 +223,5 @@ def refit_symbolic_model(
     return SymbolicModel(expr=model.expr, param_value=a,
                          param_variance=(sigma2 / gg if has_param else 0.0),
                          rss=rss, bic=float(bic),
-                         r2=(1.0 - rss / ss_tot if ss_tot > 0 else 0.0), n=n)
+                         r2=(1.0 - rss / ss_tot if ss_tot > 0 else 0.0), n=n,
+                         param_name=model.param_name)

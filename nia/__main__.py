@@ -3,6 +3,7 @@
 Usage:
     python -m nia --domain ideal_gas
     python -m nia --domain electrical --json
+    python -m nia --domain pendulum
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import json
 
 import numpy as np
 
-from .domains import IdealGasDomain, OhmDomain
+from .domains import IdealGasDomain, OhmDomain, PendulumDomain
 from .research import ResearchLoop
 
 
@@ -51,12 +52,47 @@ def _human_report(result) -> str:
     return "\n".join(lines)
 
 
+def _run_pendulum(seed: int) -> dict:
+    domain = PendulumDomain()
+    rng = np.random.default_rng(seed)
+    times, observed, _ = domain.sample_trajectory(rng=rng)
+    fit = domain.fit_from_trajectory(times, observed)
+    std = {p: float(np.sqrt(fit.param_covariance[i, i]))
+           for i, p in enumerate(fit.param_names)}
+    return {
+        "domain": domain.name,
+        "n_times": int(times.size),
+        "true_params": dict(domain.truth_params),
+        "fitted_params": {k: float(v) for k, v in fit.params.items()},
+        "param_std": std,
+    }
+
+
+def _human_pendulum_report(report: dict) -> str:
+    lines = [f"NIA pendulum fit - {report['n_times']} samples", ""]
+    lines.append("Parameters (truth -> fit +/- std):")
+    for name in report["true_params"]:
+        lines.append(
+            f"  {name:10s} {report['true_params'][name]:.4g} -> "
+            f"{report['fitted_params'][name]:.4g} +/- {report['param_std'][name]:.3g}")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="nia", description="Run the NIA closed research loop.")
-    parser.add_argument("--domain", choices=["ideal_gas", "electrical"], default="ideal_gas")
+    parser.add_argument("--domain", choices=["ideal_gas", "electrical", "pendulum"],
+                        default="ideal_gas")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", action="store_true", help="emit the full report as JSON")
     args = parser.parse_args(argv)
+
+    if args.domain == "pendulum":
+        report = _run_pendulum(args.seed)
+        if args.json:
+            print(json.dumps(report, indent=2, default=_json_default))
+        else:
+            print(_human_pendulum_report(report))
+        return 0
 
     domain = IdealGasDomain() if args.domain == "ideal_gas" else OhmDomain()
     result = ResearchLoop(domain, rng=np.random.default_rng(args.seed)).run()

@@ -76,6 +76,18 @@ def test_deduplicate_keeps_highest_salience():
     assert store.neighbors("b", relation="supersedes") == ["a"]
 
 
+def test_promote_to_core_requires_salience_and_tier():
+    store = MemoryStore()
+    store.put("low", 2, "mechanism", "low", {}, salience=1.0)
+    store.put("high", 2, "mechanism", "high", {}, salience=3.0)
+    store.put("working", 3, "mechanism", "working", {}, salience=5.0)
+    with pytest.raises(ValueError):
+        store.promote_to_core("low")
+    with pytest.raises(ValueError):
+        store.promote_to_core("working")
+    assert store.promote_to_core("high").tier == 1
+
+
 def test_stats():
     store = MemoryStore()
     store.put("a", 1, "mechanism", "a", {})

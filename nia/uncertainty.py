@@ -82,6 +82,13 @@ class Gaussian(Distribution):
     def condition(self, idx: list[int], values: np.ndarray) -> "Gaussian":
         """Exact Gaussian conditioning p(remaining | idx = values)."""
         idx = list(idx)
+        if len(set(idx)) != len(idx):
+            raise ValueError("conditioning indices must be unique")
+        if any(i < 0 or i >= self._mean.size for i in idx):
+            raise IndexError("conditioning index out of range")
+        vals = np.atleast_1d(np.asarray(values, dtype=float))
+        if vals.size != len(idx):
+            raise ValueError("values must match the number of conditioning indices")
         keep = [i for i in range(self._mean.size) if i not in idx]
         if not keep:
             return Gaussian(np.array([]), np.zeros((0, 0)))
@@ -91,7 +98,6 @@ class Gaussian(Distribution):
         c11 = self._cov[np.ix_(idx, idx)]
         c21 = self._cov[np.ix_(keep, idx)]
         c22 = self._cov[np.ix_(keep, keep)]
-        vals = np.atleast_1d(np.asarray(values, dtype=float))
         new_mean = m2 + c21 @ safe_solve(c11, vals - m1)
         new_cov = c22 - c21 @ safe_solve(c11, c21.T)
         return Gaussian(new_mean, new_cov)
@@ -101,14 +107,25 @@ class Empirical(Distribution):
     """Empirical distribution backed by weighted samples."""
 
     def __init__(self, samples: np.ndarray, weights: np.ndarray | None = None):
-        samples = np.atleast_2d(np.asarray(samples, dtype=float))
+        samples = np.asarray(samples, dtype=float)
+        if samples.ndim == 1:
+            samples = samples.reshape(-1, 1)
+        elif samples.ndim != 2:
+            raise ValueError("samples must be a 1-D or 2-D array")
         if samples.shape[0] == 0:
             raise ValueError("need at least one sample")
         self._samples = samples
         if weights is None:
             weights = np.full(samples.shape[0], 1.0 / samples.shape[0])
         weights = np.asarray(weights, dtype=float)
-        self._weights = weights / weights.sum()
+        if weights.shape != (samples.shape[0],):
+            raise ValueError("weights must have one entry per sample")
+        if np.any(weights < 0):
+            raise ValueError("weights must be non-negative")
+        total = float(weights.sum())
+        if total <= 0:
+            raise ValueError("weights must sum to a positive value")
+        self._weights = weights / total
 
     def sample(self, n: int, rng: np.random.Generator | None = None) -> np.ndarray:
         rng = rng or np.random.default_rng()
@@ -152,7 +169,14 @@ class Empirical(Distribution):
 
 def from_samples(samples: np.ndarray, gaussian: bool = True) -> Distribution:
     """Convenience constructor used by learning routines."""
-    samples = np.atleast_2d(np.asarray(samples, dtype=float))
+    samples = np.asarray(samples, dtype=float)
+    if samples.ndim == 1:
+        samples = samples.reshape(-1, 1)
+    elif samples.ndim != 2:
+        raise ValueError("samples must be a 1-D or 2-D array")
     if gaussian:
-        return Gaussian(samples.mean(axis=0), np.cov(samples, rowvar=False))
+        if samples.shape[0] < 2:
+            raise ValueError("a Gaussian fit needs at least two samples")
+        cov = np.atleast_2d(np.cov(samples, rowvar=False))
+        return Gaussian(samples.mean(axis=0), cov)
     return Empirical(samples)

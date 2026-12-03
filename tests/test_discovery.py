@@ -23,6 +23,15 @@ def test_icp_recovers_causal_parent_under_confounding():
     assert result.estimated_parents == {"X1"}
 
 
+def test_icp_empty_predictor_list_is_honoured():
+    rng = np.random.default_rng(0)
+    envs = [{"X": rng.normal(size=200), "Y": rng.normal(5.0, 0.1, size=200)}
+            for _ in range(3)]
+    result = invariant_causal_prediction(envs, "Y", predictors=[])
+    assert result.invariant_sets == [set()]
+    assert result.estimated_parents == set()
+
+
 def test_symbolic_regression_recovers_power_law():
     rng = np.random.default_rng(0)
     x = rng.uniform(0.5, 2.0, 400)
@@ -40,6 +49,15 @@ def test_symbolic_regression_recovers_ratio_law():
     model = symbolic_regression({"T": t, "V": v}, p, max_nodes=4)
     assert classify_form(model.expr) == "ratio_law"
     assert model.param_value == pytest.approx(8.314, rel=0.01)
+
+
+def test_symbolic_regression_avoids_parameter_name_collision():
+    rng = np.random.default_rng(0)
+    a = rng.uniform(0.5, 2.0, 200)
+    y = 3.0 * a
+    model = symbolic_regression({"a": a}, y, max_nodes=3)
+    assert model.param_name != "a"
+    assert np.allclose(model.predict({"a": a}), y)
 
 
 def test_refit_holds_structure_fixed():

@@ -53,6 +53,12 @@ Izpiši celotno revizijsko poročilo v JSON:
 python -m nia --domain electrical --json
 ```
 
+Prilagodi parametre nihala iz simulirane trajektorije:
+
+```bash
+python -m nia --domain pendulum
+```
+
 Uporabi knjižnico neposredno:
 
 ```python
@@ -161,9 +167,9 @@ grafu povezav.
 
 ## Zaprti raziskovalni krog
 
-`nia/research/loop.py` izvaja osemstopenjski proces iz vizije §6 z
-eksplicitnim testom invariantnosti med ustvarjanjem hipotez in načrtovanjem
-ter končno oceno ciljne funkcije:
+`nia/research/loop.py` izvaja desetstopenjski proces: osem faz iz vizije §6,
+razširjenih z eksplicitnim testom invariantnosti med ustvarjanjem hipotez in
+načrtovanjem ter s končno oceno ciljne funkcije:
 
 1. **opazuj** — zberi učne podatke, izločeno množico in več premaknjenih
    okolij; shrani dokaze v raven 4.
@@ -183,9 +189,9 @@ ter končno oceno ciljne funkcije:
    množico.
 8. **posodobi** — priloži dokaze, validiraj, dodaj v omrežje mehanizmov,
    shrani v delovni spomin, promoviraj, ko je podprt z dokazi, in preveri
-   konsistenco z neodvisno referenčno trditvijo.
+   konsistenco z neodvisno referenco tako po parametrih kot po napovedih.
 9. **posploši** — izmeri napako prenosa na premaknjenem okolju in poišči
-   skupno strukturo z mehanizmi iz drugih domen.
+   skupno strukturo z referenčnim mehanizmom iz *druge* domene.
 10. **ovrednoti** — izračunaj vsak člen ciljne funkcije NIA* in porazdelitev
     metakognitivnih statusov.
 
@@ -217,7 +223,9 @@ namesto da bi tiho nadomestil z ničlo.
 
 - `IdealGasDomain` — `P = k·T/V` z aditivnim šumom in premaknjenimi okolji.
 - `OhmDomain` — `I = V/R`, strukturno enak `ratio_law`.
-- `PendulumDomain` — nelinearna ODE `θ'' = -(g/L)sin θ - c θ'`.
+- `PendulumDomain` — nelinearna ODE `θ'' = -(g/L)sin θ - c θ'`;
+  `sample_trajectory()` generira meritve, `fit_from_trajectory()` pa iz njih
+  oceni `g/L` in dušenje z negotovostjo.
 
 Prvi dve sta tabelarični in poganjata raziskovalni krog. Nihalo preizkusi
 dinamični model in prilagajanje parametrov. Referenčne domene so po zasnovi
@@ -230,12 +238,15 @@ oceniti, kar bi bilo na resničnih podatkih brez referenčnega vira nemogoče.
 python -m pytest -q
 ```
 
-Suite pokriva vsak sloj: numerične primitive, izraze, porazdelitve,
-mehanizme, omrežje mehanizmov, d-separacijo, SCM intervencije in
-kontrafaktuale, PC odkrivanje, ICP, simbolično regresijo, Bayesovo regresijo,
-ODE prilagajanje, aktivno načrtovanje, kalibracijo, konformalno napoved,
-zaznavanje novosti, preverjanje konsistence, obstojnost in promocijo
-pomnilnika, ciljno funkcijo in celoten raziskovalni krog na dveh domenah.
+Suite pokriva vsak sloj: numerične primitive, izraze, porazdelitve (vključno
+z validacijo uteži in večrazsežno kondicioniranje), mehanizme, popolno
+kompozicijo omrežja mehanizmov brez izgube polj, d-separacijo, SCM
+intervencije in eksaktne kontrafaktuale, PC odkrivanje, ICP, simbolično
+regresijo brez kolizije imen parametrov, Bayesovo regresijo, ODE prilagajanje
+s skupno kovarianco parametrov, aktivno načrtovanje, kalibracijo, konformalno
+napoved, zaznavanje novosti, preverjanje konsistence po parametrih in
+napovedih, obstojnost in promocijo pomnilnika, ciljno funkcijo ter celoten
+raziskovalni krog na dveh tabelaričnih domenah in prilagajanje nihala.
 
 ## Razvojni plan
 

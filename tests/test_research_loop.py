@@ -1,8 +1,10 @@
 import numpy as np
 import pytest
 
+from nia.core import Entity, Law, Mechanism, ValidityCondition
 from nia.domains import IdealGasDomain, OhmDomain
-from nia.research import ResearchLoop
+from nia.expression import Var
+from nia.research import ResearchLoop, falsify, falsify_against_data
 
 
 def test_full_loop_on_ideal_gas():
@@ -33,6 +35,13 @@ def test_full_loop_on_ideal_gas():
     assert loop.memory.get_mechanism(mechanism.id).id == mechanism.id
     assert loop.memory.count_by_tier().get(2, 0) >= 1
 
+    update = next(step for step in result.steps if step.name == "update")
+    assert update.details["consistency"]["checked_pairs"] >= 1
+    assert update.details["consistency"]["checked_predictions"] == 3
+    assert update.details["consistency"]["is_consistent"]
+    generalize = next(step for step in result.steps if step.name == "generalize")
+    assert generalize.details["reference_mechanism"] == "gt_ohm"
+
 
 def test_loop_on_ohm_law():
     loop = ResearchLoop(OhmDomain(), rng=np.random.default_rng(1))
@@ -42,3 +51,35 @@ def test_loop_on_ohm_law():
     a = float(law.params["a"].mean()[0]) if "a" in law.params else 1.0
     assert a == pytest.approx(1.0, rel=0.02)
     assert result.objective.terms.prediction < 0.05
+
+    # The discovered law V/R has no free parameter, so parameter claims alone
+    # would be vacuous.  Prediction agreement must still have been checked.
+    update = next(step for step in result.steps if step.name == "update")
+    assert update.details["consistency"]["checked_pairs"] >= 1
+    assert update.details["consistency"]["checked_predictions"] == 3
+    assert update.details["consistency"]["is_consistent"]
+    generalize = next(step for step in result.steps if step.name == "generalize")
+    assert generalize.details["reference_mechanism"] == "gt_ideal_gas"
+
+
+def test_falsification_does_not_pass_vacuously():
+    domain = IdealGasDomain()
+    mechanism = Mechanism(
+        id="outside", name="outside", domain="test",
+        entities=[Entity("T"), Entity("V"), Entity("P")],
+        laws=[Law("law", ["T", "V"], ["P"], {"P": Var("T")})],
+        causal_edges=[("T", "P"), ("V", "P")],
+        validity_conditions=[ValidityCondition.in_range("T", 10000.0, 20000.0)],
+    )
+    report = falsify(mechanism, domain, n_candidates=50, rng=np.random.default_rng(0))
+    assert not report.passed
+    holdout = domain.sample(20, np.random.default_rng(0))
+    data_report = falsify_against_data(mechanism, holdout, "P")
+    assert not data_report.passed
+
+
+def test_research_loop_is_single_use():
+    loop = ResearchLoop(OhmDomain(), rng=np.random.default_rng(0))
+    loop.run()
+    with pytest.raises(RuntimeError):
+        loop.run()

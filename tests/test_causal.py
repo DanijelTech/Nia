@@ -23,6 +23,14 @@ def test_d_separation_fork_chain_collider():
     assert not collider.d_separated("X", "Y", {"Z"})
 
 
+def test_d_separation_rejects_unknown_nodes():
+    g = CausalGraph(["X", "Y"], {("X", "Y")})
+    with pytest.raises(KeyError):
+        g.d_separated("X", "missing", set())
+    with pytest.raises(KeyError):
+        g.d_separated("X", "Y", {"missing"})
+
+
 def test_backdoor_adjustment_set():
     g = CausalGraph(["X", "Y", "U"], {("U", "X"), ("U", "Y"), ("X", "Y")})
     assert g.is_valid_adjustment("X", "Y", {"U"})
@@ -57,6 +65,15 @@ def test_do_and_counterfactual():
     assert cf.mean().shape == (4,)
     point = scm.counterfactual_point({"X": 1.0}, {"M": 0.0})
     assert point["M"] == pytest.approx(0.0)
+
+
+def test_counterfactual_intervention_is_exact_under_evidence():
+    scm = _confounded_scm()
+    for evidence in ({"X": 1.0, "Y": 2.0}, {"Y": 2.0}):
+        point = scm.counterfactual_point(evidence, {"M": 0.0})
+        assert point["M"] == pytest.approx(0.0, abs=1e-12)
+        point = scm.counterfactual_point(evidence, {"M": 5.0})
+        assert point["M"] == pytest.approx(5.0, abs=1e-12)
 
 
 def test_scm_serialisation():

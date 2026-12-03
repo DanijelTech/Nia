@@ -29,7 +29,14 @@ class TabularDomain(ABC):
 
     def sample(self, n: int, rng: np.random.Generator,
                bounds: dict[str, tuple[float, float]] | None = None) -> dict[str, np.ndarray]:
-        b = bounds or self.bounds
+        if n < 0:
+            raise ValueError("n must be non-negative")
+        if bounds is None:
+            b = self.bounds
+        else:
+            if set(bounds) != set(self.inputs):
+                raise ValueError("bounds must provide exactly the domain inputs")
+            b = bounds
         data = {k: rng.uniform(lo, hi, size=n) for k, (lo, hi) in b.items()}
         data[self.output] = self._true(data) + rng.normal(0.0, self.noise_sd, size=n)
         return data
@@ -49,6 +56,8 @@ class TabularDomain(ABC):
         return envs
 
     def design_grid(self, per_dim: int = 5) -> list[dict[str, float]]:
+        if per_dim < 1:
+            raise ValueError("per_dim must be at least 1")
         axes = [np.linspace(lo, hi, per_dim) for lo, hi in (self.bounds[k] for k in self.inputs)]
         mesh = np.meshgrid(*axes, indexing="ij")
         points = np.stack([m.ravel() for m in mesh], axis=1)

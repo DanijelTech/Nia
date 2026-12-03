@@ -1,6 +1,6 @@
 import pytest
 
-from nia.core import Entity, Law, Mechanism, ValidityCondition
+from nia.core import Entity, Law, Mechanism, Prediction, ValidityCondition
 from nia.expression import Binary, Param, Var
 from nia.uncertainty import Gaussian
 
@@ -52,6 +52,16 @@ def test_derive_predictions_intervals_widen_with_parameter_uncertainty():
     p = preds[0]
     lo, hi = p.interval["y"]
     assert lo < p.expected["y"] < hi
+
+
+def test_prediction_check_requires_an_observed_key():
+    prediction = Prediction("p", {"x": 1.0}, {"y": 2.0}, {"y": (1.0, 3.0)})
+    assert not prediction.check({"other": 5.0})
+    assert prediction.status == "untested"
+    assert prediction.check({"y": 2.0})
+    assert prediction.status == "supported"
+    assert not prediction.check({"y": 9.0})
+    assert prediction.status == "refuted"
 
 
 def test_complexity_counts_structure():

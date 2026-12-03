@@ -83,6 +83,10 @@ class CausalGraph:
     def d_separated(self, x: str, y: str, z: set[str] | None = None) -> bool:
         """True iff x and y are d-separated by the conditioning set z."""
         z = set(z or set())
+        known = set(self.nodes)
+        unknown = ({x, y} | z) - known
+        if unknown:
+            raise KeyError(f"unknown node(s) in d-separation query: {sorted(unknown)}")
         if x == y or x in z or y in z:
             return False
         keep = self.ancestors({x, y} | z) | {x, y} | z

@@ -50,10 +50,20 @@ def expected_calibration_error(
     """Standard ECE for binary correctness with confidence scores."""
     confidences = np.asarray(confidences, dtype=float)
     correct = np.asarray(correct, dtype=float)
+    if confidences.shape != correct.shape:
+        raise ValueError("confidences and correct must have the same shape")
+    if confidences.size == 0:
+        raise ValueError("need at least one prediction")
+    if np.any(confidences < 0.0) or np.any(confidences > 1.0):
+        raise ValueError("confidences must lie in [0, 1]")
+    if n_bins < 1:
+        raise ValueError("n_bins must be at least 1")
     bins = np.linspace(0.0, 1.0, n_bins + 1)
     ece = 0.0
-    for lo, hi in zip(bins[:-1], bins[1:]):
-        mask = (confidences > lo) & (confidences <= hi)
+    for index, (lo, hi) in enumerate(zip(bins[:-1], bins[1:])):
+        # The first bin is closed on the left so a confidence of exactly 0.0
+        # is counted; later bins are left-open to avoid double counting.
+        mask = ((confidences >= lo) if index == 0 else (confidences > lo)) & (confidences <= hi)
         if not np.any(mask):
             continue
         acc = float(np.mean(correct[mask]))
@@ -77,6 +87,8 @@ class SplitConformal:
     def quantile(self, level: float) -> float:
         if not 0.0 < level < 1.0:
             raise ValueError("level must lie in (0, 1)")
+        if self.residuals.size == 0:
+            raise ValueError("calibrate() must be called before quantile()")
         n = self.residuals.size
         q = min(1.0, np.ceil((n + 1) * level) / n)
         return float(np.quantile(self.residuals, q, method="higher"))

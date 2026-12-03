@@ -6,6 +6,7 @@ from nia.metacognition import (
     SplitConformal,
     assess,
     conflicting_explanations,
+    expected_calibration_error,
     gaussian_calibration_report,
 )
 from nia.models import BayesianLinearRegression
@@ -19,6 +20,24 @@ def test_gaussian_calibration_report_coverage():
     report = gaussian_calibration_report(y, pred, std)
     assert abs(report.empirical_coverage[-1] - 0.95) < 0.02
     assert report.ece < 0.03
+
+
+def test_expected_calibration_error_is_zero_for_perfect_confidence():
+    confidences = np.array([0.0, 0.0, 1.0, 1.0])
+    correct = np.array([0.0, 0.0, 1.0, 1.0])
+    assert expected_calibration_error(confidences, correct) == 0.0
+    assert expected_calibration_error(np.array([0.9]), np.array([0.0])) > 0.0
+    assert expected_calibration_error(np.array([0.0]), np.array([1.0])) == 1.0
+
+
+def test_split_conformal_requires_calibration():
+    conformal = SplitConformal()
+    try:
+        conformal.quantile(0.9)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("quantile() must reject uncalibrated state")
 
 
 def test_split_conformal_coverage_guarantee():

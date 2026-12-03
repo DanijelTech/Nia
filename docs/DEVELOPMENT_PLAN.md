@@ -12,6 +12,8 @@ Pravilo dokumenta: **če koda in ta načrt nista skladna, je treba popraviti
 oba v istem commitu.** Načrt se posodablja ob vsakem zaključenem milestone.
 
 Izhodiščni commit: `1c0bd24` (politika dodeljevanja jezikov v `AGENTS.md`).
+Meritve v §1.3 so iz trenutnega delovnega drevesa, ne iz tega zgodovinskega
+commita.
 
 ## 1. Izhodišče: kaj danes obstaja
 
@@ -32,7 +34,7 @@ Izhodiščni commit: `1c0bd24` (politika dodeljevanja jezikov v `AGENTS.md`).
 - ciljna funkcija NIA* (`nia/optimize/`),
 - zaprti raziskovalni krog in aktivna falsifikacija (`nia/research/`),
 - referenčne domene in CLI (`nia/domains/`, `nia/__main__.py`),
-- 74 testov, vsi prehajajo; `pyflakes` čist.
+- 98 testov, vsi prehajajo; `pyflakes` čist.
 
 ### 1.2 Kar še ne obstaja
 
@@ -45,14 +47,14 @@ Izhodiščni commit: `1c0bd24` (politika dodeljevanja jezikov v `AGENTS.md`).
 - zunanji benchmark suite in neodvisno ocenjevanje,
 - formalna varnostna in upravljavska pravila.
 
-### 1.3 Izhodiščne meritve
+### 1.3 Trenutne meritve
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 74 passed |
-| Čas testov | ~17 s |
-| Koda `nia/` | ~4.356 vrstic |
-| Testi `tests/` | ~904 vrstic |
+| Testi | 98 passed |
+| Čas testov | ~24 s |
+| Koda `nia/` | ~4.707 vrstic |
+| Testi `tests/` | ~1.202 vrstic |
 | Krog `ideal_gas` | NIA* = 0.2542 |
 | Krog `electrical` | NIA* = 0.2262 |
 | Falsifikacija `ideal_gas` | max relativna napaka ~2e-8 |
@@ -272,7 +274,7 @@ sintetičnih domenah.
 - Vsi benchmark zakoni obnovljeni znotraj dogovorjenih toleranc.
 - Lažna odkritja pod dogovorjeno mejo na negativnih kontrolah.
 - Negotovost parametrov kalibrirana.
-- Brez regresije na obstoječih 74 testih.
+- Brez regresije na obstoječih 98 testih.
 
 **Odvisnosti:** Faza 1, W3, W9.
 

@@ -134,9 +134,24 @@ class LinearGaussianSCM:
     def counterfactual_distribution(
         self, evidence: dict[str, float], interventions: dict[str, float]
     ) -> Gaussian:
-        """p(X^{do} | evidence) via abduction -> action -> prediction."""
-        mu_u, sigma_u = self._posterior_exogenous(evidence)
+        """p(X^{do} | evidence) via abduction -> action -> prediction.
+
+        An intervention replaces the structural equation of each target with a
+        constant, so the abducted exogenous noise of that target must be removed
+        before prediction.  Leaving it in place would make ``do(X_k = v)``
+        produce ``v + U_k`` instead of exactly ``v`` whenever the evidence
+        carries information about ``U_k``.
+        """
         modified = self.do(interventions)
+        mu_u, sigma_u = self._posterior_exogenous(evidence)
+        idx = self._index()
+        mu_u = np.array(mu_u, dtype=float, copy=True)
+        sigma_u = np.array(sigma_u, dtype=float, copy=True)
+        for v in interventions:
+            j = idx[v]
+            mu_u[j] = 0.0
+            sigma_u[j, :] = 0.0
+            sigma_u[:, j] = 0.0
         a_do = modified.structural_matrix()
         c_do = modified.intercept_vector()
         mean = a_do @ (mu_u + c_do)

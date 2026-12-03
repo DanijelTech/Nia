@@ -100,7 +100,8 @@ def invariant_causal_prediction(
     """
     if len(environments) < 2:
         raise ValueError("ICP needs at least two environments")
-    predictors = predictors or [k for k in environments[0] if k != target]
+    if predictors is None:
+        predictors = [k for k in environments[0] if k != target]
     all_sets: list[set[str]] = []
     scores: dict[frozenset, float] = {}
     for size in range(len(predictors) + 1):

@@ -97,10 +97,16 @@ class Prediction:
     supporting_evidence: list[str] = field(default_factory=list)
 
     def check(self, observed: dict[str, float]) -> bool:
+        checked = 0
         ok = True
         for k, (lo, hi) in self.interval.items():
-            if k in observed and not (lo <= observed[k] <= hi):
-                ok = False
+            if k in observed:
+                checked += 1
+                if not (lo <= observed[k] <= hi):
+                    ok = False
+        if checked == 0:
+            self.status = "untested"
+            return False
         self.status = "supported" if ok else "refuted"
         return ok
 

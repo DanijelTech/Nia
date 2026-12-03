@@ -143,6 +143,22 @@ path explicit.
   order. Differential laws are executed by `ODEModel`.
 - `Mechanism._run_laws()` accepts temporary parameter overrides; use it for
   finite-difference sensitivity instead of mutating `Law.params`.
+- Symbolic regression chooses `SymbolicModel.param_name` so it cannot collide
+  with an input variable. Never hardcode `"a"` when evaluating or refitting a
+  model; use `model.param_name`.
+- `LinearGaussianSCM.counterfactual_distribution` zeroes the abducted exogenous
+  noise of every intervened variable. Without this, `do(X_k = v)` would return
+  `v + U_k` whenever the evidence informs `U_k`.
+- `MechanismNetwork.compose` merges all twelve mechanism parts. Duplicate law
+  outputs, conflicting initial/boundary conditions and conflicting entity
+  definitions raise instead of being silently dropped.
+- `ResearchLoop.run()` is single-use; create a new loop for another run.
+- The research loop checks consistency both through parameter claims and through
+  prediction agreement, so a parameter-free law is not vacuously consistent.
+- `ODEModel.fit` keeps the full joint parameter covariance; trajectory
+  uncertainty samples it jointly. Do not discard off-diagonal covariance.
+- `Empirical` treats a 1-D array as `n` scalar samples and rejects weights that
+  do not match the sample count or are negative / all zero.
 - `CausalGraph.is_valid_adjustment` removes edges **out of** the cause before
   d-separation. This is the backdoor criterion, not the front-door criterion.
 - `pc_algorithm` returns a `PDAG`. Undirected edges are genuine ambiguity; do
@@ -167,6 +183,11 @@ path explicit.
 3. Export it from `nia/domains/__init__.py`.
 4. Add a test in `tests/test_domains.py` and, if it should run the full loop,
    in `tests/test_research_loop.py`.
+
+A dynamical domain such as `PendulumDomain` does not subclass `TabularDomain`;
+it must expose `state_names`, `param_names`, `derivatives()`,
+`ground_truth_ode()`, `sample_trajectory()` and `fit_from_trajectory()` so the
+ODE fitting path stays wired and testable.
 
 ### Add a law form
 

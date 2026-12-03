@@ -60,19 +60,28 @@ def falsify(
     inputs = domain.inputs
     bounds = domain.bounds
 
-    def evaluate(point: dict[str, float]) -> tuple[float, float, float]:
+    def evaluate(point: dict[str, float]) -> tuple[float, float, float] | None:
         result = mechanism.predict(point)
         if output not in result.values or not result.valid:
-            return 0.0, 0.0, 0.0
+            return None
         pred = float(result.values[output])
         actual = float(domain.predict_true({k: np.array([point[k]]) for k in inputs})[0])
         return pred, actual, _relative_error(pred, actual)
 
     points = [{k: float(rng.uniform(*bounds[k])) for k in inputs} for _ in range(n_candidates)]
     scored = []
+    skipped = 0
     for p in points:
-        pred, actual, err = evaluate(p)
+        evaluated = evaluate(p)
+        if evaluated is None:
+            skipped += 1
+            continue
+        pred, actual, err = evaluated
         scored.append((err, p, pred, actual))
+    if not scored:
+        return FalsificationReport(
+            [], float("inf"), threshold, False,
+            f"no sampled point was inside the mechanism's validity region ({skipped} skipped)")
     scored.sort(key=lambda t: t[0], reverse=True)
 
     for err0, seed, _, _ in scored[: max(1, min(n_local, len(scored)))]:
@@ -81,22 +90,31 @@ def falsify(
         for _ in range(local_steps):
             step = {k: float(rng.normal(0, 0.1 * (bounds[k][1] - bounds[k][0]))) for k in inputs}
             candidate = {k: float(np.clip(current[k] + step[k], *bounds[k])) for k in inputs}
-            pred, actual, err = evaluate(candidate)
+            evaluated = evaluate(candidate)
+            if evaluated is None:
+                skipped += 1
+                continue
+            pred, actual, err = evaluated
             if err > current_err:
                 current, current_err = candidate, err
         if current_err > err0:
-            pred, actual, err = evaluate(current)
-            scored.append((err, current, pred, actual))
+            evaluated = evaluate(current)
+            if evaluated is not None:
+                pred, actual, err = evaluated
+                scored.append((err, current, pred, actual))
 
     scored.sort(key=lambda t: t[0], reverse=True)
     counterexamples = [Counterexample(p, pred, actual, err)
                        for err, p, pred, actual in scored[:10] if err > threshold]
-    max_err = float(scored[0][0]) if scored else 0.0
+    max_err = float(scored[0][0])
     passed = max_err <= threshold
-    explanation = (
-        "no counterexample exceeded the tolerance" if passed else
-        f"mechanism fails at {len(counterexamples)} sampled point(s); "
-        f"worst relative error {max_err:.3g} exceeds {threshold:g}")
+    if passed:
+        explanation = "no counterexample exceeded the tolerance"
+    else:
+        explanation = (f"mechanism fails at {len(counterexamples)} sampled point(s); "
+                       f"worst relative error {max_err:.3g} exceeds {threshold:g}")
+    if skipped:
+        explanation += f" ({skipped} sampled point(s) skipped as invalid)"
     return FalsificationReport(counterexamples, max_err, threshold, passed, explanation)
 
 
@@ -107,17 +125,26 @@ def falsify_against_data(
     """Check a mechanism against a tabular dataset without a reference law."""
     n = len(data[output])
     scored = []
+    skipped = 0
     for i in range(n):
         inputs = {k: float(v[i]) for k, v in data.items() if k != output}
         result = mechanism.predict(inputs)
         if output not in result.values or not result.valid:
+            skipped += 1
             continue
         pred = float(result.values[output])
         actual = float(data[output][i])
         scored.append((_relative_error(pred, actual), inputs, pred, actual))
+    if not scored:
+        return FalsificationReport(
+            [], float("inf"), threshold, False,
+            f"no data row was inside the mechanism's validity region ({skipped} skipped)")
     scored.sort(key=lambda t: t[0], reverse=True)
     counterexamples = [Counterexample(p, pred, actual, err)
                        for err, p, pred, actual in scored[:10] if err > threshold]
-    max_err = float(scored[0][0]) if scored else 0.0
+    max_err = float(scored[0][0])
+    explanation = "data-based falsification"
+    if skipped:
+        explanation += f" ({skipped} row(s) skipped as invalid)"
     return FalsificationReport(counterexamples, max_err, threshold, max_err <= threshold,
-                               "data-based falsification")
+                               explanation)

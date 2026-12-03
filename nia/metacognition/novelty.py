@@ -14,7 +14,7 @@ import numpy as np
 from scipy.stats import chi2
 
 from ..models.bayesian import BayesianLinearRegression
-from ..numerics import mahalanobis, nearest_psd, safe_inv
+from ..numerics import nearest_psd, safe_inv
 
 
 class NoveltyDetector:
@@ -38,9 +38,11 @@ class NoveltyDetector:
         return self
 
     def score(self, x: np.ndarray) -> np.ndarray:
-        if self._mean is None or self._cov is None:
+        if self._mean is None or self._inv is None:
             raise ValueError("fit() must be called before score()")
-        return mahalanobis(x, self._mean, self._cov)
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        diff = x - self._mean
+        return np.einsum("ij,jk,ik->i", diff, self._inv, diff)
 
     def p_value(self, x: np.ndarray) -> np.ndarray:
         d = self._mean.size

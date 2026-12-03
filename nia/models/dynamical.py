@@ -25,6 +25,7 @@ class ODEModel:
     param_names: list[str]
     params: dict[str, float]
     param_distributions: dict[str, Distribution] = field(default_factory=dict)
+    param_covariance: np.ndarray | None = None
 
     def __post_init__(self):
         for s in self.state_names:
@@ -33,6 +34,12 @@ class ODEModel:
         for p in self.param_names:
             if p not in self.params:
                 raise ValueError(f"missing value for parameter {p!r}")
+        if self.param_covariance is not None:
+            cov = np.asarray(self.param_covariance, dtype=float)
+            if cov.shape != (len(self.param_names), len(self.param_names)):
+                raise ValueError(
+                    "param_covariance must be square with one row per parameter")
+            self.param_covariance = nearest_psd(cov)
 
     def derivative(self, state: dict[str, float],
                    params: dict[str, float] | None = None) -> dict[str, float]:
@@ -116,20 +123,38 @@ class ODEModel:
             p: Gaussian([params[p]], [[max(cov[i, i], 1e-12)]])
             for i, p in enumerate(param_names)
         }
-        return ODEModel(state_names, derivatives, param_names, params, dists)
+        return ODEModel(state_names, derivatives, param_names, params, dists,
+                        param_covariance=cov)
 
     def trajectory_uncertainty(
         self, initial_state: dict[str, float], times: np.ndarray,
         n_samples: int = 200, rng: np.random.Generator | None = None,
     ) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-        """Monte-Carlo mean/std of trajectories under parameter uncertainty."""
+        """Monte-Carlo mean/std of trajectories under parameter uncertainty.
+
+        When the joint parameter covariance from :meth:`fit` is available, the
+        draws respect parameter correlations.  Only when no joint covariance
+        exists are marginal distributions sampled independently.
+        """
         rng = rng or np.random.default_rng(0)
         draws: dict[str, list[np.ndarray]] = {s: [] for s in self.state_names}
-        for _ in range(n_samples):
-            params = {}
-            for p in self.param_names:
-                dist = self.param_distributions.get(p)
-                params[p] = float(np.atleast_1d(dist.sample(1, rng))[0]) if dist else self.params[p]
+        if self.param_covariance is not None:
+            means = np.array([self.params[p] for p in self.param_names], dtype=float)
+            joint = rng.multivariate_normal(means, self.param_covariance, size=n_samples)
+            param_draws = [
+                {p: float(joint[i, j]) for j, p in enumerate(self.param_names)}
+                for i in range(n_samples)
+            ]
+        else:
+            param_draws = []
+            for _ in range(n_samples):
+                params = {}
+                for p in self.param_names:
+                    dist = self.param_distributions.get(p)
+                    params[p] = (float(np.asarray(dist.sample(1, rng)).reshape(-1)[0])
+                                 if dist else self.params[p])
+                param_draws.append(params)
+        for params in param_draws:
             sim = self.simulate(initial_state, times, params)
             for s in self.state_names:
                 draws[s].append(sim[s])
@@ -145,6 +170,10 @@ class ODEModel:
             "param_distributions": {
                 k: dist_to_dict(d) for k, d in self.param_distributions.items()
             },
+            "param_covariance": (
+                None if self.param_covariance is None
+                else self.param_covariance.tolist()
+            ),
         }
 
     @staticmethod
@@ -153,10 +182,12 @@ class ODEModel:
         for k, v in d.get("param_distributions", {}).items():
             if v is not None:
                 dists[k] = dist_from_dict(v)
+        cov = d.get("param_covariance")
         return ODEModel(
             state_names=list(d["state_names"]),
             derivatives={k: Expr.from_dict(v) for k, v in d["derivatives"].items()},
             param_names=list(d["param_names"]),
             params={k: float(v) for k, v in d["params"].items()},
             param_distributions=dists,
+            param_covariance=None if cov is None else np.asarray(cov, dtype=float),
         )

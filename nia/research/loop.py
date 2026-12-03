@@ -14,7 +14,9 @@ import numpy as np
 
 from ..causal.discovery import pc_algorithm
 from ..causal.graph import CausalGraph
-from ..consistency.checker import ConsistencyReport, check_mechanisms
+from ..consistency.checker import (
+    ConsistencyReport, check_mechanisms, check_prediction_agreement,
+)
 from ..core.evidence import Evidence
 from ..core.mechanism import Entity, Law, Mechanism, Prediction, ValidityCondition
 from ..core.network import MechanismNetwork
@@ -25,6 +27,7 @@ from ..discovery.symbolic import (
 )
 from ..domains.base import TabularDomain
 from ..domains.electrical import OhmDomain
+from ..domains.ideal_gas import IdealGasDomain
 from ..exploration.active import select_experiment
 from ..exploration.hypotheses import GaussianHypothesis, HypothesisSet
 from ..memory.store import MemoryStore
@@ -105,13 +108,17 @@ class ResearchLoop:
         self.n_per_env = n_per_env
         self.n_envs = n_envs
         self.n_init = n_init
-        ohm = OhmDomain().ground_truth_mechanism()
-        if "gt_ohm" not in self.network:
-            self.network.add(ohm)
-        try:
-            self.memory.get("gt_ohm")
-        except KeyError:
-            self.memory.put_mechanism(ohm, tier=1, salience=3.0, provenance="core principle")
+        self._reference_ids: list[str] = []
+        for reference in (OhmDomain().ground_truth_mechanism(),
+                          IdealGasDomain().ground_truth_mechanism()):
+            if reference.id not in self.network:
+                self.network.add(reference)
+            try:
+                self.memory.get(reference.id)
+            except KeyError:
+                self.memory.put_mechanism(reference, tier=1, salience=3.0,
+                                          provenance="core principle")
+            self._reference_ids.append(reference.id)
         self._gt = domain.ground_truth_mechanism()
         self._steps: list[ResearchStep] = []
         self._train: dict[str, np.ndarray] | None = None
@@ -129,6 +136,10 @@ class ResearchLoop:
         self._invariance = None
         self._consistency = ConsistencyReport([], 0, 0)
         self._falsification = None
+        self._calibration = None
+        self._metacognition = None
+        self._transfer_error: float | None = None
+        self._shared = None
 
     def _step(self, name: str, summary: str, details: dict) -> None:
         self._steps.append(ResearchStep(name, summary, details))
@@ -352,7 +363,8 @@ class ResearchLoop:
 
     def _build_mechanism(self, model: SymbolicModel, evidence_ids: list[str]) -> Mechanism:
         out = self.domain.output
-        params = {"a": model.parameter_distribution()} if "a" in model.expr.parameters() else {}
+        has_param = model.param_name in model.expr.parameters()
+        params = {model.param_name: model.parameter_distribution()} if has_param else {}
         law = Law("discovered_law", list(self.domain.inputs), [out], {out: model.expr},
                   params, form=classify_form(model.expr), description=str(model.expr))
         entities = [Entity(k) for k in self.domain.inputs] + [Entity(out)]
@@ -371,6 +383,7 @@ class ResearchLoop:
     # -- 7. update -----------------------------------------------------------
     def update(self) -> None:
         assert self._mechanism is not None and self._verification is not None
+        assert self._posterior is not None, "verify() must run before update()"
         ev = Evidence(id=f"ev_{self.domain.name}_verify",
                       source=f"synthetic:{self.domain.name}",
                       description="active experiment at the selected design point",
@@ -393,13 +406,41 @@ class ResearchLoop:
             canonical[(self._mechanism.id, key.split(".")[-1])] = "proportionality_constant"
         for key in gt_claims:
             canonical[(self._gt.id, key.split(".")[-1])] = "proportionality_constant"
-        self._consistency = check_mechanisms([self._mechanism, self._gt], canonical_map=canonical)
+        claim_report = check_mechanisms([self._mechanism, self._gt], canonical_map=canonical)
+
+        # Parameter claims alone are vacuous when the discovered law has no free
+        # parameter (e.g. I = V/R).  Prediction agreement is therefore checked
+        # as well, so an independently correct but differently shaped law is
+        # still detected.
+        mechanism_inputs = {i for law in self._mechanism.laws for i in law.inputs}
+        reference_inputs = {i for law in self._gt.laws for i in law.inputs}
+        provided = set(self.domain.inputs)
+        if not (mechanism_inputs <= provided and reference_inputs <= provided):
+            raise RuntimeError("discovered and reference mechanisms require inputs "
+                               "that the domain does not provide")
+        conflicts = list(claim_report.conflicts)
+        checked_pairs = claim_report.checked_pairs
+        prediction_points = []
+        for fraction in (0.25, 0.5, 0.75):
+            point = {k: lo + (hi - lo) * fraction
+                     for k, (lo, hi) in self.domain.bounds.items()}
+            agreement = check_prediction_agreement(self._mechanism, self._gt, point)
+            conflicts.extend(agreement.conflicts)
+            checked_pairs += agreement.checked_pairs
+            prediction_points.append(point)
+        unique: dict[tuple[str, str, str], object] = {}
+        for conflict in conflicts:
+            unique[(conflict.quantity, conflict.claim_a, conflict.claim_b)] = conflict
+        self._consistency = ConsistencyReport(
+            list(unique.values()), claim_report.checked_claims, checked_pairs,
+            checked_predictions=len(prediction_points))
         self._step("update",
                    f"stored mechanism {self._mechanism.id!r} (promoted={self._mechanism.id in promoted}); "
                    f"consistency with independent reference = {self._consistency.is_consistent}",
                    {"mechanism_id": self._mechanism.id,
                     "complexity": self._mechanism.complexity(),
                     "promoted": self._mechanism.id in promoted,
+                    "prediction_points_checked": len(prediction_points),
                     "consistency": self._consistency.to_dict()})
 
     # -- 8. generalisation ---------------------------------------------------
@@ -408,14 +449,17 @@ class ResearchLoop:
         out = self.domain.output
         transfer = self._envs[-1]
         self._transfer_error = normalized_rmse(transfer[out], predict_rows(self._mechanism, transfer, out))
-        shared = self.network.find_shared_structure(self._mechanism.id, "gt_ohm")
+        reference_id = next((rid for rid in self._reference_ids if rid != self._gt.id),
+                            self._reference_ids[0])
+        shared = self.network.find_shared_structure(self._mechanism.id, reference_id)
         if shared.score >= 0.5:
-            self.memory.link(self._mechanism.id, "gt_ohm", "analogous_to")
+            self.memory.link(self._mechanism.id, reference_id, "analogous_to")
         self._shared = shared
         self._step("generalize",
                    f"transfer error on a shifted environment = {self._transfer_error:.3g}; "
                    f"cross-domain structural similarity = {shared.score:.2f}",
                    {"transfer_error": self._transfer_error,
+                    "reference_mechanism": reference_id,
                     "shared_score": shared.score,
                     "shared_forms": sorted(shared.common_law_forms),
                     "explanation": shared.explanation})
@@ -423,6 +467,9 @@ class ResearchLoop:
     # -- 9. objective & metacognition ---------------------------------------
     def evaluate(self) -> ObjectiveResult:
         assert self._mechanism is not None and self._holdout is not None
+        assert self._final_model is not None, "critique() must run before evaluate()"
+        assert self._posterior is not None, "verify() must run before evaluate()"
+        assert self._transfer_error is not None, "generalize() must run before evaluate()"
         out = self.domain.output
         holdout = self._holdout
         prediction_error = normalized_rmse(holdout[out], predict_rows(self._mechanism, holdout, out))
@@ -462,6 +509,7 @@ class ResearchLoop:
         return result
 
     def _metacognition_summary(self, holdout: dict[str, np.ndarray], sd: np.ndarray) -> dict:
+        assert self._train is not None
         detector = NoveltyDetector(0.01).fit(self._matrix(self._train))
         pvals = detector.p_value(self._matrix(holdout))
         threshold = float(np.median(sd) * 2.0 + 1e-12)
@@ -480,6 +528,9 @@ class ResearchLoop:
 
     # -- orchestration -------------------------------------------------------
     def run(self) -> ResearchResult:
+        if self._steps:
+            raise RuntimeError(
+                "ResearchLoop.run() is single-use; create a new loop for a new run")
         self.observe()
         self.analyze()
         self.hypothesize()
