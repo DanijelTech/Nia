@@ -13,7 +13,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import logging.handlers
+import signal
 import sys
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -37,6 +41,23 @@ from .research import (
 )
 from .research.remote import RemoteSourceResolver
 from .research.supervisor import Supervisor
+
+logger = logging.getLogger("nia.supervise")
+
+
+def _configure_logging(log_file: Path | None, level: str,
+                       max_bytes: int, backups: int) -> None:
+    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stderr)]
+    if log_file is not None:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.handlers.RotatingFileHandler(
+            log_file, maxBytes=max_bytes, backupCount=backups,
+            encoding="utf-8"))
+    logging.basicConfig(
+        level=getattr(logging, level.upper()),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=handlers,
+        force=True)
 
 
 def _build_sources(names: list[str], latitude: float, longitude: float,
@@ -109,6 +130,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--journal", type=Path, default=Path("nia_journal.sqlite"))
     parser.add_argument("--memory", type=Path, default=Path("nia_memory.sqlite"))
     parser.add_argument("--stop-file", type=Path, default=Path("NIA_STOP"))
+    parser.add_argument("--log-file", type=Path, default=None,
+                        help="optional rotating log file")
+    parser.add_argument("--log-level", default="INFO",
+                        choices=["DEBUG", "INFO", "WARNING", "ERROR"])
+    parser.add_argument("--log-max-bytes", type=int, default=10 * 1024 * 1024)
+    parser.add_argument("--log-backups", type=int, default=5)
     parser.add_argument("--allow-external", action="store_true",
                         help="explicitly allow remote evidence fetches")
     parser.add_argument("--no-bootstrap", action="store_true",
@@ -117,10 +144,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="measure cross-source transfer after bootstrap")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    _configure_logging(
+        args.log_file, args.log_level, args.log_max_bytes, args.log_backups)
 
     if not args.allow_external:
-        print("refusing to fetch remote sources without --allow-external",
-              file=sys.stderr)
+        logger.error("refusing to fetch remote sources without --allow-external")
         return 2
     if args.days <= 0.0:
         print("--days must be positive", file=sys.stderr)
@@ -163,12 +191,13 @@ def main(argv: list[str] | None = None) -> int:
                         dropped = int(
                             step.details.get("metadata", {}).get(
                                 "dropped_rows", 0))
-                print(f"bootstrapped {source.name}"
-                      + (f" (dropped {dropped} rows with missing values)"
-                         if dropped else ""), file=sys.stderr)
+                logger.info(
+                    "bootstrapped %s%s", source.name,
+                    (f" (dropped {dropped} rows with missing values)"
+                     if dropped else ""))
             except Exception as exc:
-                print(f"bootstrap {source.name} failed: "
-                      f"{type(exc).__name__}: {exc}", file=sys.stderr)
+                logger.error("bootstrap %s failed: %s: %s",
+                             source.name, type(exc).__name__, exc)
         if len(network) == 0:
             print("no mechanisms bootstrapped; aborting", file=sys.stderr)
             return 1
@@ -183,9 +212,20 @@ def main(argv: list[str] | None = None) -> int:
         max_seconds=args.max_seconds,
         evidence_max_age_seconds=args.evidence_max_age,
         rng=np.random.default_rng(0))
+    stop_event = threading.Event()
+
+    def _handle_signal(signum: int, frame: Any) -> None:
+        stop_event.set()
+        logger.info(
+            "received signal %s; stopping after the current cycle", signum)
+
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, _handle_signal)
+
+    stop_file = FileStopSwitch(args.stop_file)
     supervisor = Supervisor(
         scheduler, journal, refresher=resolver.refresh_all,
-        stop_requested=FileStopSwitch(args.stop_file),
+        stop_requested=lambda: stop_event.is_set() or stop_file(),
         cycle_seconds=args.cycle_seconds,
         max_seconds=args.days * 86400.0)
     report = supervisor.run()

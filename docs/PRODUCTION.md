@@ -1,0 +1,355 @@
+# NIA v produkciji
+
+Ta dokument vsebuje **vse ukaze** za namestitev, zagon, spremljanje in
+zaustavitev NIA v neprekinjenem delovanju. Izberi eno od treh poti:
+
+1. **systemd** (priporočeno na namenskem Linux strežniku ali računalniku),
+2. **Docker** (prenosljivo, brez skrbi o Python okolju),
+3. **foreground** (ročni zagon za razvoj ali kratke preizkuse).
+
+NIA v produkciji poganja `nia.supervise`: ob zagonu iz allowlistanih virov
+inducira mehanizme, nato pa v ciklih poganja deterministični raziskovalni
+razporejevalnik, osvežuje dokaze in meri MTTR. Ni brskalnika, HTML-ja,
+crawlerja ali shranjevanja surovih podatkov.
+
+---
+
+## 0. Predpogoji
+
+- Linux (systemd ali Docker), Python **3.11+**.
+- Omrežni dostop do allowlistanih virov:
+  `power.larc.nasa.gov`, `archive-api.open-meteo.com`,
+  `waterservices.usgs.gov`.
+- Dovolj prostora za `journal.sqlite`, `memory.sqlite` in loge (nekaj 100 MB
+  zadostuje; surovi podatki se ne shranjujejo).
+- Upoštevaj pogoje virov:
+  - **Open-Meteo**: CC BY 4.0, brezplačno samo za nekomercialno uporabo z
+    navedbo vira.
+  - **USGS**: začasni (provisional) podatki, primerni za raziskovanje, ne za
+    operativne odločitve.
+  - **NASA POWER**: odprti podatki; preveri pogoje na `power.larc.nasa.gov`.
+
+---
+
+## 1. systemd (priporočeno)
+
+### 1.1 Sistemski paketi (Debian/Ubuntu)
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3 python3-venv python3-pip git ca-certificates
+```
+
+### 1.2 Uporabnik in mapa
+
+```bash
+sudo useradd --system --create-home --home-dir /var/lib/nia \
+  --shell /usr/sbin/nologin nia || true
+sudo mkdir -p /opt/nia
+sudo git clone https://github.com/DanijelTech/Nia.git /opt/nia
+sudo chown -R nia:nia /opt/nia
+```
+
+Če mapo že imaš, jo sinhroniziraj namesto kloniranja:
+
+```bash
+sudo rsync -a --delete --exclude .venv --exclude .git \
+  /pot/do/Nia/ /opt/nia/
+sudo chown -R nia:nia /opt/nia
+```
+
+### 1.3 Namestitev odvisnosti
+
+```bash
+sudo -u nia /opt/nia/deploy/install.sh --with-test
+```
+
+To ustvari `/opt/nia/.venv`, namesti NumPy, SciPy, pyarrow in testne
+odvisnosti. Brez testov uporabi `deploy/install.sh` brez `--with-test`.
+
+### 1.4 Preverjanje pred zagonom
+
+```bash
+sudo -u nia /opt/nia/.venv/bin/python -m pytest -q
+sudo -u nia /opt/nia/.venv/bin/python -m pyflakes nia tests benchmarks
+sudo -u nia /opt/nia/.venv/bin/python -m mypy nia benchmarks
+```
+
+### 1.5 Namestitev storitve
+
+```bash
+sudo cp /opt/nia/deploy/nia-supervisor.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nia-supervisor
+```
+
+### 1.6 Spremljanje
+
+```bash
+sudo systemctl status nia-supervisor
+sudo journalctl -u nia-supervisor -f
+sudo tail -f /var/log/nia/supervisor.log
+sudo /opt/nia/deploy/status.sh
+```
+
+V logu so vrstice na cikel, na primer:
+
+```text
+2026-12-03 18:00:01,123 INFO nia.supervise: bootstrapped nasa_power_daily
+2026-12-03 18:00:05,456 INFO nia.research.supervisor: cycle 1 completed: completed=1 blocked=0 needs_review=0 cancelled=0 recovered=0 queued=3
+2026-12-03 19:00:05,789 INFO nia.research.supervisor: cycle 2 completed: ...
+```
+
+### 1.7 Zaustavitev in ponovni zagon
+
+```bash
+sudo /opt/nia/deploy/stop.sh          # pošlje stop datoteko, počaka na čist izhod
+sudo /opt/nia/deploy/start.sh         # odstrani stop datoteko in zažene
+sudo systemctl restart nia-supervisor
+```
+
+Ročno:
+
+```bash
+sudo touch /var/lib/nia/NIA_STOP
+sudo systemctl stop nia-supervisor
+```
+
+### 1.8 Nadgradnja
+
+```bash
+sudo /opt/nia/deploy/stop.sh
+sudo rsync -a --delete --exclude .venv --exclude .git \
+  /pot/do/Nia/ /opt/nia/
+sudo chown -R nia:nia /opt/nia
+sudo -u nia /opt/nia/deploy/install.sh --with-test
+sudo -u nia /opt/nia/.venv/bin/python -m pytest -q
+sudo systemctl daemon-reload
+sudo /opt/nia/deploy/start.sh
+```
+
+---
+
+## 2. Docker
+
+### 2.1 Zagon
+
+```bash
+cd /pot/do/Nia
+mkdir -p data
+docker compose up -d --build
+```
+
+### 2.2 Spremljanje
+
+```bash
+docker compose ps
+docker compose logs -f
+docker compose exec nia tail -f /data/logs/supervisor.log
+```
+
+### 2.3 Zaustavitev
+
+```bash
+touch data/NIA_STOP
+docker compose down
+```
+
+Pred ponovnim zagonom odstrani stop datoteko:
+
+```bash
+rm -f data/NIA_STOP
+docker compose up -d
+```
+
+Podatki ostanejo v `./data` (`journal.sqlite`, `memory.sqlite`, `logs/`).
+
+---
+
+## 3. Foreground (ročno)
+
+```bash
+cd /pot/do/Nia
+./deploy/install.sh --with-test
+. .venv/bin/activate
+
+python -m nia.supervise \
+  --allow-external \
+  --days 7 \
+  --cycle-seconds 3600 \
+  --evidence-max-age 3600 \
+  --max-steps 5 \
+  --max-seconds 300 \
+  --journal nia_journal.sqlite \
+  --memory nia_memory.sqlite \
+  --stop-file NIA_STOP \
+  --log-file nia_supervisor.log \
+  --log-level INFO
+```
+
+Zaustavitev: `touch NIA_STOP` v drugi terminalski seji.
+
+---
+
+## 4. Konfiguracija
+
+Systemd enota in `deploy/run-supervisor.sh` bereta te spremenljivke:
+
+| Spremenljivka | Privzeto | Pomen |
+|---|---|---|
+| `NIA_DAYS` | `7` | dolžina enega zagona v dneh |
+| `NIA_CYCLE_SECONDS` | `3600` | premor med cikli |
+| `NIA_EVIDENCE_MAX_AGE` | `3600` | starost dokazov, po kateri agenda zahteva sveže |
+| `NIA_MAX_STEPS` | `5` | nalog na cikel |
+| `NIA_MAX_SECONDS` | `300` | časovna meja enega cikla |
+| `NIA_CROSSCHECK` | `0` | `1` vklopi merjenje prenosa med viri |
+| `NIA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `NIA_STATE` | `/var/lib/nia` | journal, memory, stop datoteka |
+| `NIA_LOGS` | `/var/log/nia` | rotirajoči log |
+| `NIA_MEMORY` | `$NIA_STATE/memory.sqlite` | trajni pomnilnik mehanizmov |
+| `NIA_JOURNAL` | `$NIA_STATE/journal.sqlite` | revizijski dnevnik in vrsta |
+| `NIA_STOP` | `$NIA_STATE/NIA_STOP` | stop datoteka |
+
+Spremembe za systemd:
+
+```bash
+sudo systemctl edit nia-supervisor
+```
+
+ali uredi `Environment=` vrstice v
+`/etc/systemd/system/nia-supervisor.service`, nato:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart nia-supervisor
+```
+
+---
+
+## 5. Spremljanje napredka
+
+### 5.1 Log
+
+```bash
+sudo tail -f /var/log/nia/supervisor.log
+```
+
+Log se samodejno rotira (`--log-file`, privzeto 10 MiB × 5). Če uporabljaš
+zunanji `logrotate`, uporabi `deploy/logrotate-nia`, ne obeh hkrati.
+
+### 5.2 Revizijski dnevnik
+
+```bash
+sudo -u nia /opt/nia/.venv/bin/python - <<'PY'
+import sqlite3
+con = sqlite3.connect("/var/lib/nia/journal.sqlite")
+for row in con.execute(
+        "select timestamp, kind, status, detail from events "
+        "order by event_id desc limit 20"):
+    print(" | ".join(str(value) for value in row))
+PY
+```
+
+### 5.3 Stanje storitve
+
+```bash
+sudo systemctl status nia-supervisor
+sudo systemctl show nia-supervisor -p ActiveState -p SubState -p NRestarts
+```
+
+### 5.4 MTTR
+
+Ob koncu vsakega zagona supervisor zapiše v log:
+
+```text
+supervisor stop: time_budget uptime=604800.0s cycles=168 completed=... errors=... recoveries=... mttr=...
+```
+
+`mttr` je povprečni čas od napake do naslednjega uspešnega cikla.
+
+---
+
+## 6. Podatki in varnostne kopije
+
+- `/var/lib/nia/journal.sqlite` — revizijski dnevnik, vrsta in checkpointi.
+- `/var/lib/nia/memory.sqlite` — štiristopenjski pomnilnik mehanizmov.
+- `/var/log/nia/supervisor.log` — človeško berljiv napredek.
+
+Varnostna kopija (storitev najprej ustavi, da sta SQLite datoteki konsistentni):
+
+```bash
+sudo /opt/nia/deploy/stop.sh
+sudo tar -czf "nia-backup-$(date +%F).tar.gz" /var/lib/nia /var/log/nia
+sudo /opt/nia/deploy/start.sh
+```
+
+Surovi podatki se ne shranjujejo; v pomnilniku so mehanizmi, v dnevniku pa
+revizijska sled in SHA-256 odtisi prevzemov.
+
+---
+
+## 7. Varnost in pogoji uporabe
+
+- `--allow-external` je obvezen in je vgrajen v `deploy/run-supervisor.sh`.
+- Vsak vir je na eksplicitnem allowlistu; ni privzetega gostitelja.
+- Preusmeritve, poverilnice v URL-ju, neprivzeta vrata in prevelika telesa so
+  zavrnjeni.
+- Ni brskalnika, headless prijave, HTML-ja ali crawlerja.
+- Open-Meteo je dovoljen samo za nekomercialno uporabo z navedbo vira.
+- USGS podatki so začasni; ne uporabljaj jih za operativne odločitve.
+- Observacijski viri ne dopuščajo `do()`; vzročne trditve so pogojne.
+
+---
+
+## 8. Odpravljanje težav
+
+**`refusing to fetch remote sources without --allow-external`**
+Zaženi prek `deploy/run-supervisor.sh` ali dodaj `--allow-external`.
+
+**Bootstrap enega vira pade**
+V logu je točen razlog. Pogosti vzroki: nedosegljiv vir, spremenjena shema,
+manjkajoče vrednosti (USGS jih zavrže in prešteje), prekoračen `max_bytes`.
+Ostali viri se bootstrappajo naprej.
+
+**Storitev se ponovno zažene v zanki**
+`Restart=on-failure` restarta samo ob napaki. Preveri:
+
+```bash
+sudo journalctl -u nia-supervisor -n 100 --no-pager
+sudo tail -n 100 /var/log/nia/supervisor.log
+```
+
+**Po 7 dneh se storitev ustavi**
+To je načrtovan čist izhod (`--days 7`). Za nov blok:
+
+```bash
+sudo /opt/nia/deploy/start.sh
+```
+
+Za daljši neprekinjen blok povečaj `NIA_DAYS` (npr. `30`).
+
+**Stop datoteka blokira zagon**
+`deploy/start.sh` jo odstrani. Ročno: `sudo rm -f /var/lib/nia/NIA_STOP`.
+
+**Dva superviserja hkrati**
+Ne zaganjaj dveh procesov z istim `NIA_STATE`; SQLite bo zaklenjen. Uporabi
+ločene mape ali eno storitev.
+
+---
+
+## 9. Kaj 7-dnevni zagon dokaže in česa ne
+
+Dokaže:
+
+- neprekinjeno delovanje skozi cikle, z obnovitvijo po napakah in meritvijo
+  MTTR;
+- ponovljivo pridobivanje dokazov iz allowlistanih strukturiranih virov;
+- indukcijo, falsifikacijo in kalibracijo mehanizmov v živi zanki;
+- revizijsko sled s SHA-256 in časom vsakega prevzema.
+
+Ne dokaže:
+
+- vzročnosti iz observacijskih podatkov brez identifikacijskih predpostavk;
+- da se vsak mehanizem prenese na vsak vir (crosscheck to izmeri, ne ugiba);
+- da je sistem razumel ves svet; dokazuje le, da je infrastruktura za
+  razumevanje živa in merljiva.

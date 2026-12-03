@@ -8,6 +8,7 @@ sources and delegates to the deterministic scheduler.
 """
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -15,6 +16,8 @@ from typing import Any, Callable
 
 from .autonomy import ResearchJournal
 from .scheduler import ResearchScheduler
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -103,6 +106,9 @@ class Supervisor:
         last_error_at: float | None = None
         cycle_reports: list[dict[str, Any]] = []
         reason = "max_cycles" if self.max_cycles is not None else "time_budget"
+        logger.info(
+            "supervisor start: max_cycles=%s max_seconds=%s cycle_seconds=%s",
+            self.max_cycles, self.max_seconds, self.cycle_seconds)
 
         while True:
             if self.stop_requested():
@@ -130,6 +136,7 @@ class Supervisor:
                     "supervisor_error", None, None, "error", detail, {})
                 cycle_reports.append(
                     {"cycle": cycles, "status": "error", "error": detail})
+                logger.error("cycle %d failed: %s", cycles, detail)
             else:
                 cycles += 1
                 completed += result.completed
@@ -147,6 +154,12 @@ class Supervisor:
                 cycle_reports.append(
                     {"cycle": cycles, "status": "completed",
                      "scheduler": result.to_dict()})
+                logger.info(
+                    "cycle %d completed: completed=%d blocked=%d "
+                    "needs_review=%d cancelled=%d recovered=%d queued=%d",
+                    cycles, result.completed, result.blocked,
+                    result.needs_review, result.cancelled, result.recovered,
+                    result.queued_remaining)
 
             if self.max_cycles is not None and cycles >= self.max_cycles:
                 reason = "max_cycles"
@@ -175,4 +188,9 @@ class Supervisor:
         self.journal.record(
             "supervisor_stop", None, None, reason, f"stopped: {reason}",
             report.to_dict())
+        logger.info(
+            "supervisor stop: %s uptime=%.1fs cycles=%d completed=%d "
+            "blocked=%d errors=%d recoveries=%d mttr=%s",
+            reason, uptime, cycles, completed, blocked, errors, recoveries,
+            mttr)
         return report

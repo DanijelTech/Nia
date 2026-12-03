@@ -1,0 +1,10 @@
+# Optional external rotation.  The supervisor already uses a
+# RotatingFileHandler when --log-file is set; use one mechanism or the other.
+/var/log/nia/*.log {
+    daily
+    rotate 14
+    compress
+    missingok
+    notifempty
+    copytruncate
+}

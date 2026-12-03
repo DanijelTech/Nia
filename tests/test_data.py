@@ -373,6 +373,9 @@ def test_real_data_pipeline_on_trees():
     assert result.leakage["passed"]
     assert result.falsification["passed"]
     assert result.terms["prediction"] < 0.5
+    assert result.conformal["level"] == 0.9
+    assert 0.0 <= result.conformal["empirical_coverage"] <= 1.0
+    assert isinstance(result.conflicts, list)
     assert result.registry_record is not None
     assert result.registry_record["name"] == "trees"
 

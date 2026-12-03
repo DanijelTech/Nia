@@ -1,0 +1,20 @@
+services:
+  nia:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - ./data:/data
+    environment:
+      - TZ=UTC
+      - NIA_DAYS=7
+      - NIA_CYCLE_SECONDS=3600
+      - NIA_EVIDENCE_MAX_AGE=3600
+      - NIA_MAX_STEPS=5
+      - NIA_MAX_SECONDS=300
+      - NIA_CROSSCHECK=0
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"

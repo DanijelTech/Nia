@@ -431,6 +431,34 @@ Pomembne omejitve:
   manjkajočimi vrednostmi se zavržejo in preštejejo v `Dataset.metadata`
   (`dropped_rows`, `total_rows`), ne izginejo tiho.
 
+### Produkcijski zagon
+
+Podrobni ukazi za namestitev, systemd, Docker, spremljanje in obnovitev so v
+[`docs/PRODUCTION.md`](docs/PRODUCTION.md). Najkrajša pot:
+
+```bash
+./deploy/install.sh --with-test
+. .venv/bin/activate
+python -m pytest -q
+python -m nia.supervise --allow-external --days 7
+```
+
+Za neprekinjeno delovanje pod systemd:
+
+```bash
+sudo cp deploy/nia-supervisor.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nia-supervisor
+sudo tail -f /var/log/nia/supervisor.log
+```
+
+Ali Docker:
+
+```bash
+docker compose up -d --build
+docker compose logs -f
+```
+
 ## NIA-Bench
 
 `benchmarks/nia_bench.py` je reproducibilni NIA-Bench z **11 nalogami**:

@@ -45,7 +45,7 @@ from nia.discovery.symbolic import classify_form
 from nia.domains import IdealGasDomain, OhmDomain, TabularDomain
 from nia.expression import Binary, Param, Var
 from nia.exploration import GaussianHypothesis, select_experiment
-from nia.metacognition import gaussian_calibration_report
+from nia.metacognition import NoveltyDetector, assess, gaussian_calibration_report
 from nia.models import BayesianLinearRegression
 from nia.optimize import mechanism_intervention_error, normalized_rmse
 from nia.uncertainty import Distribution, Gaussian
@@ -213,10 +213,18 @@ def _calibration_task(seed: int) -> TaskResult:
     predictive = model.predict(x[600:])
     report = gaussian_calibration_report(
         y[600:], predictive.mean(), predictive.std())
+    detector = NoveltyDetector(0.01).fit(x[:600])
+    known = assess(model, x[600:601], detector)
+    unknown = assess(model, np.array([[1.0, 50.0]]), detector)
+    passed = (report.ece <= 0.05 and known.status == "known"
+              and unknown.status == "unknown")
     return TaskResult(
-        "calibration", "ece", report.ece, 0.05, report.ece <= 0.05,
+        "calibration", "ece", report.ece, 0.05, passed,
         {"empirical_coverage": report.empirical_coverage,
-         "n_calibration": report.n},
+         "n_calibration": report.n,
+         "known_status": known.status,
+         "unknown_status": unknown.status,
+         "unknown_explanation": unknown.explanation},
         category=MEASUREMENT,
     )
 

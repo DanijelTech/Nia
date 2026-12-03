@@ -37,7 +37,7 @@
       "details": {
         "adjusted_effect": 1.0037576092944245,
         "naive_effect": 1.3335066771272945,
-        "std_error": 0.012763408268892077,
+        "std_error": 0.012763408268892076,
         "true_effect": 1.0
       },
       "metric": "adjusted_effect_error",
@@ -70,7 +70,10 @@
           0.92,
           0.96
         ],
-        "n_calibration": 200
+        "known_status": "known",
+        "n_calibration": 200,
+        "unknown_explanation": "input is out of distribution (Mahalanobis=2514.09, p=0); the model has no evidence to justify an answer",
+        "unknown_status": "unknown"
       },
       "metric": "ece",
       "name": "calibration",

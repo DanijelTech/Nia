@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 
 from nia.research.autonomy import ResearchJournal
@@ -90,6 +92,31 @@ def test_supervisor_calls_the_refresher_once_per_cycle():
         clock=clock, sleep=clock.sleep, cycle_seconds=0.0, max_cycles=2)
     supervisor.run()
     assert len(calls) == 2
+
+
+def test_supervisor_logs_cycle_progress(caplog):
+    caplog.set_level(logging.INFO)
+    clock = FakeClock()
+    journal = ResearchJournal(":memory:")
+    scheduler = FakeScheduler([_result(2)])
+    supervisor = Supervisor(
+        scheduler, journal, clock=clock, sleep=clock.sleep,
+        cycle_seconds=0.0, max_cycles=1)
+    supervisor.run()
+    assert "cycle 1 completed" in caplog.text
+    assert "supervisor stop" in caplog.text
+
+
+def test_supervisor_logs_errors(caplog):
+    caplog.set_level(logging.INFO)
+    clock = FakeClock()
+    journal = ResearchJournal(":memory:")
+    scheduler = FakeScheduler([RuntimeError("boom"), _result(1)])
+    supervisor = Supervisor(
+        scheduler, journal, clock=clock, sleep=clock.sleep,
+        cycle_seconds=0.0, max_cycles=2)
+    supervisor.run()
+    assert "cycle 1 failed" in caplog.text
 
 
 def test_supervisor_requires_a_bound():

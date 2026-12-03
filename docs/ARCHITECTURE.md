@@ -205,6 +205,15 @@ All terms are non-negative and computed from a concrete evaluation.
   `known / uncertain / unknown`.
 - `expected_calibration_error` uses closed-left bins so a confidence of exactly
   `0` is counted rather than silently dropped.
+- `conflicting_explanations` reports hypotheses whose validation posterior is
+  too high to ignore; a single dominant explanation yields an empty list.
+
+The data pipeline integrates the layer: `SplitConformal` calibrates on
+validation residuals and reports test coverage at 0.9; `conflicting_explanations`
+reports competing hypotheses from the validation posterior; and the NIA-Bench
+calibration task exercises `assess` (in-distribution `known`,
+out-of-distribution `unknown`).  `expected_calibration_error` is a tested
+binary-confidence utility; regression tasks use `gaussian_calibration_report`.
 
 ### 3.9 Dynamical models and uncertainty
 

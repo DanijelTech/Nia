@@ -44,6 +44,9 @@ python -m nia --domain ideal_gas --execute-next
 python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
 python -m nia.supervise --allow-external --days 7  # long-running remote loop
+make install                         # venv + runtime dependencies
+make run                             # foreground 7-day run
+make status                          # systemd status and recent log
 python -m benchmarks.run            # baseline JSON
 python -m benchmarks.run --check    # compare functional metrics with baseline.json
 python -m benchmarks.run --check-performance  # enforce p95 ceilings in budgets.json
@@ -89,7 +92,15 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `remote.py` (resolve a mechanism to its allowlisted source) and
   `supervisor.py` (bounded long-running cycles, restart and MTTR).
 - `nia/supervise.py` — CLI for the long-running supervisor with explicit
-  `--allow-external`, a stop file and a 7-day default horizon.
+  `--allow-external`, rotating logs, SIGTERM/SIGINT handling, a stop file and a
+  7-day default horizon.
+- `deploy/` — production install (`install.sh`), systemd unit and wrapper
+  (`nia-supervisor.service`, `run-supervisor.sh`), start/stop/status scripts
+  and an optional logrotate policy.
+- `Dockerfile`, `docker-compose.yml`, `Makefile` — container and local
+  production entry points.
+- `docs/PRODUCTION.md` — all installation, run, monitoring and recovery
+  commands.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
@@ -322,8 +333,14 @@ harder dataset where the simple grammar honestly fails the tolerance.
   `evidence_max_age_seconds`; the question carries a stable `stale_bucket`, not
   a per-call timestamp, so the scheduler does not enqueue endless duplicates.
 - The supervisor needs a bound (`max_cycles` or `max_seconds`).  It records
-  errors, continues, and reports MTTR from the failure to the next successful
-  cycle.  A 7-day run is `--days 7`; a stop file ends it cleanly.
+  errors, continues, logs every cycle, and reports MTTR from the failure to the
+  next successful cycle.  A 7-day run is `--days 7`; a stop file or SIGTERM
+  ends it cleanly after the current cycle.
+- `deploy/run-supervisor.sh` adds `--no-bootstrap` when memory already holds
+  mechanisms, so a systemd restart does not re-bootstrap every source.  The
+  unit uses `Restart=on-failure`; a clean 7-day completion is not restarted.
+- `--log-file` uses a rotating handler (10 MiB × 5 by default); do not combine
+  it with the optional logrotate policy on the same file.
 - Do not add browser automation, HTML scraping or a headless login.  NIA reads
   structured APIs and files over direct HTTPS; a source that needs a browser is
   not an acceptable evidence source.

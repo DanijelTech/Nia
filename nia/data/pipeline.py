@@ -20,7 +20,10 @@ from ..discovery.symbolic import (
 )
 from ..exploration.hypotheses import GaussianHypothesis, HypothesisSet
 from ..memory.store import MemoryStore
-from ..metacognition.calibration import CalibrationReport, gaussian_calibration_report
+from ..metacognition.calibration import (
+    CalibrationReport, SplitConformal, gaussian_calibration_report,
+)
+from ..metacognition.conflict import conflicting_explanations
 from ..metacognition.novelty import NoveltyDetector
 from ..optimize.objective import normalized_rmse
 from ..research.falsification import falsify_against_data
@@ -51,6 +54,8 @@ class DataResearchResult:
     leakage: dict[str, Any] = field(default_factory=dict)
     falsification: dict[str, Any] = field(default_factory=dict)
     calibration: dict[str, Any] = field(default_factory=dict)
+    conformal: dict[str, Any] = field(default_factory=dict)
+    conflicts: list[dict[str, Any]] = field(default_factory=list)
     metacognition: dict[str, Any] = field(default_factory=dict)
     terms: dict[str, Any] = field(default_factory=dict)
     registry_record: dict[str, Any] | None = None
@@ -65,6 +70,8 @@ class DataResearchResult:
             "leakage": self.leakage,
             "falsification": self.falsification,
             "calibration": self.calibration,
+            "conformal": self.conformal,
+            "conflicts": self.conflicts,
             "metacognition": self.metacognition,
             "terms": self.terms,
             "registry_record": self.registry_record,
@@ -250,8 +257,11 @@ class DataResearchPipeline:
         self._models = top
         self._hypotheses = [self._wrap(model, inputs) for model in top]
         hypothesis_set = HypothesisSet(self._hypotheses)
+        validation_matrix = self._matrix(validation)
         self._posterior = hypothesis_set.posterior(
-            self._matrix(validation), validation.target())
+            validation_matrix, validation.target())
+        conflicts = conflicting_explanations(
+            hypothesis_set, validation_matrix, validation.target())
         self._step("discover",
                    f"generated {len(top)} competing models on {train.n_rows} training rows",
                    {"hypotheses": [
@@ -260,7 +270,6 @@ class DataResearchPipeline:
                         "posterior": float(self._posterior[i])}
                        for i, m in enumerate(top)]})
 
-        validation_matrix = self._matrix(validation)
         validation_variables = {name: validation_matrix[:, i]
                                 for i, name in enumerate(inputs)}
         validation_rmse = [
@@ -286,7 +295,8 @@ class DataResearchPipeline:
                     "validation_rmse": validation_rmse,
                     "best_expression": str(final_model.expr),
                     "refit_r2": final_model.r2,
-                    "complexity": mechanism.complexity()})
+                    "complexity": mechanism.complexity(),
+                    "conflicts": conflicts})
 
         test_scale = float(np.std(test.target()))
         if test_scale <= 0.0:
@@ -309,11 +319,22 @@ class DataResearchPipeline:
         predictive_sd = final_model.predictive_std(test_variables)
         calibration = gaussian_calibration_report(
             test.target(), prediction, predictive_sd)
+        validation_prediction = best.predict(validation_variables)
+        conformal = SplitConformal().calibrate(
+            validation.target(), validation_prediction)
+        conformal_report = {
+            "level": 0.9,
+            "quantile": conformal.quantile(0.9),
+            "empirical_coverage": conformal.empirical_coverage(
+                test.target(), prediction, 0.9),
+        }
         metacognition = self._metacognition_summary(train, test, predictive_sd)
         self._step("calibrate",
                    f"ECE={calibration.ece:.4f}; "
+                   f"conformal coverage={conformal_report['empirical_coverage']:.3f}; "
                    f"metacognitive statuses={metacognition['status_counts']}",
                    {"calibration": calibration.to_dict(),
+                    "conformal": conformal_report,
                     "metacognition": metacognition})
 
         terms = self._data_terms(mechanism, test, prediction, predictive_sd,
@@ -338,6 +359,8 @@ class DataResearchPipeline:
             leakage=leakage.to_dict(),
             falsification=falsification.to_dict(),
             calibration=calibration.to_dict(),
+            conformal=conformal_report,
+            conflicts=conflicts,
             metacognition=metacognition,
             terms=terms,
             registry_record=(None if self._registry_record is None

@@ -1,0 +1,36 @@
+[Unit]
+Description=NIA autonomous remote research supervisor
+Documentation=file:///opt/nia/docs/PRODUCTION.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nia
+Group=nia
+WorkingDirectory=/opt/nia
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=NIA_ROOT=/opt/nia
+Environment=NIA_STATE=/var/lib/nia
+Environment=NIA_LOGS=/var/log/nia
+Environment=NIA_DAYS=7
+Environment=NIA_CYCLE_SECONDS=3600
+Environment=NIA_EVIDENCE_MAX_AGE=3600
+Environment=NIA_MAX_STEPS=5
+Environment=NIA_MAX_SECONDS=300
+ExecStart=/opt/nia/deploy/run-supervisor.sh
+Restart=on-failure
+RestartSec=30
+KillSignal=SIGTERM
+TimeoutStopSec=360
+StateDirectory=nia
+LogsDirectory=nia
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/nia /var/log/nia
+
+[Install]
+WantedBy=multi-user.target
