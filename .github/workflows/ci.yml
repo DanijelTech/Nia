@@ -39,5 +39,5 @@ jobs:
       - name: NIA-Bench
         run: python -m benchmarks.nia_bench --output /tmp/nia_bench.json
 
-      - name: Baseline check
-        run: python -m benchmarks.run --check
+      - name: Baseline and performance check
+        run: python -m benchmarks.run --check --check-performance

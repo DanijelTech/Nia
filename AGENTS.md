@@ -45,6 +45,7 @@ python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
 python -m benchmarks.run            # baseline JSON
 python -m benchmarks.run --check    # compare functional metrics with baseline.json
+python -m benchmarks.run --check-performance  # enforce p95 ceilings in budgets.json
 python -m benchmarks.profile        # profiling report
 python -m benchmarks.nia_bench      # 11-task NIA-Bench suite
 python -m benchmarks.law_bench      # 5 reference-law tasks
@@ -91,7 +92,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   research pipeline; bundled real data lives in `nia/data/files/`.
 - `benchmarks/run.py` — deterministic baseline harness; `benchmarks/baseline.json`
   is the committed baseline artefact; `--check` compares functional metrics
-  against it and fails on drift.
+  against it and fails on drift.  `benchmarks/budgets.json` holds an explicit
+  p95 ceiling per workload; `--check-performance` fails when one is crossed.
 - `benchmarks/profile.py` — cProfile harness; `benchmarks/PROFILING.md` is the
   committed profiling artefact.
 - `benchmarks/nia_bench.py` — 11-task NIA-Bench suite;
@@ -108,7 +110,7 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `ADR-0002-real-datasets.md`, `ADR-0003-nonlinear-scm.md`,
   `ADR-0006-autonomy-safety.md`).
 - `.github/workflows/ci.yml` — Python 3.11–3.13 CI for pytest, pyflakes,
-  mypy, NIA-Bench and the baseline drift check.
+  mypy, NIA-Bench, the baseline drift check and the p95 performance check.
 - `tests/` — one test module per layer, plus property, data, agenda,
   resource, compression, unification and autonomy tests.
 
@@ -217,6 +219,12 @@ use and no external solver dependencies. The migration triggers above are not
 yet met; this policy prevents premature rewrites while keeping the migration
 path explicit.
 
+The latency trigger is no longer prose: `benchmarks/budgets.json` commits a
+p95 ceiling per workload (`max(1 s, 3 x reference p95)`) and
+`python -m benchmarks.run --check-performance` fails when one is crossed.  CI
+runs it together with the baseline check.  Crossing a ceiling is the measured
+condition that opens the ADR-0005 review for compiled kernels.
+
 Phase 0 quality gates are active: CI runs pytest, pyflakes and `mypy --strict`
 on Python 3.11–3.13; Hypothesis property tests cover four core invariants; the
 baseline benchmark and profiling artefacts live in `benchmarks/`.
@@ -240,7 +248,9 @@ invalidation (`MechanismNetwork.replace`), symbolic abstraction
 similarity, unit-aware semantic consistency, an explicit research agenda and
 executor (`ResearchAgenda` + `ResearchExecutor`), an executable resource
 governor, and an `understanding_pass_rate` in NIA-Bench so prediction and
-calibration cannot dominate the score.
+calibration cannot dominate the score.  Every NIA-Bench task must declare its
+category explicitly (keyword-only `category`); `measurement` tasks never enter
+`understanding_pass_rate`, and a missing or unknown category raises.
 
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
@@ -282,6 +292,13 @@ harder dataset where the simple grammar honestly fails the tolerance.
   citation in `README.md`; never replace them with synthetic data.
 - NIA-Bench thresholds are part of the contract. Do not loosen a threshold to
   hide a regression; change it only with a documented measurement reason.
+- Every NIA-Bench `TaskResult` must declare `category` explicitly
+  (`measurement` or `understanding`); there is no default.  A measurement task
+  can never enter `understanding_pass_rate`, and a task with a missing or
+  unknown category raises instead of being silently counted as understanding.
+- `benchmarks/budgets.json` is the numeric form of the latency trigger, not an
+  SLO.  A workload without a budget is a contract violation.  Do not raise a
+  ceiling to hide a regression; crossing one opens the ADR-0005 review.
 - `nia.discovery.parametric` searches a bounded template library, not an
   arbitrary expression space.  Add a template only with a test and a stated
   physical motivation.

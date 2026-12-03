@@ -9,6 +9,21 @@ The suite covers prediction, causal adjustment, intervention, calibration,
 transfer, exploration, mechanism compression, a real-data vertical slice, the
 five reference laws and the Phase 3 causal suite.  Each task has a fixed seed,
 a declared metric, a threshold and a machine-readable pass/fail result.
+
+Every task must declare its category explicitly; there is no default.  The
+categories are not cosmetic:
+
+* ``measurement`` — measures the accuracy or quality of a numeric procedure on
+  the observed sample (prediction error, calibration error, design selection,
+  real-data fit).  It does not require the model to act beyond what it fitted.
+* ``understanding`` — requires a mechanism to explain or act beyond the fitted
+  observations: causal identification under confounding, intervention, transfer
+  to a new environment or domain, compression with preserved predictions, or
+  law induction.
+
+``understanding_pass_rate`` is computed only over ``understanding`` tasks, so a
+measurement task can never inflate it.  A task with an unknown or missing
+category raises instead of being silently counted as understanding.
 """
 from __future__ import annotations
 
@@ -38,6 +53,11 @@ from benchmarks.causal_bench import run_causal_bench
 from benchmarks.law_bench import run_law_bench
 
 
+MEASUREMENT = "measurement"
+UNDERSTANDING = "understanding"
+CATEGORIES = frozenset({MEASUREMENT, UNDERSTANDING})
+
+
 @dataclass
 class TaskResult:
     name: str
@@ -46,7 +66,13 @@ class TaskResult:
     threshold: float
     passed: bool
     details: dict[str, Any] = field(default_factory=dict)
-    category: str = "understanding"
+    category: str = field(kw_only=True)
+
+    def __post_init__(self) -> None:
+        if self.category not in CATEGORIES:
+            raise ValueError(
+                f"category must be one of {sorted(CATEGORIES)}, "
+                f"got {self.category!r}")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -73,7 +99,8 @@ class BenchResult:
             bucket = categories.setdefault(task.category, {"total": 0, "passed": 0})
             bucket["total"] += 1
             bucket["passed"] += int(task.passed)
-        understanding = [task for task in self.tasks if task.category == "understanding"]
+        understanding = [task for task in self.tasks
+                         if task.category == UNDERSTANDING]
         understanding_passed = sum(1 for task in understanding if task.passed)
         return {
             "total": total,
@@ -131,7 +158,7 @@ def _prediction_task(seed: int) -> TaskResult:
         "prediction", "normalized_rmse", error, 0.05, error <= 0.05,
         {"expression": str(model.expr), "r2": model.r2,
          "n_train": 400, "n_holdout": 400},
-        category="measurement",
+        category=MEASUREMENT,
     )
 
 
@@ -153,6 +180,7 @@ def _causality_task(seed: int) -> TaskResult:
         "causality", "adjusted_effect_error", error, 0.15, error <= 0.15,
         {"true_effect": true_effect, "adjusted_effect": adjusted,
          "naive_effect": naive, "std_error": se},
+        category=UNDERSTANDING,
     )
 
 
@@ -172,6 +200,7 @@ def _intervention_task(seed: int) -> TaskResult:
         "intervention", "intervention_mean_error", error, 0.05, error <= 0.05,
         {"intervention": {"T": 300.0}, "query": domain.output,
          "expression": str(model.expr)},
+        category=UNDERSTANDING,
     )
 
 
@@ -188,7 +217,7 @@ def _calibration_task(seed: int) -> TaskResult:
         "calibration", "ece", report.ece, 0.05, report.ece <= 0.05,
         {"empirical_coverage": report.empirical_coverage,
          "n_calibration": report.n},
-        category="measurement",
+        category=MEASUREMENT,
     )
 
 
@@ -205,6 +234,7 @@ def _transfer_task(seed: int) -> TaskResult:
     return TaskResult(
         "transfer", "normalized_rmse", error, 0.05, error <= 0.05,
         {"expression": str(model.expr), "n_shifted": 400},
+        category=UNDERSTANDING,
     )
 
 
@@ -228,6 +258,7 @@ def _exploration_task(seed: int) -> TaskResult:
         "exploration", "selected_design_x", best_x, 2.5, passed,
         {"best_eig": best_eig,
          "candidate_eig": [float(score) for _, score in scores]},
+        category=MEASUREMENT,
     )
 
 
@@ -243,7 +274,7 @@ def _real_data_task(seed: int) -> TaskResult:
         {"falsification_passed": falsification_passed,
          "ece": float(result.calibration["ece"]),
          "expression": result.mechanism.description if result.mechanism else None},
-        category="measurement",
+        category=MEASUREMENT,
     )
 
 
@@ -273,7 +304,7 @@ def _compression_task(seed: int) -> TaskResult:
          "design_points": result.design_points,
          "expression": str(result.mechanism.laws[0].expressions["I"])
          if result.mechanism.laws else None},
-        category="understanding",
+        category=UNDERSTANDING,
     )
 
 
@@ -287,7 +318,7 @@ def _cross_domain_transfer_task(seed: int) -> TaskResult:
     if principle is None:
         return TaskResult(
             "cross_domain_transfer", "transfer_error", float("inf"), 0.05, False,
-            {"reason": "no transferable role principle"}, category="understanding")
+            {"reason": "no transferable role principle"}, category=UNDERSTANDING)
     domain = OhmDomain()
     rng = np.random.default_rng(seed)
     train = domain.sample(400, rng)
@@ -301,7 +332,7 @@ def _cross_domain_transfer_task(seed: int) -> TaskResult:
          "fitted_parameters": result.fitted_parameters,
          "source": gas.id, "target": ohm.id,
          "principle": principle.explanation},
-        category="understanding",
+        category=UNDERSTANDING,
     )
 
 
@@ -313,6 +344,7 @@ def _laws_task(seed: int) -> TaskResult:
         "laws", "failed_law_tasks", float(len(failed)), 0.0, passed,
         {"summary": result.summary(), "failed": failed,
          "tasks": [task.to_dict() for task in result.tasks]},
+        category=UNDERSTANDING,
     )
 
 
@@ -324,6 +356,7 @@ def _causal_phase3_task(seed: int) -> TaskResult:
         "causal_phase3", "failed_causal_tasks", float(len(failed)), 0.0, passed,
         {"summary": result.summary(), "failed": failed,
          "tasks": [task.to_dict() for task in result.tasks]},
+        category=UNDERSTANDING,
     )
 
 

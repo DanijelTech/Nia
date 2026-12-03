@@ -389,7 +389,10 @@ compression (odstranitev redundančnega parametra), cross_domain_transfer
 (prenos principa med domenama), real_data_trees, laws (5 referenčnih zakonov)
 in causal_phase3. Poročilo
 ločuje `measurement` in `understanding` ter objavi `understanding_pass_rate`,
-da napoved in kalibracija ne moreta dominirati nad razumevanjem. Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
+da napoved in kalibracija ne moreta dominirati nad razumevanjem. Vsaka naloga
+mora kategorijo `measurement` ali `understanding` navesti eksplicitno; privzete
+vrednosti ni, merilne naloge pa nikoli ne vstopajo v `understanding_pass_rate`.
+Vsaka naloga ima fiksen seed, deklarirano metriko, prag in
 strojno berljiv PASS/FAIL. Rezultat se zapiše v `benchmarks/nia_bench.json`;
 ukaz vrne ne-nič, če katera naloga pade.
 
@@ -397,6 +400,12 @@ ukaz vrne ne-nič, če katera naloga pade.
 python -m benchmarks.nia_bench
 python -m benchmarks.nia_bench --seed 0 --json
 ```
+
+`benchmarks/budgets.json` določa eksplicitno p95 mejo za vsako delovno
+obremenitev (`max(1 s, 3 x referenčni p95)`). `python -m benchmarks.run
+--check-performance` pade, ko je meja presežena. To je številčna oblika
+latency triggerja, ne SLO: prekoračitev odpre ADR-0005 in odločitev o
+compiled jedrih.
 
 ## Nelinearna vzročnost in kontrafaktuali
 

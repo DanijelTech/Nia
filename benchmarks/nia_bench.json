@@ -3,12 +3,12 @@
   "summary": {
     "by_category": {
       "measurement": {
-        "passed": 3,
-        "total": 3
+        "passed": 4,
+        "total": 4
       },
       "understanding": {
-        "passed": 8,
-        "total": 8
+        "passed": 7,
+        "total": 7
       }
     },
     "failed": 0,
@@ -37,7 +37,7 @@
       "details": {
         "adjusted_effect": 1.0037576092944245,
         "naive_effect": 1.3335066771272945,
-        "std_error": 0.012763408268892076,
+        "std_error": 0.012763408268892077,
         "true_effect": 1.0
       },
       "metric": "adjusted_effect_error",
@@ -91,7 +91,7 @@
       "value": 9.686287850597006e-06
     },
     {
-      "category": "understanding",
+      "category": "measurement",
       "details": {
         "best_eig": 0.6847787383043282,
         "candidate_eig": [

@@ -1,0 +1,12 @@
+{
+  "rationale": "Ceiling = max(1 s, 3 x the p95 recorded in baseline.json). It is a regression guard, not a latency SLO: ordinary machine variance must not trip it, while an order-of-magnitude regression does. Crossing a ceiling is the measured trigger that activates the ADR-0005 review for compiled kernels; do not raise a ceiling to hide a regression.",
+  "workloads": {
+    "data_airfoil": 1.0,
+    "data_trees": 1.0,
+    "memory_search": 1.0,
+    "pendulum_fit": 1.6,
+    "research_electrical": 16.9,
+    "research_ideal_gas": 17.1,
+    "symbolic_regression": 1.0
+  }
+}

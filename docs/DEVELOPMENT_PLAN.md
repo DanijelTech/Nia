@@ -433,9 +433,10 @@ sposobnost. Shramba je posledica razumevanja, ne njegov cilj.
 
 Migracija SQLite → DuckDB/Parquet, 10M+ zapisi, particioniranje in compiled
 jedra niso cilj razumevanja. Aktivirajo se šele, ko je presežen izmerjen
-proračun (5 TB, sočasni dostop, p95 nad dogovorjeno mejo). Do takrat ostaneta
-SQLite + NumPy/SciPy referenčna implementacija. ADR-0004 se odpre šele ob
-tem triggerju.
+proračun (5 TB, sočasni dostop, p95 nad mejo v `benchmarks/budgets.json`). Meja
+ni več proza: `python -m benchmarks.run --check-performance` jo uveljavi v CI.
+Do takrat ostaneta SQLite + NumPy/SciPy referenčna implementacija. ADR-0004 se
+odpre šele ob tem triggerju.
 
 ### Faza 5 — Zmogljivostna jedra (5 tednov, pogojno)
 

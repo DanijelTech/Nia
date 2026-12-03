@@ -102,3 +102,8 @@ sprožilcu iz matrike v `AGENTS.md` (npr. simbolična regresija preseže
 latency budget, graf algoritmi presežejo budget, ODE postane tog/velik,
 pomnilnik doseže 5 TB). Do takrat velja: **Python referenca, NumPy/SciPy,
 SQLite, brez GPU in brez prevajalskih jeder.**
+
+Latency budget ni več proza: `benchmarks/budgets.json` določa p95 mejo na
+delovno obremenitev (`max(1 s, 3 x referenčni p95)`), `python -m
+benchmarks.run --check-performance` pa jo uveljavi v CI. Prekoračitev je
+izmerjen trigger za ta pregled in za ADR-0005.

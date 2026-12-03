@@ -337,9 +337,14 @@ understanding.  The implementation adds:
 - **Storage is subordinate.** The evidence archive is an audit trail, not a
   data lake. Storage and performance migration are trigger-based; success is
   measured by explanatory compression and NIA*, not bytes or record counts.
-- **Understanding-aware benchmark.** NIA-Bench tags tasks as `measurement` or
-  `understanding` and reports `understanding_pass_rate`, so prediction and
-  calibration cannot dominate the score.
+- **Understanding-aware benchmark.** NIA-Bench tags every task explicitly as
+  `measurement` or `understanding` (the category is a required keyword-only
+  field, not a default) and reports `understanding_pass_rate` over the
+  `understanding` subset only.  `measurement` covers the accuracy of a numeric
+  procedure on the observed sample (prediction, calibration, design selection,
+  real-data fit); `understanding` covers causal identification, intervention,
+  transfer, compression and law induction.  A measurement task can therefore
+  never inflate the understanding score.
 
 ### 3.14 Mechanism compression
 
@@ -426,7 +431,8 @@ remain future work.
 Phase 0 locks the core with executable gates, not declarations:
 
 - **CI** (`.github/workflows/ci.yml`) runs pytest, pyflakes and mypy on Python
-  3.11, 3.12 and 3.13, then NIA-Bench and the baseline drift check.
+  3.11, 3.12 and 3.13, then NIA-Bench, the baseline drift check and the p95
+  performance check.
 - **Typing** is `mypy --strict` for `nia/` and `benchmarks/`; the configuration
   lives in `pyproject.toml`.
 - **Property tests** (`tests/test_properties.py`) cover mechanism round-trips,
@@ -437,6 +443,11 @@ Phase 0 locks the core with executable gates, not declarations:
   symbolic regression, memory search, pendulum fitting and both real-data
   pipelines.  `python -m benchmarks.run --check` compares the functional
   metrics with the committed baseline and fails on drift.
+  `benchmarks/budgets.json` commits an explicit p95 ceiling per workload
+  (`max(1 s, 3 x reference p95)`); `--check-performance` fails when a measured
+  p95 crosses its ceiling.  This is the numeric form of the latency trigger,
+  not a latency SLO: it guards against pathological regressions and its breach
+  opens the ADR-0005 review for compiled kernels.
 - **Profiling** (`benchmarks/profile.py` → `benchmarks/PROFILING.md`) records
   the current hot paths.
 - **NIA-Bench** (`benchmarks/nia_bench.py` → `benchmarks/nia_bench.json`) runs
