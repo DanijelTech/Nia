@@ -225,6 +225,8 @@ engine.  It never uses a ground-truth mechanism to fit.
   (`input`/`target`/`context`/`time`) and optional hard bounds.  Missing,
   extra, non-finite or out-of-range data is rejected.
 - **Readers** (`io.py`): CSV and whitespace tables use the standard library;
+  `CsvLayout` handles a metadata preamble (`header_marker`), comment lines and
+  literal missing-value sentinels, which real scientific sources emit.
   Parquet, Arrow IPC and Feather use the optional `pyarrow` dependency and
   raise a precise error when it is absent.
 - **Registry** (`registry.py`): SQLite metadata store with schema, path,
@@ -242,6 +244,11 @@ engine.  It never uses a ground-truth mechanism to fit.
   a hard `max_bytes` and a content type that maps to a validated reader.  Each
   accepted fetch carries a SHA-256 snapshot and a UTC timestamp; the body is
   parsed in memory and is not archived as raw data.
+- **Allowlisted sources** (`sources.py`): a `RemoteSource` declares its URL,
+  schema, units, licence, citation and `CsvLayout`; `SourceRegistry` derives the
+  host allowlist from those declarations and rejects a source without a licence
+  or citation.  `nasa_power_daily_source` builds a NASA POWER daily point source
+  with the units and bounds published by the API.
 - **Pipeline** (`pipeline.py`): observe → validate → split → discover →
   select → falsify → calibrate → evaluate.  Selection uses BIC on the training
   fit; validation RMSE and posterior are reported.  Small cross-sectional

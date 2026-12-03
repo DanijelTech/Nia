@@ -87,10 +87,11 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   switch) and `scheduler.py` (persistent priority queue and crash recovery).
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
-- `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers,
-  bounded remote acquisition (`remote.py`), SQLite registry, leakage checks,
-  experiment adapters and the data-only research pipeline; bundled real data
-  lives in `nia/data/files/`.
+- `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
+  with `CsvLayout`, bounded remote acquisition (`remote.py`), allowlisted
+  source registry (`sources.py`), SQLite registry, leakage checks, experiment
+  adapters and the data-only research pipeline; bundled real data lives in
+  `nia/data/files/`.
 - `benchmarks/run.py` — deterministic baseline harness; `benchmarks/baseline.json`
   is the committed baseline artefact; `--check` compares functional metrics
   against it and fails on drift.  `benchmarks/budgets.json` holds an explicit
@@ -296,6 +297,10 @@ harder dataset where the simple grammar honestly fails the tolerance.
   credentials, fragments, non-default ports, redirects, oversized bodies and
   unknown content types.  A fetch is evidence with a SHA-256 snapshot, not a
   licence to archive raw data; do not add a crawler or a default allowlist.
+- `CsvLayout.header_marker` names the last metadata line (NASA POWER uses
+  `-END HEADER-`); `missing_values` sentinels such as `-999` are rejected, never
+  parsed.  `SourceRegistry` derives its allowlist from `RemoteSource`
+  declarations and refuses a source without a licence or citation.
 - NIA-Bench thresholds are part of the contract. Do not loosen a threshold to
   hide a regression; change it only with a documented measurement reason.
 - Every NIA-Bench `TaskResult` must declare `category` explicitly
@@ -483,6 +488,7 @@ ODE fitting path stays wired and testable.
 | property invariants | `tests/test_properties.py` |
 | real data layer | `tests/test_data.py` |
 | remote evidence acquisition | `tests/test_remote.py` |
+| allowlisted remote sources | `tests/test_sources.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |

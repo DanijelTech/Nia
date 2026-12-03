@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .dataset import Dataset
-from .io import read_dataset
+from .io import CsvLayout, read_dataset
 from .schema import DatasetSchema
 
 DEFAULT_MAX_BYTES = 64 * 1024 * 1024
@@ -229,7 +229,8 @@ class HttpClientTransport:
 
 
 def fetch_dataset(url: str, schema: DatasetSchema, policy: RemotePolicy,
-                  transport: HttpTransport | None = None) -> RemoteDataset:
+                  transport: HttpTransport | None = None,
+                  layout: CsvLayout | None = None) -> RemoteDataset:
     """Fetch, bound, hash and validate one remote dataset."""
     validate_url(url, policy)
     active = transport or HttpClientTransport()
@@ -251,7 +252,8 @@ def fetch_dataset(url: str, schema: DatasetSchema, policy: RemotePolicy,
     with tempfile.NamedTemporaryFile(suffix=suffix) as handle:
         handle.write(body)
         handle.flush()
-        dataset = read_dataset(handle.name, schema, provenance=provenance)
+        dataset = read_dataset(handle.name, schema, provenance=provenance,
+                               layout=layout)
     snapshot = RemoteSnapshot(
         url=url, content_type=content_type, sha256=digest,
         fetched_at=fetched_at, n_bytes=len(body))

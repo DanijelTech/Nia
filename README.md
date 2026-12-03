@@ -372,6 +372,13 @@ uporabljajo referenčne resnice; shema, enote, meje in izvor so eksplicitni.
   preusmeritev, z trdo mejo `max_bytes`. Vsak sprejet prevzem ima SHA-256
   odtis in čas UTC; telo se obdela v pomnilniku in se ne arhivira kot surov
   podatek.
+- **Allowlisted viri** (`sources.py`): `RemoteSource` deklarira URL, shemo,
+  enote, licenco, citat in `CsvLayout`; `SourceRegistry` izpelje allowlist iz
+  teh deklaracij in zavrne vir brez licence ali citata. `CsvLayout` obravnava
+  metapodatkovno preambulo, komentarje in oznake manjkajočih vrednosti (npr.
+  `-999`), ki jih oddajajo resnični znanstveni API-ji.
+  `nasa_power_daily_source` zgradi dnevni vir NASA POWER z objavljenimi
+  enotami in mejami.
 - **Podatkovni krog** (`pipeline.py`): observe → validate → split → discover
   → select → falsify → calibrate → evaluate. Ker ni referenčne resnice,
   poroča samo razpoložljive člene (napoved, negotovost, kompleksnost,

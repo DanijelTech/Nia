@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import importlib
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +19,40 @@ from .dataset import Dataset
 from .schema import DatasetSchema
 
 
-def _parse_float(value: str, row: int, column: str, path: Path) -> float:
+@dataclass(frozen=True)
+class CsvLayout:
+    """How a delimited text source is laid out on disk.
+
+    Real scientific sources often put a metadata preamble before the table
+    (NASA POWER) or prefix comment lines (USGS RDB).  ``header_marker`` names
+    the last preamble line; everything after it is the table.  ``missing_values``
+    lists literal sentinels that must be rejected rather than parsed as numbers.
+    """
+
+    delimiter: str = ","
+    has_header: bool = True
+    header_marker: str | None = None
+    comment_prefix: str | None = None
+    missing_values: frozenset[str] = frozenset()
+    encoding: str = "utf-8"
+
+    def __post_init__(self) -> None:
+        if not self.delimiter:
+            raise ValueError("delimiter must not be empty")
+        if self.header_marker == "":
+            raise ValueError("header_marker must not be empty")
+        if self.comment_prefix == "":
+            raise ValueError("comment_prefix must not be empty")
+
+
+def _parse_float(value: str, row: int, column: str, path: Path,
+                 missing_values: frozenset[str]) -> float:
+    stripped = value.strip()
+    if stripped in missing_values:
+        raise ValueError(
+            f"{path}: row {row}, column {column!r}: missing value {value!r}")
     try:
-        return float(value)
+        return float(stripped)
     except ValueError as exc:
         raise ValueError(
             f"{path}: row {row}, column {column!r}: cannot parse {value!r} as a number"
@@ -32,6 +64,7 @@ def _dataset_from_rows(
     schema: DatasetSchema,
     rows: Iterable[Sequence[str]],
     provenance: str,
+    missing_values: frozenset[str] = frozenset(),
 ) -> Dataset:
     names = [c.name for c in schema.columns]
     columns: dict[str, list[float]] = {name: [] for name in names}
@@ -40,9 +73,48 @@ def _dataset_from_rows(
             raise ValueError(
                 f"{path}: row {row_index} has {len(row)} fields, expected {len(names)}")
         for name, value in zip(names, row):
-            columns[name].append(_parse_float(value, row_index, name, path))
+            columns[name].append(
+                _parse_float(value, row_index, name, path, missing_values))
     data = {name: np.asarray(values, dtype=float) for name, values in columns.items()}
     return Dataset(name=schema.name, schema=schema, data=data, provenance=provenance)
+
+
+def _layout_lines(path: Path, layout: CsvLayout) -> list[str]:
+    with path.open("r", encoding=layout.encoding, newline="") as handle:
+        lines = [line.rstrip("\r\n") for line in handle]
+    if layout.comment_prefix is not None:
+        lines = [line for line in lines
+                 if not line.lstrip().startswith(layout.comment_prefix)]
+    if layout.header_marker is not None:
+        for index, line in enumerate(lines):
+            if line.strip() == layout.header_marker:
+                return lines[index + 1:]
+        raise ValueError(
+            f"{path}: header marker {layout.header_marker!r} not found")
+    return lines
+
+
+def read_delimited(
+    path: str | Path,
+    schema: DatasetSchema,
+    layout: CsvLayout,
+    provenance: str = "",
+) -> Dataset:
+    """Read a delimited text file with an explicit :class:`CsvLayout`."""
+    file_path = Path(path)
+    expected = [c.name for c in schema.columns]
+    reader = csv.reader(_layout_lines(file_path, layout),
+                        delimiter=layout.delimiter)
+    if layout.has_header:
+        try:
+            header = [cell.strip() for cell in next(reader)]
+        except StopIteration as exc:
+            raise ValueError(f"{file_path}: missing header") from exc
+        if header != expected:
+            raise ValueError(
+                f"{file_path}: header {header} does not match schema {expected}")
+    return _dataset_from_rows(file_path, schema, reader, provenance,
+                              layout.missing_values)
 
 
 def read_csv(
@@ -54,21 +126,10 @@ def read_csv(
     provenance: str = "",
 ) -> Dataset:
     """Read a delimited text file into a validated dataset."""
-    file_path = Path(path)
-    expected = [c.name for c in schema.columns]
-    with file_path.open("r", encoding=encoding, newline="") as handle:
-        if has_header:
-            dict_reader = csv.DictReader(handle, delimiter=delimiter)
-            if dict_reader.fieldnames is None:
-                raise ValueError(f"{file_path}: missing header")
-            if list(dict_reader.fieldnames) != expected:
-                raise ValueError(
-                    f"{file_path}: header {list(dict_reader.fieldnames)} "
-                    f"does not match schema {expected}")
-            rows = ([row[name] for name in expected] for row in dict_reader)
-            return _dataset_from_rows(file_path, schema, rows, provenance)
-        plain_reader = csv.reader(handle, delimiter=delimiter)
-        return _dataset_from_rows(file_path, schema, plain_reader, provenance)
+    return read_delimited(
+        path, schema,
+        CsvLayout(delimiter=delimiter, has_header=has_header, encoding=encoding),
+        provenance)
 
 
 def read_whitespace(
@@ -128,15 +189,17 @@ def read_arrow(path: str | Path, schema: DatasetSchema, provenance: str = "") ->
 
 
 def read_dataset(path: str | Path, schema: DatasetSchema,
-                 provenance: str = "") -> Dataset:
+                 provenance: str = "", layout: CsvLayout | None = None) -> Dataset:
     """Dispatch on the file suffix; ``.dat``/``.txt`` are whitespace tables."""
     file_path = Path(path)
     suffix = file_path.suffix.lower()
     if suffix == ".csv":
-        return read_csv(file_path, schema, provenance=provenance)
+        return read_delimited(file_path, schema, layout or CsvLayout(), provenance)
     if suffix in {".dat", ".txt", ".tsv"}:
         if suffix == ".tsv":
-            return read_csv(file_path, schema, delimiter="\t", provenance=provenance)
+            return read_delimited(
+                file_path, schema, layout or CsvLayout(delimiter="\t"),
+                provenance)
         return read_whitespace(file_path, schema, provenance=provenance)
     if suffix == ".parquet":
         return read_parquet(file_path, schema, provenance=provenance)

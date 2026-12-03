@@ -6,7 +6,15 @@ from .adapters import (
     SimulationAdapter,
 )
 from .dataset import Dataset
-from .io import read_arrow, read_csv, read_dataset, read_parquet, read_whitespace
+from .io import (
+    CsvLayout,
+    read_arrow,
+    read_csv,
+    read_dataset,
+    read_delimited,
+    read_parquet,
+    read_whitespace,
+)
 from .leakage import (
     LeakageFinding,
     LeakageReport,
@@ -32,6 +40,7 @@ from .remote import (
     validate_url,
 )
 from .schema import ColumnSpec, DatasetSchema
+from .sources import RemoteSource, SourceRegistry, nasa_power_daily_source
 
 __all__ = [
     "CallableExperimentAdapter", "ExperimentAdapter", "HistoricalDatasetAdapter",
@@ -44,5 +53,6 @@ __all__ = [
     "DatasetRecord", "DatasetRegistry", "ColumnSpec", "DatasetSchema",
     "HttpClientTransport", "HttpTransport", "RemoteDataset",
     "RemoteFetchError", "RemotePolicy", "RemoteSnapshot", "fetch_dataset",
-    "validate_url",
+    "validate_url", "CsvLayout", "read_delimited", "RemoteSource",
+    "SourceRegistry", "nasa_power_daily_source",
 ]
