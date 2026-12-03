@@ -35,6 +35,7 @@ from typing import Any, Protocol
 
 from .dataset import Dataset
 from .io import CsvLayout, read_dataset
+from .json_records import JsonRecordsLayout, read_json_records_bytes
 from .schema import DatasetSchema
 
 DEFAULT_MAX_BYTES = 64 * 1024 * 1024
@@ -237,7 +238,8 @@ class HttpClientTransport:
 def fetch_dataset(url: str, schema: DatasetSchema, policy: RemotePolicy,
                   transport: HttpTransport | None = None,
                   layout: CsvLayout | None = None,
-                  suffix: str | None = None) -> RemoteDataset:
+                  suffix: str | None = None,
+                  json_layout: JsonRecordsLayout | None = None) -> RemoteDataset:
     """Fetch, bound, hash and validate one remote dataset."""
     validate_url(url, policy)
     active = transport or HttpClientTransport()
@@ -250,17 +252,20 @@ def fetch_dataset(url: str, schema: DatasetSchema, policy: RemotePolicy,
         raise RemoteFetchError(
             f"response body {len(body)} exceeds max_bytes {policy.max_bytes}")
     content_type = headers.get("content-type", "")
-    resolved_suffix = _suffix_for(content_type, url, suffix)
     digest = hashlib.sha256(body).hexdigest()
     fetched_at = datetime.now(timezone.utc).isoformat()
     provenance = (
         f"remote:{url} sha256={digest} fetched_at={fetched_at} "
         f"content_type={content_type}")
-    with tempfile.NamedTemporaryFile(suffix=resolved_suffix) as handle:
-        handle.write(body)
-        handle.flush()
-        dataset = read_dataset(handle.name, schema, provenance=provenance,
-                               layout=layout)
+    if json_layout is not None:
+        dataset = read_json_records_bytes(body, schema, json_layout, provenance)
+    else:
+        resolved_suffix = _suffix_for(content_type, url, suffix)
+        with tempfile.NamedTemporaryFile(suffix=resolved_suffix) as handle:
+            handle.write(body)
+            handle.flush()
+            dataset = read_dataset(handle.name, schema, provenance=provenance,
+                                   layout=layout)
     snapshot = RemoteSnapshot(
         url=url, content_type=content_type, sha256=digest,
         fetched_at=fetched_at, n_bytes=len(body))

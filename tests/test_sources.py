@@ -253,13 +253,18 @@ def test_catalog_manifest_loads_cross_domain_sources():
     sources = load_source_manifest(path)
     names = {source.name for source in sources}
     assert {"nasa_exoplanet", "noaa_co2", "owid_life_expectancy",
-            "uniprot_human", "owid_gdp_per_capita",
-            "owid_population"} <= names
+            "uniprot_human", "owid_gdp_per_capita", "owid_population",
+            "who_life_expectancy", "pubchem_compounds", "uniprot_json",
+            "owid_air_passengers"} <= names
     for source in sources:
         assert source.license
         assert source.citation
-        assert source.layout is not None
+        assert source.layout is not None or source.json_layout is not None
         assert source.schema.columns
+    who = next(source for source in sources
+               if source.name == "who_life_expectancy")
+    assert who.json_layout is not None
+    assert who.json_layout.record_path == "value"
 
 
 def test_remote_dataset_adapter_fetches_lazily_and_refreshes():

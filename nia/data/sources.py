@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .io import CsvLayout
+from .json_records import JsonRecordsLayout
 from .remote import HttpTransport, RemoteDataset, RemotePolicy, fetch_dataset
 from .schema import ColumnSpec, DatasetSchema
 
@@ -105,6 +106,7 @@ class RemoteSource:
     license: str
     citation: str
     layout: CsvLayout | None = None
+    json_layout: JsonRecordsLayout | None = None
     format_suffix: str | None = None
     max_bytes: int = DEFAULT_MAX_BYTES
     description: str = ""
@@ -118,6 +120,8 @@ class RemoteSource:
             raise ValueError(f"source {self.name!r} must declare a citation")
         if self.max_bytes <= 0:
             raise ValueError("max_bytes must be positive")
+        if self.layout is not None and self.json_layout is not None:
+            raise ValueError("layout and json_layout are mutually exclusive")
         if self.format_suffix is not None and not self.format_suffix.startswith("."):
             raise ValueError("format_suffix must start with a dot")
         if urllib.parse.urlsplit(self.url).hostname is None:
@@ -178,7 +182,7 @@ class SourceRegistry:
         return fetch_dataset(
             source.url, source.schema, source.policy(),
             transport=transport, layout=source.layout,
-            suffix=source.format_suffix)
+            suffix=source.format_suffix, json_layout=source.json_layout)
 
 
 def _layout_from_dict(data: Mapping[str, Any]) -> CsvLayout:
@@ -213,6 +217,18 @@ def load_source_manifest(path: str | Path) -> list[RemoteSource]:
         layout_data = entry.get("layout")
         layout = (_layout_from_dict(layout_data)
                   if isinstance(layout_data, dict) else None)
+        json_data = entry.get("json_layout")
+        json_layout = None
+        if isinstance(json_data, dict):
+            json_layout = JsonRecordsLayout(
+                record_path=str(json_data.get("record_path", "")),
+                field_map={str(key): str(value)
+                           for key, value in json_data.get("field_map", {}).items()},
+                missing_values=frozenset(
+                    str(value)
+                    for value in json_data.get("missing_values", [])),
+                skip_missing_rows=bool(
+                    json_data.get("skip_missing_rows", False)))
         sources.append(RemoteSource(
             name=str(entry["name"]),
             url=str(entry["url"]),
@@ -220,6 +236,7 @@ def load_source_manifest(path: str | Path) -> list[RemoteSource]:
             license=str(entry["license"]),
             citation=str(entry["citation"]),
             layout=layout,
+            json_layout=json_layout,
             format_suffix=(None if entry.get("format_suffix") is None
                            else str(entry["format_suffix"])),
             max_bytes=int(entry.get("max_bytes", DEFAULT_MAX_BYTES)),
@@ -261,6 +278,7 @@ def retarget_source(source: RemoteSource, target: str) -> RemoteSource:
         license=source.license,
         citation=source.citation,
         layout=source.layout,
+        json_layout=source.json_layout,
         format_suffix=source.format_suffix,
         max_bytes=source.max_bytes,
         description=f"{source.description} [target={target}]",

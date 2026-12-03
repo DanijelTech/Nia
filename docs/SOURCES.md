@@ -16,6 +16,10 @@ razširljiv brez spremembe jedra.
 | `owid_gdp_per_capita` | ekonomija | CSV (OWID / World Bank) | CC BY 4.0 |
 | `owid_population` | demografija | CSV (OWID) | CC BY 4.0 |
 | `uniprot_human` | biologija | TSV (UniProt REST) | CC BY 4.0 |
+| `who_life_expectancy` | zdravje | JSON (WHO GHO) | CC BY-NC-SA 3.0 IGO |
+| `pubchem_compounds` | kemija / materiali | JSON (PubChem PUG REST) | PubChem free data |
+| `uniprot_json` | genomika / proteomika | JSON (UniProt REST) | CC BY 4.0 |
+| `owid_air_passengers` | transport | CSV (OWID / World Bank) | CC BY 4.0 |
 
 Poleg tega so vgrajeni `nasa_power_daily`, `open_meteo_archive` in
 `usgs_water` (Zemlja, vreme, hidrologija).
@@ -24,7 +28,8 @@ Zagon samo s katalogom:
 
 ```bash
 python -m nia.supervise --allow-external --duration 1h \
-  --source-config deploy/sources.catalog.json
+  --source-config deploy/sources.catalog.json \
+  --clear-stop
 ```
 
 Če dodaš še `--source nasa_power`, se vgrajeni in katalog združijo. Če podaš
@@ -63,6 +68,23 @@ V `deploy/sources.catalog.json` (ali v svojem manifestu) dodaj objekt:
 }
 ```
 
+Za JSON API dodaj `json_layout` namesto `layout`:
+
+```json
+"json_layout": {
+  "record_path": "value",
+  "field_map": {"year": "TimeDim", "life_expectancy": "NumericValue"},
+  "skip_missing_rows": true,
+  "missing_values": ["", "null"]
+}
+```
+
+`record_path` je pot do seznama zapisov (npr. `value`, `results`,
+`PropertyTable.Properties` ali `1` za drugi element seznama). `field_map`
+poveže ime stolpca v shemi z JSON potjo v zapisu; podprte so pike za gnezdenje
+(npr. `sequence.molWeight`). Brez `field_map` se vir ne naloži — sistem ne
+ugiba.
+
 Pravila:
 
 1. **URL mora biti na allowlistu** prek vira samega; ni globalnega allowlista.
@@ -78,15 +100,16 @@ Pravila:
 
 - CSV, TSV, whitespace in RDB (tab-separated) prek standardne knjižnice.
 - Parquet, Arrow IPC in Feather prek neobveznega `pyarrow`.
-- JSON API-ji **še niso podprti** v splošnem manifestu. Za JSON je potreben
-  ekspliciten JSON-records adapter z mapiranjem zapisov v shemo; dokler tega
-  ni, se JSON vir zavrne, namesto da bi ga sistem ugibal.
+- JSON prek `JsonRecordsLayout`: eksplicitni `record_path`, `field_map`,
+  `missing_values` in `skip_missing_rows`. Podprti so gnezdeni objekti in
+  seznamski indeksi; sistem ne ugiba oblike.
 
 ## 4. Preverjanje vira
 
 ```bash
 python -m nia.supervise --allow-external --duration 1h \
-  --source-config deploy/sources.catalog.json --log-level DEBUG
+  --source-config deploy/sources.catalog.json \
+  --clear-stop --log-level DEBUG
 ```
 
 V logu so vsi koraki bootstrapa (`observe`, `validate`, `split`, `discover`,
@@ -109,5 +132,6 @@ python -m nia.status --memory nia_memory.sqlite \
 - Preprosta gramatika ne najde vsakega zakona. Cilji, za katere obstaja samo
   konstantni model, se zavrnejo z jasnim sporočilom; to ni napaka, ampak meja
   odkrivanja.
-- JSON API-ji (WHO, World Bank JSON, PubChem, GBIF, ...) čakajo na JSON-records
-  adapter. To je naslednji korak za širjenje, ne skriti placeholder.
+- JSON API-ji so podprti, ko vir eksplicitno poda `record_path` in `field_map`.
+  API, ki zahteva avtentikacijo, piškotke ali brskalnik, ni sprejemljiv vir;
+  takega ne dodajamo.

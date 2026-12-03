@@ -156,6 +156,108 @@
            "minimum": 0.0, "maximum": 10000000000.0}
         ]
       }
+    },
+    {
+      "name": "who_life_expectancy",
+      "url": "https://ghoapi.azureedge.net/api/WHOSIS_000001?$top=1000",
+      "license": "CC BY-NC-SA 3.0 IGO; non-commercial use with attribution (WHO GHO).",
+      "citation": "WHO Global Health Observatory, indicator WHOSIS_000001.",
+      "description": "Life expectancy at birth by year (health).",
+      "json_layout": {
+        "record_path": "value",
+        "field_map": {"year": "TimeDim", "life_expectancy": "NumericValue"},
+        "skip_missing_rows": true,
+        "missing_values": ["", "null"]
+      },
+      "schema": {
+        "name": "who_life_expectancy",
+        "target": "life_expectancy",
+        "description": "Life expectancy as a function of calendar year.",
+        "columns": [
+          {"name": "year", "unit": "year", "role": "input",
+           "minimum": 1900.0, "maximum": 2100.0},
+          {"name": "life_expectancy", "unit": "year", "role": "target",
+           "minimum": 0.0, "maximum": 120.0}
+        ]
+      }
+    },
+    {
+      "name": "pubchem_compounds",
+      "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50/property/MolecularWeight,XLogP/JSON",
+      "license": "PubChem data are free to use; cite PubChem.",
+      "citation": "PubChem, National Library of Medicine.",
+      "description": "Molecular weight and XLogP for compounds (chemistry).",
+      "json_layout": {
+        "record_path": "PropertyTable.Properties",
+        "field_map": {"cid": "CID", "molecular_weight": "MolecularWeight",
+                      "xlogp": "XLogP"},
+        "skip_missing_rows": true,
+        "missing_values": ["", "null"]
+      },
+      "schema": {
+        "name": "pubchem_compounds",
+        "target": "molecular_weight",
+        "description": "Molecular weight from compound identity and lipophilicity.",
+        "columns": [
+          {"name": "cid", "unit": "identifier", "role": "input",
+           "minimum": 0.0, "maximum": 1000000000.0},
+          {"name": "molecular_weight", "unit": "dalton", "role": "target",
+           "minimum": 0.0, "maximum": 1000000.0},
+          {"name": "xlogp", "unit": "logP", "role": "input",
+           "minimum": -100.0, "maximum": 100.0}
+        ]
+      }
+    },
+    {
+      "name": "uniprot_json",
+      "url": "https://rest.uniprot.org/uniprotkb/search?query=reviewed:true+AND+organism_id:9606&format=json&size=500&fields=accession,length,mass",
+      "license": "CC BY 4.0; attribution required (UniProt Consortium).",
+      "citation": "UniProt Consortium, UniProtKB reviewed human proteins.",
+      "description": "Protein length and mass through the JSON API (genomics).",
+      "json_layout": {
+        "record_path": "results",
+        "field_map": {"length": "sequence.length", "mass": "sequence.molWeight"},
+        "skip_missing_rows": true,
+        "missing_values": ["", "null"]
+      },
+      "schema": {
+        "name": "uniprot_json",
+        "target": "mass",
+        "description": "Protein mass from sequence length.",
+        "columns": [
+          {"name": "length", "unit": "amino_acid", "role": "input",
+           "minimum": 0.0, "maximum": 50000.0},
+          {"name": "mass", "unit": "dalton", "role": "target",
+           "minimum": 0.0, "maximum": 1000000000.0}
+        ]
+      }
+    },
+    {
+      "name": "owid_air_passengers",
+      "url": "https://ourworldindata.org/grapher/air-passengers-carried.csv",
+      "license": "CC BY 4.0; attribution required (Our World in Data).",
+      "citation": "Our World in Data, Air transport passengers carried (World Bank).",
+      "description": "Air transport passengers by country and year (transport).",
+      "format_suffix": ".csv",
+      "layout": {
+        "header_renames": {
+          "Air transport, passengers carried": "air_passengers"
+        },
+        "keep_columns": ["Year", "air_passengers"],
+        "skip_missing_rows": true,
+        "missing_values": ["", "NaN"]
+      },
+      "schema": {
+        "name": "owid_air_passengers",
+        "target": "air_passengers",
+        "description": "Air passengers as a function of calendar year.",
+        "columns": [
+          {"name": "Year", "unit": "year", "role": "input",
+           "minimum": 1900.0, "maximum": 2100.0},
+          {"name": "air_passengers", "unit": "passengers", "role": "target",
+           "minimum": 0.0, "maximum": 10000000000.0}
+        ]
+      }
     }
   ]
 }

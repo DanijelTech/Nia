@@ -181,13 +181,15 @@ nadaljujejo. `--single-target` vrne staro vedenje (en cilj na vir).
 
 Za poljubno novo domeno uporabi JSON manifest. Širši katalog je
 `deploy/sources.catalog.json` (astronomija, klima, družba, ekonomija,
-demografija, biologija); navodila za dodajanje so v
-[`docs/SOURCES.md`](SOURCES.md). Primer je tudi
+demografija, biologija, zdravje, kemija, genomika, transport); navodila za
+dodajanje so v [`docs/SOURCES.md`](SOURCES.md). Podprti so CSV/TSV/RDB,
+Parquet/Arrow in JSON z eksplicitnim `record_path`/`field_map`. Primer je tudi
 `deploy/sources.example.json`.
 
 ```bash
 python -m nia.supervise --allow-external --duration 1h \
-  --source-config deploy/sources.catalog.json
+  --source-config deploy/sources.catalog.json \
+  --clear-stop
 ```
 
 Če podaš samo `--source-config` (brez `--source`), se uporabijo samo viri iz

@@ -157,7 +157,8 @@ class RemoteDatasetAdapter(ExperimentAdapter):
                 remote = fetch_dataset(
                     self.source.url, self.source.schema, self.source.policy(),
                     transport=self.transport, layout=self.source.layout,
-                    suffix=self.source.format_suffix)
+                    suffix=self.source.format_suffix,
+                    json_layout=self.source.json_layout)
                 if self._cache is not None:
                     self._cache[self.source.url] = remote
             self._snapshot = remote.snapshot

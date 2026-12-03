@@ -110,9 +110,10 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
-  with `CsvLayout`, bounded remote acquisition (`remote.py`), allowlisted
-  source registry with JSON manifests and multi-target retargeting
-  (`sources.py`), remote bootstrap (`bootstrap.py`), cross-source transfer
+  with `CsvLayout`, bounded remote acquisition (`remote.py`), explicit JSON
+  record extraction (`json_records.py`), allowlisted source registry with JSON
+  manifests and multi-target retargeting (`sources.py`), remote bootstrap
+  (`bootstrap.py`), cross-source transfer
   (`crosscheck.py`), SQLite registry, leakage checks, experiment adapters and
   the data-only research pipeline; bundled real data lives in
   `nia/data/files/`.
@@ -345,9 +346,10 @@ harder dataset where the simple grammar honestly fails the tolerance.
   the manifest is data, not engine code.  `deploy/sources.catalog.json` spans
   astronomy, climate, society, economics, demography and biology.  Derived
   sources are added to the registry so the resolver can gather evidence for
-  every target.  General JSON APIs are not supported yet; they need an
-  explicit JSON-records adapter, and the manifest must reject them rather than
-  guess.
+  every target.  JSON sources use `json_layout` with explicit `record_path` and
+  `field_map` (dot paths and list indices); `nia/data/json_records.py` parses
+  them and `fetch_dataset` dispatches before suffix detection.  The manifest
+  rejects a JSON source without a field map rather than guessing its shape.
 - `ResearchAgenda` requests fresh evidence only after
   `evidence_max_age_seconds`; the question carries a stable `stale_bucket`, not
   a per-call timestamp, so the scheduler does not enqueue endless duplicates.
@@ -557,6 +559,7 @@ ODE fitting path stays wired and testable.
 | property invariants | `tests/test_properties.py` |
 | real data layer | `tests/test_data.py` |
 | remote evidence acquisition | `tests/test_remote.py` |
+| JSON record extraction | `tests/test_json_records.py` |
 | allowlisted remote sources | `tests/test_sources.py` |
 | remote scheduler resolution | `tests/test_remote_scheduler.py` |
 | long-running supervisor | `tests/test_supervisor.py` |

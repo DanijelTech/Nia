@@ -260,6 +260,7 @@ def compress_mechanism(
         supersedes=mechanism.supersedes,
         invalidated_by=mechanism.invalidated_by,
         unit_map=unit_map,
+        residual_sd=mechanism.residual_sd,
     )
     problems = candidate.validate()
     if problems:

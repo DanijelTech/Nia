@@ -410,7 +410,7 @@ Vgrajeni viri:
   višine vodostaja.
 
 ```bash
-python -m nia.supervise --allow-external --duration 7d
+python -m nia.supervise --allow-external --duration 7d --clear-stop
 ```
 
 Supervisor ob zagonu iz vsakega vira inducira mehanizem, nato pa v ciklih
@@ -440,7 +440,7 @@ Podrobni ukazi za namestitev, systemd, Docker, spremljanje in obnovitev so v
 ./deploy/install.sh --with-test
 . .venv/bin/activate
 python -m pytest -q
-python -m nia.supervise --allow-external --duration 7d
+python -m nia.supervise --allow-external --duration 7d --clear-stop
 ```
 
 Trajanje izbereš z `--duration`: `1h`, `6h`, `1d`, `7d`. Vsak cikel izpiše
@@ -452,7 +452,9 @@ Trije vgrajeni viri so **seme, ne meja**. Privzeto `--multi-target` poskusi
 vsak merjeni stolpec kot cilj, zato en vir rodi več mehanizmov. Za poljubno
 novo domeno uporabi JSON manifest, npr.
 `--source-config deploy/sources.catalog.json` (astronomija, klima, družba,
-ekonomija, demografija, biologija); manifest je podatek, ne koda. Navodila so v
+ekonomija, demografija, biologija, zdravje, kemija, genomika, transport);
+manifest je podatek, ne koda. CSV/TSV/Parquet/Arrow in JSON (z eksplicitnim
+`record_path`/`field_map`) so podprti. Navodila so v
 [`docs/SOURCES.md`](docs/SOURCES.md).
 
 Za neprekinjeno delovanje pod systemd:

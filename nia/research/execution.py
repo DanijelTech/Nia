@@ -305,6 +305,7 @@ class ResearchExecutor:
             else:
                 inputs[name] = 1.0
         generated: list[Prediction] = []
+        noise_sd = float(getattr(mechanism, "residual_sd", 0.0))
         for law in mechanism.laws:
             if law.kind != "algebraic":
                 continue
@@ -322,7 +323,10 @@ class ResearchExecutor:
                 available, _ = mechanism._run_laws(inputs, overrides)
                 for output in law.outputs:
                     if output in available:
-                        samples[output].append(float(available[output]))
+                        value = float(available[output])
+                        if noise_sd > 0.0:
+                            value += float(self.rng.normal(0.0, noise_sd))
+                        samples[output].append(value)
             for output, values in samples.items():
                 if not values:
                     continue

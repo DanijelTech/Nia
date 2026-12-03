@@ -217,6 +217,7 @@ class Mechanism:
     supersedes: str | None = None
     invalidated_by: str | None = None
     unit_map: dict[str, str] = field(default_factory=dict)
+    residual_sd: float = 0.0
 
     def entity_names(self) -> set[str]:
         return {e.name for e in self.entities}
@@ -413,6 +414,7 @@ class Mechanism:
             "supersedes": self.supersedes,
             "invalidated_by": self.invalidated_by,
             "unit_map": dict(self.unit_map),
+            "residual_sd": self.residual_sd,
         }
 
     @staticmethod
@@ -442,6 +444,7 @@ class Mechanism:
             supersedes=d.get("supersedes"),
             invalidated_by=d.get("invalidated_by"),
             unit_map=dict(d.get("unit_map", {})),
+            residual_sd=float(d.get("residual_sd", 0.0)),
         )
 
 

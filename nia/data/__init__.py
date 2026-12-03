@@ -18,6 +18,11 @@ from .io import (
     read_parquet,
     read_whitespace,
 )
+from .json_records import (
+    JsonRecordsLayout,
+    read_json_records,
+    read_json_records_bytes,
+)
 from .leakage import (
     LeakageFinding,
     LeakageReport,
@@ -70,5 +75,6 @@ __all__ = [
     "validate_url", "CsvLayout", "read_delimited", "RemoteSource",
     "SourceRegistry", "load_source_manifest", "retarget_source",
     "retarget_sources", "nasa_power_daily_source",
-    "open_meteo_archive_source", "usgs_water_source",
+    "open_meteo_archive_source", "usgs_water_source", "JsonRecordsLayout",
+    "read_json_records", "read_json_records_bytes",
 ]

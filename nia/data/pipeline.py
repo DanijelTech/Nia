@@ -177,6 +177,7 @@ class DataResearchPipeline:
                 "no ground-truth law is available; calibration and falsification "
                 "use held-out rows only",
             ],
+            residual_sd=float(np.sqrt(model.rss / max(model.n - 1, 1))),
         )
 
     def observe(self) -> Dataset:

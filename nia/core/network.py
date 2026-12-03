@@ -224,6 +224,8 @@ class MechanismNetwork:
             limitations=sorted(set(limitations)),
             counter_evidence=sorted(set(counter_evidence)),
             unit_map=unit_map,
+            residual_sd=max((self.get(part_id).residual_sd
+                             for part_id in part_ids), default=0.0),
         )
         self.add(composite)
         for p in part_ids:
@@ -486,6 +488,7 @@ class MechanismNetwork:
                 f"internal variables abstracted from {source.id}"],
             counter_evidence=list(source.counter_evidence),
             unit_map=unit_map,
+            residual_sd=source.residual_sd,
         )
         self.add(abstracted)
         self._composition.append((source.id, identifier))

@@ -425,7 +425,8 @@ class ResearchLoop:
             entities=entities, laws=[law],
             causal_edges=[(k, out) for k in used],
             validity_conditions=validity, evidence_ids=list(evidence_ids),
-            limitations=["empirically induced; functional form not derived from first principles"])
+            limitations=["empirically induced; functional form not derived from first principles"],
+            residual_sd=float(np.sqrt(model.rss / max(model.n - 1, 1))))
 
     # -- 7. update -----------------------------------------------------------
     def update(self) -> None:
