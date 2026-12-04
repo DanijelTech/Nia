@@ -45,6 +45,7 @@ def test_continuous_researcher_logs_each_cycle_and_stops():
     text = stream.getvalue()
     assert "continuous research started" in text
     assert "derive_predictions" in text
+    assert "metacognition/assessment" in text
     assert "stopped" in text
     journal.close()
 

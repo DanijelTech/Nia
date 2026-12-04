@@ -18,6 +18,7 @@ from ..core.mechanism import Entity, Law, Mechanism, Prediction
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
 from .agenda import ResearchQuestion
+from .falsification import FalsificationSearch
 
 
 class ExperimentAdapter(Protocol):
@@ -95,6 +96,7 @@ class ResearchExecutor:
             "investigate_shared_structure": self._investigate_shared_structure,
             "repair": self._repair,
             "reduce_uncertainty": self._reduce_uncertainty,
+            "falsify_aggressively": self._falsify_aggressively,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -246,6 +248,61 @@ class ResearchExecutor:
                                 "interval": prediction.interval,
                                 "source": observation_source,
                                 "prediction_status": prediction.status})
+
+    def _falsify_aggressively(self,
+                              question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        if self.adapter is None:
+            mechanism.limitations.append(
+                "aggressive falsification blocked: no observation source")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "blocked",
+                "aggressive falsification requires an observation source")
+        result = FalsificationSearch(rng=self.rng).search(
+            mechanism, self.adapter)
+        marker = "aggressive falsification"
+        if result.best is None:
+            mechanism.limitations.append(
+                f"{marker} inconclusive: {result.reason}")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "inconclusive", result.reason, None,
+                result.to_dict())
+        observed = ({result.output: result.observed}
+                    if result.output is not None
+                    and result.observed is not None else {})
+        evidence_id = self._record_evidence(
+            mechanism, f"{marker} at {result.best}",
+            {**result.best, **observed},
+            {"source": "falsification_search",
+             "search": result.to_dict()})
+        if result.refuted:
+            mechanism.counter_evidence.append(evidence_id)
+            mechanism.limitations.append(
+                f"{marker} refuted at {result.best}: relative error "
+                f"{result.relative_error:.3g}")
+            if result.output is not None and result.predicted is not None:
+                mechanism.predictions.append(Prediction(
+                    statement=f"{marker} at {result.best}",
+                    inputs=dict(result.best),
+                    expected={result.output: result.predicted},
+                    interval={result.output: (
+                        result.predicted, result.predicted)},
+                    status="refuted",
+                    supporting_evidence=[evidence_id]))
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "refuted",
+                f"{marker} found a counterexample at {result.best}",
+                evidence_id, result.to_dict())
+        mechanism.limitations.append(
+            f"{marker} found no counterexample at {result.best}")
+        self._persist_mechanism(mechanism)
+        return ResearchOutcome(
+            question, "inconclusive",
+            f"{marker} found no counterexample in {result.tried} candidates",
+            evidence_id, result.to_dict())
 
     def _gather_evidence(self, question: ResearchQuestion) -> ResearchOutcome:
         mechanism = self.network.get(question.target)

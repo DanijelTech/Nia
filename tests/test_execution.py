@@ -3,7 +3,11 @@ import numpy as np
 import pytest
 
 from nia.core.evidence import Evidence
-from nia.core.mechanism import Mechanism, Prediction
+from nia.core.mechanism import (
+    Entity, Law, Mechanism, Prediction, ValidityCondition,
+)
+from nia.expression import Binary, Param, Var
+from nia.uncertainty import Gaussian
 from nia.core.network import MechanismNetwork
 from nia.data.adapters import SimulationAdapter
 from nia.domains import IdealGasDomain, OhmDomain
@@ -20,6 +24,47 @@ def _gas_mechanism() -> object:
         {"P": 8.314 * 300.0 / 0.02},
         {"P": (120000.0, 130000.0)}))
     return mechanism
+
+
+class _StepAdapter:
+    can_intervene = True
+    is_external = False
+
+    def run(self, point):
+        x = point["x"]
+        return {"y": 2.0 * x if x <= 10.0 else 100.0}
+
+    def observe(self, limit, rng):
+        x = np.linspace(0.0, 10.0, 50)
+        return {"x": x, "y": 2.0 * x}
+
+
+def _broken_mechanism() -> Mechanism:
+    law = Law(
+        "toy_law", ["x"], ["y"],
+        {"y": Binary("mul", Param("a"), Var("x"))},
+        {"a": Gaussian([2.0], [[1e-12]])})
+    return Mechanism(
+        id="broken", name="broken", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[law], causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 12.0)])
+
+
+def test_falsify_aggressively_refutes_and_records_counter_evidence():
+    mechanism = _broken_mechanism()
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    executor = ResearchExecutor(network, memory, _StepAdapter())
+    outcome = executor.execute(ResearchQuestion(
+        "falsify_aggressively", mechanism.id, 0.78, ""))
+    assert outcome.status == "refuted"
+    assert mechanism.counter_evidence
+    assert any("aggressive falsification" in limitation
+               for limitation in mechanism.limitations)
+    assert outcome.evidence_id is not None
 
 
 def test_test_prediction_supports_and_records_evidence():

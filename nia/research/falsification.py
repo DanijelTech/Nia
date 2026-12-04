@@ -57,6 +57,183 @@ def _relative_error(pred: float, actual: float, floor: float = 0.0,
     return abs(pred - actual) / (abs(actual) + floor + 1e-12)
 
 
+@dataclass
+class FalsificationSearchResult:
+    best: dict[str, float] | None
+    output: str | None
+    predicted: float | None
+    observed: float | None
+    relative_error: float
+    tried: int
+    refuted: bool
+    reason: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "best": None if self.best is None else dict(self.best),
+            "output": self.output,
+            "predicted": self.predicted,
+            "observed": self.observed,
+            "relative_error": self.relative_error,
+            "tried": self.tried,
+            "refuted": self.refuted,
+            "reason": self.reason,
+        }
+
+
+class FalsificationSearch:
+    """Search a mechanism's validity region for observed counterexamples.
+
+    This works against an ``ExperimentAdapter`` rather than a ground-truth
+    domain: an interventional adapter is asked for the outcome, an
+    observational adapter supplies the nearest observed row.  Points without
+    a nearby observation are skipped, not invented.
+    """
+
+    def __init__(self, budget: int = 32, threshold: float = 0.5,
+                 rng: np.random.Generator | None = None) -> None:
+        if budget < 1:
+            raise ValueError("budget must be positive")
+        if threshold <= 0.0:
+            raise ValueError("threshold must be positive")
+        self.budget = budget
+        self.threshold = threshold
+        self.rng = rng or np.random.default_rng(0)
+
+    def search(self, mechanism: Mechanism, adapter: Any,
+               output: str | None = None,
+               budget: int | None = None) -> FalsificationSearchResult:
+        if adapter is None:
+            return FalsificationSearchResult(
+                None, None, None, None, 0.0, 0, False, "no adapter")
+        produced = {name for law in mechanism.laws for name in law.outputs}
+        inputs = sorted({name for law in mechanism.laws for name in law.inputs
+                         if name not in produced})
+        if not inputs:
+            return FalsificationSearchResult(
+                None, None, None, None, 0.0, 0, False,
+                "mechanism has no external inputs")
+        if output is None and produced:
+            output = sorted(produced)[0]
+        if output is None:
+            return FalsificationSearchResult(
+                None, None, None, None, 0.0, 0, False,
+                "mechanism has no output")
+        observed_batch = adapter.observe(300, self.rng)
+        bounds: dict[str, tuple[float, float]] = {}
+        for name in inputs:
+            condition = next((condition for condition in mechanism.validity_conditions
+                              if condition.variable == name
+                              and condition.kind == "range"
+                              and condition.low is not None
+                              and condition.high is not None), None)
+            if (condition is not None and condition.low is not None
+                    and condition.high is not None):
+                bounds[name] = (float(condition.low), float(condition.high))
+            elif name in observed_batch and len(observed_batch[name]):
+                values = np.asarray(observed_batch[name], dtype=float)
+                bounds[name] = (float(np.min(values)), float(np.max(values)))
+            else:
+                return FalsificationSearchResult(
+                    None, output, None, None, 0.0, 0, False,
+                    f"no validity range for input {name!r}")
+        limit = self.budget if budget is None else budget
+        if limit < 1:
+            raise ValueError("budget must be positive")
+        points: list[dict[str, float]] = []
+        for _ in range(limit):
+            point = {}
+            for name, (low, high) in bounds.items():
+                span = high - low
+                point[name] = float(self.rng.uniform(
+                    low - 0.05 * span, high + 0.05 * span))
+            points.append(point)
+        for name, (low, high) in bounds.items():
+            for edge in (low, high, 0.5 * (low + high)):
+                point = {other: 0.5 * (bounds[other][0] + bounds[other][1])
+                         for other in inputs}
+                point[name] = float(edge)
+                points.append(point)
+
+        def evaluate(point: dict[str, float]) -> tuple[float, float, float] | None:
+            result = mechanism.predict(point)
+            if output not in result.values or not result.valid:
+                return None
+            predicted = float(result.values[output])
+            if adapter.can_intervene:
+                try:
+                    observed = adapter.run(point)
+                except Exception:
+                    return None
+                if output not in observed:
+                    return None
+                actual = float(observed[output])
+            else:
+                if output not in observed_batch:
+                    return None
+                distances = []
+                for name, value in point.items():
+                    if name not in observed_batch:
+                        return None
+                    values = np.asarray(observed_batch[name], dtype=float)
+                    scale = float(np.std(values)) or 1.0
+                    distances.append(np.abs((values - float(value)) / scale))
+                distance = np.max(np.column_stack(distances), axis=1)
+                index = int(np.argmin(distance))
+                if distance[index] > 2.0:
+                    return None
+                actual = float(np.asarray(
+                    observed_batch[output], dtype=float)[index])
+            error = abs(predicted - actual) / (abs(actual) + 1e-12)
+            return predicted, actual, error
+
+        best_point: dict[str, float] | None = None
+        best_predicted = best_observed = None
+        best_error = 0.0
+        tried = 0
+        for point in points:
+            evaluated = evaluate(point)
+            if evaluated is None:
+                continue
+            tried += 1
+            predicted, actual, error = evaluated
+            if error > best_error:
+                best_point = point
+                best_predicted, best_observed = predicted, actual
+                best_error = error
+
+        if best_point is not None:
+            for _ in range(8):
+                candidate = {}
+                for name, value in best_point.items():
+                    low, high = bounds[name]
+                    span = high - low
+                    candidate[name] = float(np.clip(
+                        value + self.rng.normal(0.0, 0.1 * span),
+                        low - 0.2 * span, high + 0.2 * span))
+                evaluated = evaluate(candidate)
+                if evaluated is None:
+                    continue
+                tried += 1
+                predicted, actual, error = evaluated
+                if error > best_error:
+                    best_point = candidate
+                    best_predicted, best_observed = predicted, actual
+                    best_error = error
+
+        if best_point is None:
+            return FalsificationSearchResult(
+                None, output, None, None, 0.0, tried, False,
+                "no candidate had a nearby observation or a valid prediction")
+        refuted = best_error > self.threshold
+        reason = ("observed counterexample above threshold"
+                  if refuted else "no counterexample above threshold")
+        return FalsificationSearchResult(
+            best=best_point, output=output, predicted=best_predicted,
+            observed=best_observed, relative_error=best_error,
+            tried=tried, refuted=refuted, reason=reason)
+
+
 def falsify(
     mechanism: Mechanism,
     domain: Any,

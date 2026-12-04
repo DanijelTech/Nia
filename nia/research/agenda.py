@@ -25,6 +25,16 @@ class ResearchQuestion:
     rationale: str
     details: dict[str, Any] = field(default_factory=dict)
 
+    VALID_KINDS = frozenset({
+        "repair", "gather_evidence", "test_prediction",
+        "derive_predictions", "reduce_uncertainty", "resolve_conflict",
+        "investigate_shared_structure", "falsify_aggressively",
+    })
+
+    def __post_init__(self) -> None:
+        if self.kind not in self.VALID_KINDS:
+            raise ValueError(f"unknown research question kind {self.kind!r}")
+
     def to_dict(self) -> dict[str, Any]:
         return {"kind": self.kind, "target": self.target, "score": self.score,
                 "rationale": self.rationale, "details": self.details}
@@ -107,6 +117,14 @@ class ResearchAgenda:
                 questions.append(ResearchQuestion(
                     "derive_predictions", mechanism.id, 0.95,
                     f"mechanism {mechanism.id!r} has no falsifiable predictions",
+                    {}))
+            if (mechanism.predictions
+                    and not any("aggressive falsification" in limitation
+                                for limitation in mechanism.limitations)):
+                questions.append(ResearchQuestion(
+                    "falsify_aggressively", mechanism.id, 0.72,
+                    f"mechanism {mechanism.id!r} has predictions but no "
+                    "aggressive falsification search",
                     {}))
             uncertainty = []
             for name, distribution in mechanism.parameter_distributions().items():

@@ -65,7 +65,7 @@ class ResearchScheduler:
     """Priority queue scheduler over the research agenda."""
 
     _EXTERNAL_KINDS = {"gather_evidence", "test_prediction", "repair",
-                       "reduce_uncertainty"}
+                       "reduce_uncertainty", "falsify_aggressively"}
 
     def __init__(
         self,

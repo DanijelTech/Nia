@@ -1,15 +1,100 @@
 import numpy as np
 
+from nia.core.evidence import Evidence
+from nia.core.mechanism import (
+    Entity, Law, Mechanism, Prediction, ValidityCondition,
+)
+from nia.core.network import MechanismNetwork
 from nia.exploration import GaussianHypothesis, HypothesisSet
+from nia.expression import Binary, Param, Var
+from nia.memory import MemoryStore
 from nia.metacognition import (
     NoveltyDetector,
+    SelfModel,
     SplitConformal,
+    UnknownDetector,
     assess,
+    assess_understanding,
     conflicting_explanations,
     expected_calibration_error,
     gaussian_calibration_report,
 )
 from nia.models import BayesianLinearRegression
+from nia.uncertainty import Gaussian
+
+
+def _supported_mechanism(mechanism_id: str) -> Mechanism:
+    law = Law(
+        "toy_law", ["x"], ["y"],
+        {"y": Binary("mul", Param("a"), Var("x"))},
+        {"a": Gaussian([2.0], [[0.01]])})
+    mechanism = Mechanism(
+        id=mechanism_id, name=mechanism_id, domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[law], causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)])
+    mechanism.predictions.append(Prediction(
+        "prediction at x=1", {"x": 1.0}, {"y": 2.0}, {"y": (1.0, 3.0)},
+        status="supported"))
+    return mechanism
+
+
+def test_understanding_assessment_separates_prediction_from_causation():
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    observed = _supported_mechanism("observed")
+    observed.evidence_ids.append("obs_ev")
+    memory.put_evidence(Evidence(
+        id="obs_ev", source="test", description="observation",
+        data={"x": np.array([1.0])},
+        context={"source": "nearest observation"}))
+    network.add(observed)
+    memory.put_mechanism(observed, tier=3)
+
+    interventional = _supported_mechanism("interventional")
+    interventional.evidence_ids.append("int_ev")
+    memory.put_evidence(Evidence(
+        id="int_ev", source="test", description="intervention",
+        data={"x": np.array([1.0])}, context={"source": "intervention"}))
+    network.add(interventional)
+    memory.put_mechanism(interventional, tier=3)
+
+    assessment = assess_understanding(network, memory)
+    assert assessment.mechanisms == 2
+    assert assessment.with_interventional_support == 1
+    assert assessment.with_causal_support == 1
+    assert assessment.prediction_only == 1
+    assert 0.0 < assessment.understanding_score < 1.0
+
+
+def test_self_model_reports_failed_and_untested_mechanisms():
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    failed = _supported_mechanism("failed")
+    failed.predictions[0].status = "refuted"
+    untested = _supported_mechanism("untested")
+    untested.predictions.clear()
+    for mechanism in (failed, untested):
+        network.add(mechanism)
+        memory.put_mechanism(mechanism, tier=3)
+    model = SelfModel()
+    model.update(network, memory)
+    assert "failed" in model.failed_predictions
+    assert "untested" in model.untested_mechanisms
+    assert any(gap["kind"] == "no_evidence" for gap in model.gaps())
+
+
+def test_unknown_detector_classifies_known_uncertain_and_unknown():
+    rng = np.random.default_rng(0)
+    train = rng.normal(0.0, 1.0, (200, 2))
+    detector = UnknownDetector(alpha=0.01, epistemic_threshold=1.0).fit(train)
+    regions = detector.detect(
+        np.array([[0.0, 0.0], [100.0, 100.0]]),
+        predictive_sd=np.array([0.1, 0.1]))
+    assert [region.status for region in regions] == ["known", "unknown"]
+    uncertain = detector.detect(
+        np.array([[0.0, 0.0]]), predictive_sd=np.array([5.0]))
+    assert uncertain[0].status == "uncertain"
 
 
 def test_gaussian_calibration_report_coverage():

@@ -27,6 +27,8 @@ import numpy as np
 from .core.network import MechanismNetwork
 from .logging import VerboseJournal
 from .memory import MemoryStore
+from .metacognition.self_model import SelfModel
+from .metacognition.understanding_assessment import assess as assess_understanding
 from .data import (
     RemoteSource,
     SourceRegistry,
@@ -385,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
 
     stop_file = FileStopSwitch(args.stop_file)
     verbose = VerboseJournal(args.verbose_log) if args.verbose else None
+    self_model = SelfModel()
 
     def observer(event: str, payload: dict[str, Any]) -> None:
         if verbose is None:
@@ -396,6 +399,22 @@ def main(argv: list[str] | None = None) -> int:
             verbose.start_cycle(cycle)
             verbose.record("cycle", "start", None,
                            f"cycle {cycle} started", **payload)
+            assessment = assess_understanding(
+                scheduler.network, scheduler.memory)
+            verbose.record(
+                "metacognition", "assessment", None,
+                f"understanding_score={assessment.understanding_score:.3f} "
+                f"prediction_only={assessment.prediction_only}",
+                assessment=assessment.to_dict())
+            self_model.update(
+                scheduler.network, scheduler.memory, journal,
+                scheduler.governor)
+            gaps = self_model.gaps()
+            if gaps:
+                verbose.record(
+                    "metacognition", "gap", None,
+                    f"{len(gaps)} known gap(s) before this cycle",
+                    gaps=gaps)
         elif event == "step":
             verbose.step(payload)
         elif event == "understanding":

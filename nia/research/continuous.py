@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from ..logging import VerboseJournal
-from ..metacognition.growth import understanding_snapshot
+from ..metacognition.self_model import SelfModel
+from ..metacognition.understanding_assessment import assess as assess_understanding
 from ..resources import ResourceError, ResourceGovernor
 from .autonomy import ResearchJournal
 from .scheduler import ResearchScheduler
@@ -69,9 +70,16 @@ class ContinuousResearcher:
         self.verbose = verbose
         self.governor = governor
         self._assessment = assessment or (
-            lambda: understanding_snapshot(
+            lambda: assess_understanding(
                 scheduler.network, scheduler.memory).to_dict())
-        self._self_model = self_model or (lambda: [])
+        model = SelfModel()
+
+        def default_self_model() -> list[dict[str, Any]]:
+            model.update(scheduler.network, scheduler.memory, journal,
+                         governor)
+            return model.gaps()
+
+        self._self_model = self_model or default_self_model
         self._last_understanding: dict[str, Any] = {}
         self._records = 0
 
@@ -106,7 +114,11 @@ class ContinuousResearcher:
                 "cycle", "start", None, f"cycle {cycle} started", cycle=cycle)
             assessment = self._assessment()
             self._last_understanding = dict(assessment)
-            self.verbose.understanding(assessment)
+            self.verbose.record(
+                "metacognition", "assessment", None,
+                f"understanding_score={assessment.get('understanding_score')} "
+                f"prediction_only={assessment.get('prediction_only')}",
+                assessment=assessment)
             gaps = self._self_model()
             if gaps:
                 self.verbose.record(

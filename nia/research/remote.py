@@ -22,7 +22,7 @@ class RemoteSourceResolver:
     """Select the allowlisted source whose schema matches a mechanism."""
 
     _KINDS = {"gather_evidence", "test_prediction", "repair",
-              "reduce_uncertainty"}
+              "reduce_uncertainty", "falsify_aggressively"}
 
     def __init__(self, registry: SourceRegistry,
                  transport: HttpTransport | None = None) -> None:

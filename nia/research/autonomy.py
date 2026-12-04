@@ -309,7 +309,8 @@ class DenyExternalActions:
         if not getattr(adapter, "is_external", False):
             return ApprovalDecision(True, "internal adapter")
         if question.kind not in {"gather_evidence", "test_prediction", "repair",
-                                 "reduce_uncertainty"}:
+                                 "reduce_uncertainty",
+                                 "falsify_aggressively"}:
             return ApprovalDecision(True, "task has no external experiment effect")
         if self.allow_external:
             return ApprovalDecision(True, "external actions explicitly allowed")
