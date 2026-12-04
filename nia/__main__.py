@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -173,6 +174,10 @@ def _human_dataset_report(result: DataResearchResult) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--continuous" in argv:
+        from .run_continuous import main as continuous_main
+        return continuous_main([item for item in argv if item != "--continuous"])
     parser = argparse.ArgumentParser(prog="nia", description="Run the NIA closed research loop.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--domain", choices=["ideal_gas", "electrical", "pendulum"],

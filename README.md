@@ -457,6 +457,18 @@ manifest je podatek, ne koda. CSV/TSV/Parquet/Arrow in JSON (z eksplicitnim
 `record_path`/`field_map`) so podprti. Navodila so v
 [`docs/SOURCES.md`](docs/SOURCES.md).
 
+Za neprekinjen način z zgovornimi logi:
+
+```bash
+python -m nia --continuous --verbose --allow-external \
+  --source-config deploy/sources.catalog.json \
+  --journal nia_journal.sqlite
+```
+
+`nia_verbose.log` vsebuje človeško berljive korake, `nia_verbose.jsonl` pa
+strukturirane zapise. `--continuous` sam odstrani staro `NIA_STOP`, a še vedno
+zahteva `--allow-external`.
+
 Za neprekinjeno delovanje pod systemd:
 
 ```bash

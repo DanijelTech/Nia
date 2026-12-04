@@ -163,6 +163,22 @@ def test_stop_file_guard_refuses_and_can_clear(tmp_path):
     assert not stop.exists()
 
 
+def test_supervisor_notifies_observer():
+    events = []
+    clock = FakeClock()
+    journal = ResearchJournal(":memory:")
+    scheduler = FakeScheduler([_result(1)])
+    supervisor = Supervisor(
+        scheduler, journal, clock=clock, sleep=clock.sleep,
+        cycle_seconds=0.0, max_cycles=1,
+        observer=lambda event, payload: events.append(event))
+    supervisor.run()
+    assert events[0] == "supervisor_start"
+    assert "cycle_start" in events
+    assert "cycle_end" in events
+    assert events[-1] == "supervisor_stop"
+
+
 def test_supervisor_requires_a_bound():
     journal = ResearchJournal(":memory:")
     scheduler = FakeScheduler([])

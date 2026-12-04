@@ -44,6 +44,7 @@ python -m nia --domain ideal_gas --execute-next
 python -m nia --dataset trees       # real-data vertical slice
 python -m nia --dataset airfoil --json
 python -m nia.supervise --allow-external --duration 7d  # long-running remote loop
+python -m nia --continuous --verbose --allow-external --source-config deploy/sources.catalog.json
 python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite
 make install                         # venv + runtime dependencies
 make run                             # foreground 7-day run
@@ -83,6 +84,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/metacognition/` — calibration, conformal prediction, novelty, conflict
   and the read-only `growth.py` understanding snapshot.
 - `nia/consistency/` — claim and prediction agreement checks.
+- `nia/logging/` — `VerboseJournal` with a human log and a JSONL sidecar for
+  every research step.
 - `nia/memory/` — SQLite four-tier store.
 - `nia/optimize/` — NIA* objective and component metrics.
 - `nia/research/` — falsification, the closed research loop, the deterministic
@@ -91,11 +94,16 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   shared-structure checks, uncertainty reduction by refitting and model repair
   by refitting, `autonomy.py` (journal, checkpoints, approval gate, kill
   switch), `scheduler.py` (persistent priority queue and crash recovery),
-  `remote.py` (resolve a mechanism to its allowlisted source) and
-  `supervisor.py` (bounded long-running cycles, restart and MTTR).
+  `remote.py` (resolve a mechanism to its allowlisted source),
+  `supervisor.py` (bounded long-running cycles, restart and MTTR) and
+  `continuous.py` (continuous orchestration with verbose journals and
+  metacognitive assessment hooks).
 - `nia/supervise.py` — CLI for the long-running supervisor with explicit
   `--allow-external`, `--duration` (`1h`…`7d`), rotating logs, SIGTERM/SIGINT
   handling, a stop file and a 7-day default horizon.
+- `nia/run_continuous.py` — `python -m nia --continuous` entry point; forwards
+  to the supervisor with `--verbose`/`--verbose-log` and always clears a stale
+  stop file.
 - `nia/status.py` — read-only CLI that prints mechanisms, evidence, prediction
   outcomes and mean parameter uncertainty from a memory/journal pair.
 - `deploy/` — production install (`install.sh`), systemd unit and wrapper
@@ -362,6 +370,13 @@ harder dataset where the simple grammar honestly fails the tolerance.
   unit uses `Restart=on-failure`; a clean 7-day completion is not restarted.
 - `--log-file` uses a rotating handler (10 MiB × 5 by default); do not combine
   it with the optional logrotate policy on the same file.
+- `VerboseJournal` writes a human log and a `.jsonl` sidecar; every record has
+  both a sentence and a structured payload.  The supervisor's `observer` hook
+  must never stop research when logging fails; it logs the observer error and
+  continues.
+- `ContinuousResearcher` wraps `Supervisor`; it does not duplicate cycle,
+  restart or MTTR logic.  `--continuous` strips its own flag and forwards to
+  `nia.supervise`, which still requires explicit `--allow-external`.
 - `--duration` accepts `m`, `h` and `d` (`30m`, `1h`, `6h`, `1d`, `7d`);
   `--days` is the legacy alternative.  The supervisor logs every scheduler
   step, then a read-only `understanding:` snapshot; `nia.status` prints the
@@ -563,6 +578,8 @@ ODE fitting path stays wired and testable.
 | allowlisted remote sources | `tests/test_sources.py` |
 | remote scheduler resolution | `tests/test_remote_scheduler.py` |
 | long-running supervisor | `tests/test_supervisor.py` |
+| verbose research journal | `tests/test_verbose_journal.py` |
+| continuous researcher | `tests/test_continuous.py` |
 | understanding growth snapshot | `tests/test_growth.py` |
 | cross-source transfer | `tests/test_crosscheck.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |

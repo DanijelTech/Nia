@@ -227,6 +227,22 @@ Zaustavitev: `touch NIA_STOP` v drugi terminalski seji.
 
 ---
 
+### 3.2 Kontinuirani način z zgovornimi logi
+
+```bash
+python -m nia --continuous --verbose --allow-external \
+  --source-config deploy/sources.catalog.json \
+  --journal nia_journal.sqlite \
+  --memory nia_memory.sqlite
+```
+
+- `--continuous` teče neprekinjeno do stop-switcha ali časovnega proračuna.
+- `--verbose` piše `nia_verbose.log` (človeško) in `nia_verbose.jsonl`
+  (strukturirano).
+- `--continuous` sam odstrani staro `NIA_STOP`; neposredni `nia.supervise`
+  še vedno zahteva `--clear-stop`.
+- `--allow-external` ostaja obvezen za omrežne vire.
+
 ## 4. Konfiguracija
 
 Systemd enota in `deploy/run-supervisor.sh` bereta te spremenljivke:

@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from .core.network import MechanismNetwork
+from .logging import VerboseJournal
 from .memory import MemoryStore
 from .data import (
     RemoteSource,
@@ -248,6 +249,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="remove an existing stop file before starting")
     parser.add_argument("--log-file", type=Path, default=None,
                         help="optional rotating log file")
+    parser.add_argument("--verbose", action="store_true",
+                        help="write the human + JSONL research journal")
+    parser.add_argument("--verbose-log", type=Path,
+                        default=Path("nia_verbose.log"))
     parser.add_argument("--log-level", default="INFO",
                         choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     parser.add_argument("--log-max-bytes", type=int, default=10 * 1024 * 1024)
@@ -379,14 +384,46 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(signum, _handle_signal)
 
     stop_file = FileStopSwitch(args.stop_file)
+    verbose = VerboseJournal(args.verbose_log) if args.verbose else None
+
+    def observer(event: str, payload: dict[str, Any]) -> None:
+        if verbose is None:
+            return
+        if event == "supervisor_start":
+            verbose.record("supervisor", "start", None, "started", **payload)
+        elif event == "cycle_start":
+            cycle = int(payload["cycle"])
+            verbose.start_cycle(cycle)
+            verbose.record("cycle", "start", None,
+                           f"cycle {cycle} started", **payload)
+        elif event == "step":
+            verbose.step(payload)
+        elif event == "understanding":
+            verbose.understanding(payload)
+        elif event == "cycle_end":
+            verbose.record("cycle", "end", None,
+                           f"cycle {payload.get('cycle')} "
+                           f"{payload.get('status')}", **payload)
+        elif event == "cycle_error":
+            verbose.record("cycle", "error", None,
+                           f"cycle {payload.get('cycle')} failed: "
+                           f"{payload.get('error')}", **payload)
+        elif event == "supervisor_stop":
+            verbose.record("supervisor", "stop", None,
+                           f"stopped: {payload.get('stopped_because')}",
+                           **payload)
+
     logger.info("run duration: %.1f seconds", duration_seconds)
     supervisor = Supervisor(
         scheduler, journal, refresher=resolver.refresh_all,
         stop_requested=lambda: stop_event.is_set() or stop_file(),
         cycle_seconds=args.cycle_seconds,
         idle_seconds=args.idle_seconds,
-        max_seconds=duration_seconds)
+        max_seconds=duration_seconds,
+        observer=observer)
     report = supervisor.run()
+    if verbose is not None:
+        verbose.close()
 
     payload = {
         "duration_seconds": duration_seconds,

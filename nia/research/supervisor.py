@@ -74,6 +74,7 @@ class Supervisor:
         max_seconds: float | None = None,
         max_steps_per_cycle: int | None = None,
         max_seconds_per_cycle: float | None = None,
+        observer: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> None:
         if cycle_seconds < 0.0:
             raise ValueError("cycle_seconds must be non-negative")
@@ -101,6 +102,15 @@ class Supervisor:
         self.max_seconds = max_seconds
         self.max_steps_per_cycle = max_steps_per_cycle
         self.max_seconds_per_cycle = max_seconds_per_cycle
+        self.observer = observer
+
+    def _notify(self, event: str, payload: dict[str, Any]) -> None:
+        if self.observer is None:
+            return
+        try:
+            self.observer(event, payload)
+        except Exception as exc:  # a broken observer must not stop research
+            logger.error("observer failed on %s: %s", event, exc)
 
     def run(self) -> SupervisorReport:
         started_at = datetime.now(timezone.utc).isoformat()
@@ -114,6 +124,12 @@ class Supervisor:
         logger.info(
             "supervisor start: max_cycles=%s max_seconds=%s cycle_seconds=%s",
             self.max_cycles, self.max_seconds, self.cycle_seconds)
+        self._notify("supervisor_start", {
+            "max_cycles": self.max_cycles,
+            "max_seconds": self.max_seconds,
+            "cycle_seconds": self.cycle_seconds,
+            "idle_seconds": self.idle_seconds,
+        })
 
         while True:
             if self.stop_requested():
@@ -127,6 +143,7 @@ class Supervisor:
                 reason = "time_budget"
                 break
             had_steps = False
+            self._notify("cycle_start", {"cycle": cycles + 1})
             try:
                 if self.refresher is not None:
                     self.refresher()
@@ -142,6 +159,8 @@ class Supervisor:
                     "supervisor_error", None, None, "error", detail, {})
                 cycle_reports.append(
                     {"cycle": cycles, "status": "error", "error": detail})
+                self._notify("cycle_error", {
+                    "cycle": cycles, "error": detail})
                 logger.error("cycle %d failed: %s", cycles, detail)
             else:
                 cycles += 1
@@ -169,6 +188,7 @@ class Supervisor:
                     result.queued_remaining)
                 if result.steps:
                     for index, step in enumerate(result.steps, 1):
+                        self._notify("step", dict(step))
                         evidence = (f" | evidence={step['evidence_id']}"
                                     if step.get("evidence_id") else "")
                         logger.info(
@@ -188,6 +208,7 @@ class Supervisor:
                 memory = getattr(self.scheduler, "memory", None)
                 if memory is not None:
                     snapshot = understanding_snapshot(network, memory)
+                    self._notify("understanding", snapshot.to_dict())
                     mean = snapshot.mean_parameter_relative_uncertainty
                     logger.info(
                         "understanding: mechanisms=%d evidence=%d "
@@ -199,6 +220,9 @@ class Supervisor:
                         snapshot.untested_predictions,
                         snapshot.inconclusive_predictions,
                         "n/a" if mean is None else f"{mean:.3g}")
+                self._notify("cycle_end", {
+                    "cycle": cycles, "status": "completed",
+                    "scheduler": result.to_dict()})
 
             if self.max_cycles is not None and cycles >= self.max_cycles:
                 reason = "max_cycles"
@@ -235,4 +259,5 @@ class Supervisor:
             "blocked=%d errors=%d recoveries=%d mttr=%s",
             reason, uptime, cycles, completed, blocked, errors, recoveries,
             mttr)
+        self._notify("supervisor_stop", report.to_dict())
         return report
