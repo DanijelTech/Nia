@@ -24,7 +24,7 @@
         "--check",
         "--check-performance"
       ],
-      "duration_seconds": 36.5017003949979,
+      "duration_seconds": 36.99537226599932,
       "name": "baseline",
       "passed": true,
       "returncode": 0,
@@ -39,7 +39,7 @@
         "--output",
         "/tmp/nia_release_nia_bench.json"
       ],
-      "duration_seconds": 4.27628120600275,
+      "duration_seconds": 4.225917408999521,
       "name": "nia_bench",
       "passed": true,
       "returncode": 0,
@@ -54,7 +54,7 @@
         "--output",
         "/tmp/nia_release_law_bench.json"
       ],
-      "duration_seconds": 1.8140967189974617,
+      "duration_seconds": 1.7865480000036769,
       "name": "law_bench",
       "passed": true,
       "returncode": 0,
@@ -69,7 +69,7 @@
         "--output",
         "/tmp/nia_release_causal_bench.json"
       ],
-      "duration_seconds": 0.81371706599748,
+      "duration_seconds": 0.816970505999052,
       "name": "causal_bench",
       "passed": true,
       "returncode": 0,
@@ -83,7 +83,7 @@
         "benchmarks.reproduce",
         "--check"
       ],
-      "duration_seconds": 43.33467274800205,
+      "duration_seconds": 42.904819686002156,
       "name": "reproducibility",
       "passed": true,
       "returncode": 0,
@@ -97,7 +97,7 @@
         "pytest",
         "-q"
       ],
-      "duration_seconds": 60.01973256000201,
+      "duration_seconds": 60.047857666999334,
       "name": "pytest",
       "passed": true,
       "returncode": 0,
@@ -113,7 +113,7 @@
         "tests",
         "benchmarks"
       ],
-      "duration_seconds": 0.7341369069981738,
+      "duration_seconds": 0.7394542480033124,
       "name": "pyflakes",
       "passed": true,
       "returncode": 0,
@@ -128,7 +128,7 @@
         "nia",
         "benchmarks"
       ],
-      "duration_seconds": 0.23956344600446755,
+      "duration_seconds": 0.2625658149991068,
       "name": "mypy",
       "passed": true,
       "returncode": 0,
@@ -136,7 +136,7 @@
       "stdout_tail": "Success: no issues found in 94 source files\n"
     }
   ],
-  "generated_at": "2026-12-05T17:16:20.493718+00:00",
+  "generated_at": "2026-12-05T17:20:06.577154+00:00",
   "passed": true,
   "platform": "Linux-6.8.0-1055-gke-x86_64-with-glibc2.41",
   "python": "3.13.15",
