@@ -64,6 +64,7 @@ python -m benchmarks.experiment_bench      # structural vs random design
 python -m benchmarks.multilevel_bench      # coarse-grain, invariants, explanation
 python -m benchmarks.observation_bench     # grounded observation broker
 python -m benchmarks.competence_bench      # competence and representation change
+python -m benchmarks.understanding_bench   # understanding vs prediction
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -348,7 +349,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 452 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 453 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -711,6 +712,12 @@ harder dataset where the simple grammar honestly fails the tolerance.
   public interface.
 - A `representation_gap` is not the same as a refuted prediction: it says the
   current grammar is inadequate, not that a specific prediction failed.
+- `benchmarks/understanding_bench.py` reports `baseline_passed` as *baseline
+  success*, not baseline failure.  Keep the six categories; a prediction-only
+  model must not win intervention, counterfactual, transfer, composition,
+  calibration or sample-efficiency tasks.
+- The understanding benchmark uses a known graph for the SCM tasks; it tests
+  intervention/counterfactual machinery, not causal discovery from scratch.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -824,6 +831,18 @@ change executable while preserving the original input interface.
 refitted model beats the current quality, otherwise it records the gap and
 returns `blocked`.  `benchmarks/competence_bench.py` is the controlled test.
 
+## Understanding benchmark workflow
+
+`benchmarks/understanding_bench.py` is the contract that prediction alone is
+not enough.  It has six tasks: intervention extrapolation, counterfactual
+correctness, transfer to a shifted regime, composition of two laws, calibration
+of "I do not know" out of distribution and sample efficiency.  The mechanism
+side uses a fitted linear SCM, abduction, the parametric template library,
+`MechanismNetwork.compose` and `UnknownDetector`; the baseline is a polynomial
+regressor.  The benchmark passes only when the mechanism passes all six and
+the baseline passes at most one.  Do not replace a task with a prediction-only
+metric.
+
 ## Release workflow
 
 1. Bump `pyproject.toml` and `nia.__version__` together.
@@ -911,6 +930,7 @@ ODE fitting path stays wired and testable.
 | observation broker | `tests/test_broker.py` |
 | competence model | `tests/test_competence.py` |
 | representation change | `tests/test_representation.py` |
+| understanding benchmark | `tests/test_understanding_bench.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |

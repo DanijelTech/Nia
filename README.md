@@ -42,6 +42,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.13 Večnivojska izgradnja | `nia/core/coarse_grain.py`, `invariants.py`, `explanation.py` |
 | 4.14 Grounded observation broker | `nia/observation/broker.py`, `concepts.py`, `claims.py` |
 | 4.15 Kompetence in reprezentacija | `nia/metacognition/competence.py`, `representation.py`, `gaps.py` |
+| 4.16 Understanding benchmark | `benchmarks/understanding_bench.py` |
 
 ## Izdaja 1.0.0
 
@@ -642,6 +643,43 @@ Rezultat: **PASS**, `linear → linear`, `quadratic → power`,
 `sinusoidal → trig`, diagnoza `insufficient`, vrzel →
 `change_representation`.
 
+### Understanding benchmark
+
+Faza 14 meri **razumevanje, ne napovedi**. Šest nalog:
+
+1. **Intervencijska ekstrapolacija** pod confounderjem.
+2. **Kontrafaktualna pravilnost** z abdukcijo.
+3. **Prenos** na premaknjen vhodni režim.
+4. **Kompozicija** dveh zakonov (`u = x²`, `z = sin(u)`).
+5. **Kalibracija “ne vem”** zunaj porazdelitve.
+6. **Sample efficiency** pri majhnem številu vzorcev.
+
+Prediction-only baseline je polinomski regresor. Vsaka naloga zahteva
+mehanizem, ki zna več kot le prilagoditi krivuljo.
+
+```bash
+python -m benchmarks.understanding_bench
+```
+
+Rezultat na tem commitu:
+
+```
+PASS understanding_vs_prediction: mechanism=6/6 baseline=0/6
+```
+
+| Naloga | Mehanizem | Baseline |
+| --- | ---: | ---: |
+| intervention_extrapolation | 0.019 | 0.319 |
+| counterfactual_correctness | 0.009 | 0.211 |
+| transfer_to_shifted_regime | 0.036 | 2.34e5 |
+| composition_of_two_laws | 0.017 | 0.323 |
+| calibration_of_unknown | 1.000 | 0.000 |
+| sample_efficiency | 0.008 | 0.111 |
+
+Baseline ne pade na vseh nalogah zato, ker je “napoved” napačna definicija
+uspeha; pade zato, ker ne zna intervenirati, abducirati, komponirati,
+prenesti ali priznati nevednosti.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -843,7 +881,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 452 testov, vključno s Hypothesis
+python -m pytest -q                  # 453 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

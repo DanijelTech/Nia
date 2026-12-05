@@ -1,0 +1,82 @@
+{
+  "baseline_passed": 0,
+  "baseline_score": 0.0,
+  "mechanism_passed": 6,
+  "mechanism_score": 1.0,
+  "passed": true,
+  "seed": 0,
+  "task": "understanding_vs_prediction",
+  "tasks": [
+    {
+      "baseline_metric": 0.31903653059775483,
+      "baseline_passed": false,
+      "category": "understanding",
+      "detail": {
+        "baseline_slope": 3.952786725045343,
+        "true_slope": 3.0
+      },
+      "mechanism_metric": 0.01856064032628762,
+      "mechanism_passed": true,
+      "name": "intervention_extrapolation"
+    },
+    {
+      "baseline_metric": 0.21088079196284812,
+      "baseline_passed": false,
+      "category": "understanding",
+      "detail": {
+        "baseline_value": 7.891192080371533,
+        "mechanism_value": 10.087309451649993,
+        "true_value": 10.000000000000018
+      },
+      "mechanism_metric": 0.008730945164997535,
+      "mechanism_passed": true,
+      "name": "counterfactual_correctness"
+    },
+    {
+      "baseline_metric": 233886.46913947866,
+      "baseline_passed": false,
+      "category": "understanding",
+      "detail": {
+        "source_expression": "((p0 mul x) add p1)"
+      },
+      "mechanism_metric": 0.03554140090344126,
+      "mechanism_passed": true,
+      "name": "transfer_to_shifted_regime"
+    },
+    {
+      "baseline_metric": 0.32335593581678795,
+      "baseline_passed": false,
+      "category": "understanding",
+      "detail": {
+        "composite_laws": 2
+      },
+      "mechanism_metric": 0.016715216521345475,
+      "mechanism_passed": true,
+      "name": "composition_of_two_laws"
+    },
+    {
+      "baseline_metric": 0.0,
+      "baseline_passed": false,
+      "category": "understanding",
+      "detail": {
+        "in_distribution_known_rate": 1.0,
+        "out_of_distribution_unknown_rate": 1.0
+      },
+      "mechanism_metric": 1.0,
+      "mechanism_passed": true,
+      "name": "calibration_of_unknown"
+    },
+    {
+      "baseline_metric": 0.1108397559570756,
+      "baseline_passed": false,
+      "category": "understanding",
+      "detail": {
+        "training_rows": 6
+      },
+      "mechanism_metric": 0.00818467726068852,
+      "mechanism_passed": true,
+      "name": "sample_efficiency"
+    }
+  ],
+  "total_tasks": 6
+}

@@ -709,6 +709,30 @@ nezadostni reprezentaciji predlaga ter izvede zamenjavo — ali pošteno vrne
 
 **Odvisnosti:** Faza 9, Faza 10, Faza 12.
 
+### Faza 14 — Understanding benchmark (izveden)
+
+**Status:** izveden. `benchmarks/understanding_bench.py` meri šest nalog
+razumevanja proti prediction-only baselineu.
+
+**Cilj:** dokazati, da napoved ni dovolj; mehanizem mora intervenirati,
+abducirati, komponirati, prenesti in priznati nevednost.
+
+**Dobavnine:**
+- Intervencijska ekstrapolacija pod confounderjem.
+- Kontrafaktualna pravilnost z abdukcijo.
+- Prenos na premaknjen režim.
+- Kompozicija dveh zakonov.
+- Kalibracija “ne vem” zunaj porazdelitve.
+- Sample efficiency pri majhnem številu vzorcev.
+- Polinomski prediction-only baseline, ki ne more zmagati.
+
+**Izhodni pogoj:**
+- mehanizem prestane vseh 6 nalog;
+- baseline prestane največ 1;
+- rezultat je ekspliciten, ne skrit v eni napovedni metriki.
+
+**Odvisnosti:** Faza 10, Faza 11, Faza 13.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

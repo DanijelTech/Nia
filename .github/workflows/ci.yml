@@ -55,6 +55,9 @@ jobs:
       - name: Competence bench
         run: python -m benchmarks.competence_bench --output /tmp/nia_competence_bench.json
 
+      - name: Understanding bench
+        run: python -m benchmarks.understanding_bench --output /tmp/nia_understanding_bench.json
+
       - name: Baseline and performance check
         run: python -m benchmarks.run --check --check-performance
 

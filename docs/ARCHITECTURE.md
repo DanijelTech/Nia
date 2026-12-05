@@ -781,6 +781,23 @@ and returns `blocked`; it never fabricates a law.
 `benchmarks/competence_bench.py` checks linear/quadratic/sinusoidal operator
 selection, an insufficient diagnosis and the gap route.
 
+### 3.28 Understanding benchmark
+
+`benchmarks/understanding_bench.py` measures understanding rather than
+prediction.  It has six tasks: intervention extrapolation under a confounder,
+counterfactual correctness, transfer to a shifted input regime, composition of
+two laws, calibration of "I do not know" out of distribution, and sample
+efficiency.  The mechanism side uses a fitted linear SCM with a known graph,
+abduction, the parametric template library, `MechanismNetwork.compose` and
+`UnknownDetector`.
+
+The prediction-only baseline is a polynomial least-squares regressor.  It is a
+legitimate predictor, but it fails the tasks that require intervention,
+abduction, composition, novelty awareness or sample efficiency.  The benchmark
+passes only when the mechanism passes all six tasks and the baseline passes at
+most one; the score is reported explicitly rather than hidden in a single
+prediction metric.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

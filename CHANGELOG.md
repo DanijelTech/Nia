@@ -45,6 +45,12 @@ Fixed / Security / Verification"; različice so označene z datumom.
 - **Competence benchmark.** `benchmarks/competence_bench.py` preveri
   `linear→linear`, `quadratic→power`, `sinusoidal→trig`, diagnozo
   `insufficient` in usmeritev v `change_representation`.
+- **Faza 14 — understanding benchmark.** `benchmarks/understanding_bench.py`
+  meri intervencijsko ekstrapolacijo, kontrafaktualno pravilnost, prenos,
+  kompozicijo, kalibracijo “ne vem” in sample efficiency proti
+  prediction-only baselineu.
+- **Rezultat:** mehanizem 6/6, baseline 0/6; vsaka naloga je eksplicitno
+  merjena, ne skrita v eni napovedni metriki.
 
 ### Fixed
 
