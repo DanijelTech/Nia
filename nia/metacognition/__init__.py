@@ -6,9 +6,18 @@ from .calibration import (
     gaussian_calibration_report,
 )
 from .conflict import conflicting_explanations
+from .competence import (
+    CompetenceModel, CompetenceOutcome, CompetencePrediction, Regime,
+)
 from .coverage import CoverageReport, novelty_coverage
+from .gaps import GapAction, route_gap, route_gaps
 from .growth import UnderstandingSnapshot, understanding_snapshot
 from .novelty import MetacognitiveAssessment, NoveltyDetector, assess
+from .representation import (
+    RepresentationAttempt, RepresentationChange, RepresentationDiagnosis,
+    build_derived_data, diagnose_representation, representation_profile,
+    rewrite_to_original,
+)
 from .self_model import SelfModel
 from .understanding_assessment import (
     COMPRESSION_MARKER,
@@ -26,6 +35,11 @@ from .unknown_detector import UnknownDetector, UnknownRegion
 
 __all__ = [
     "CalibrationReport", "SplitConformal", "expected_calibration_error",
+    "CompetenceModel", "CompetenceOutcome", "CompetencePrediction", "Regime",
+    "GapAction", "route_gap", "route_gaps",
+    "RepresentationAttempt", "RepresentationChange", "RepresentationDiagnosis",
+    "build_derived_data", "diagnose_representation", "representation_profile",
+    "rewrite_to_original",
     "CoverageReport", "novelty_coverage",
     "gaussian_calibration_report", "conflicting_explanations",
     "MetacognitiveAssessment", "NoveltyDetector", "assess",

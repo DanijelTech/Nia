@@ -1,0 +1,109 @@
+{
+  "best_operators": {
+    "linear": "linear",
+    "quadratic": "power",
+    "sinusoidal": "trig"
+  },
+  "diagnosis": {
+    "attempts": [
+      {
+        "details": {},
+        "form": "linear_law",
+        "operator": "linear",
+        "quality": 0.2,
+        "residual_std": null,
+        "success": false
+      }
+    ],
+    "changes": [
+      {
+        "description": "add squared and interaction terms",
+        "details": {},
+        "kind": "add_nonlinear_terms",
+        "priority": 0.8,
+        "rationale": "a linear fit explains only R2=0.951"
+      },
+      {
+        "description": "try an alternative discovery operator",
+        "details": {},
+        "kind": "try_alternative_operator",
+        "priority": 0.7,
+        "rationale": "no competence evidence is available for this regime"
+      },
+      {
+        "description": "increase the template parameter budget",
+        "details": {},
+        "kind": "increase_parameters",
+        "priority": 0.5,
+        "rationale": "the current representation has not reached the quality threshold"
+      }
+    ],
+    "competence": null,
+    "reason": "best representation quality 0.2 is below min_quality 0.9",
+    "regime": {
+      "domain": "",
+      "linearity": 0.9505186216620874,
+      "max_abs_correlation": 0.9749454454799448,
+      "missing_fraction": 0.0,
+      "n_inputs": 1,
+      "n_rows": 100,
+      "positivity": 1.0,
+      "target": "y",
+      "target_variation": 0.830508616421269
+    },
+    "status": "insufficient"
+  },
+  "gap_action": {
+    "action": "change_representation",
+    "details": {
+      "gap": {
+        "kind": "representation_gap",
+        "reason": "best representation quality 0.2 is below min_quality 0.9",
+        "target": "mechanism"
+      }
+    },
+    "gap_kind": "representation_gap",
+    "priority": 0.9,
+    "question_kind": "change_representation",
+    "rationale": "best representation quality 0.2 is below min_quality 0.9",
+    "target": "mechanism"
+  },
+  "passed": true,
+  "regimes": {
+    "linear": {
+      "domain": "",
+      "linearity": 0.9999999965347189,
+      "max_abs_correlation": 0.9999999982673595,
+      "missing_fraction": 0.0,
+      "n_inputs": 1,
+      "n_rows": 100,
+      "positivity": 1.0,
+      "target": "y",
+      "target_variation": 0.5102588482697311
+    },
+    "quadratic": {
+      "domain": "",
+      "linearity": 0.9505186216620874,
+      "max_abs_correlation": 0.9749454454799448,
+      "missing_fraction": 0.0,
+      "n_inputs": 1,
+      "n_rows": 100,
+      "positivity": 1.0,
+      "target": "y",
+      "target_variation": 0.830508616421269
+    },
+    "sinusoidal": {
+      "domain": "",
+      "linearity": 0.005630448093039253,
+      "max_abs_correlation": 0.07503631182993646,
+      "missing_fraction": 0.0,
+      "n_inputs": 1,
+      "n_rows": 100,
+      "positivity": 1.0,
+      "target": "y",
+      "target_variation": 0.3704767587801813
+    }
+  },
+  "seed": 0,
+  "task": "competence_and_representation_change"
+}

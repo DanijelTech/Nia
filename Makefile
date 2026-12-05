@@ -3,7 +3,7 @@ VENV ?= .venv
 PIP := $(VENV)/bin/pip
 PY := $(VENV)/bin/python
 
-.PHONY: install install-test test lint type check run start stop status logs docker-up docker-down docker-logs reproduce release-check release-static evolution-bench experiment-bench multilevel-bench observation-bench
+.PHONY: install install-test test lint type check run start stop status logs docker-up docker-down docker-logs reproduce release-check release-static evolution-bench experiment-bench multilevel-bench observation-bench competence-bench
 
 install:
 	$(PYTHON) -m venv $(VENV)
@@ -37,6 +37,9 @@ multilevel-bench:
 
 observation-bench:
 	$(PY) -m benchmarks.observation_bench
+
+competence-bench:
+	$(PY) -m benchmarks.competence_bench
 
 reproduce:
 	$(PY) -m benchmarks.reproduce --check

@@ -63,6 +63,7 @@ python -m benchmarks.evolution_bench       # two-level mechanism evolution
 python -m benchmarks.experiment_bench      # structural vs random design
 python -m benchmarks.multilevel_bench      # coarse-grain, invariants, explanation
 python -m benchmarks.observation_bench     # grounded observation broker
+python -m benchmarks.competence_bench      # competence and representation change
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -347,7 +348,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 439 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 452 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -699,6 +700,17 @@ harder dataset where the simple grammar honestly fails the tolerance.
   `supported`; range/relation claims are tested against data.  A refuted claim
   is a schema/source conflict and may produce a `gather_evidence` question
   only when the target mechanism already exists in the network.
+- `CompetenceModel` is a decision aid, not a proof.  Low effective samples or
+  probability below 0.5 must recommend `explore`; do not turn it into a
+  hard-coded operator ranking.
+- `diagnose_representation` must not invent a law.  It proposes changes; the
+  executor refits and compares quality.  If no refitted model beats the
+  current quality, record a `representation_gap` and return `blocked`.
+- `build_derived_data`/`rewrite_to_original` must keep the mechanism's external
+  inputs unchanged; derived variables are internal to the fit, not a new
+  public interface.
+- A `representation_gap` is not the same as a refuted prediction: it says the
+  current grammar is inadequate, not that a specific prediction failed.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -799,6 +811,19 @@ conflict, not a scientific discovery by itself.  The broker never browses,
 scrapes HTML or stores raw data.  `benchmarks/observation_bench.py` is the
 controlled test.
 
+## Competence and representation workflow
+
+`CompetenceModel` records operator outcomes per `Regime` and predicts success
+with multiplicative similarity-weighted Beta updating.  A low-confidence
+prediction is `explore`, not a claim of competence.  `diagnose_representation`
+returns `adequate`, `ambiguous` or `insufficient`; an insufficient diagnosis
+proposes concrete changes.  `build_derived_data`/`rewrite_to_original` make the
+change executable while preserving the original input interface.
+`representation_gap` memory items surface in `SelfModel`; the agenda asks
+`change_representation`; the executor changes the representation only when the
+refitted model beats the current quality, otherwise it records the gap and
+returns `blocked`.  `benchmarks/competence_bench.py` is the controlled test.
+
 ## Release workflow
 
 1. Bump `pyproject.toml` and `nia.__version__` together.
@@ -884,6 +909,8 @@ ODE fitting path stays wired and testable.
 | cross-source transfer | `tests/test_crosscheck.py` |
 | bounded observation | `tests/test_observation.py` |
 | observation broker | `tests/test_broker.py` |
+| competence model | `tests/test_competence.py` |
+| representation change | `tests/test_representation.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |

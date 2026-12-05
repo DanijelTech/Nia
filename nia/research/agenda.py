@@ -42,6 +42,7 @@ class ResearchQuestion:
         "deepen_mechanism", "seek_deeper_principle",
         "cross_domain_unification", "metacognitive_gap",
         "quantify_mechanism", "discriminate_mechanisms",
+        "change_representation",
     })
 
     def __post_init__(self) -> None:
@@ -289,7 +290,17 @@ class ResearchAgenda:
                 target = gap.get("target")
                 if not isinstance(target, str) or target not in self.network:
                     continue
-                if kind not in {"no_validity", "prediction_only"}:
+                if kind not in {"no_validity", "prediction_only",
+                                "representation_gap"}:
+                    continue
+                if kind == "representation_gap":
+                    if ("change_representation", target) in covered:
+                        continue
+                    questions.append(ResearchQuestion(
+                        "change_representation", target, 0.9,
+                        f"representation gap for {target!r}: "
+                        f"{gap.get('reason', kind)}",
+                        {"gap": gap}))
                     continue
                 if kind == "prediction_only" and any(
                         question.target == target

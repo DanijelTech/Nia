@@ -52,6 +52,9 @@ jobs:
       - name: Observation bench
         run: python -m benchmarks.observation_bench --output /tmp/nia_observation_bench.json
 
+      - name: Competence bench
+        run: python -m benchmarks.competence_bench --output /tmp/nia_competence_bench.json
+
       - name: Baseline and performance check
         run: python -m benchmarks.run --check --check-performance
 

@@ -752,6 +752,35 @@ stores raw data.  Refuted claims can produce a `gather_evidence` question when
 the target mechanism is already in the network.  `benchmarks/observation_bench.py`
 checks ranking, bounded evidence, concepts, claims and memory grounding.
 
+### 3.27 Competence self-model and representation change
+
+`nia/metacognition/competence.py` describes a data regime (rows, inputs,
+linearity, positivity, target variation, maximum input-target correlation,
+missing fraction) and records which operators succeeded or failed in it.
+`CompetenceModel` predicts an operator's success by similarity-weighted
+Beta-Bernoulli updating.  Similarity is multiplicative across regime features,
+so a failure in a very different regime does not erase competence in the
+current one.  The recommendation is `exploit`, `uncertain` or `explore`; a
+low-confidence prediction asks for exploration, not a claim of competence.
+
+`nia/metacognition/representation.py` diagnoses the current representation as
+`adequate`, `ambiguous` or `insufficient`.  An insufficient diagnosis proposes
+concrete changes: more rows, missing-measurement repair, interactions, squared
+terms, trigonometric templates, a larger parameter budget, another operator or
+a new measurement.  `build_derived_data()` materialises interactions/squares
+and `rewrite_to_original()` rewrites the fitted expression back to the original
+inputs, so the mechanism keeps its external interface.
+
+`nia/metacognition/gaps.py` routes a gap to an action and a
+`ResearchQuestion`; an unknown gap becomes `investigate`.  `SelfModel` surfaces
+`representation_gap` memory items, the agenda asks
+`change_representation`, and the executor changes the representation only when
+the refitted model beats the current quality.  Otherwise it records the gap
+and returns `blocked`; it never fabricates a law.
+
+`benchmarks/competence_bench.py` checks linear/quadratic/sinusoidal operator
+selection, an insufficient diagnosis and the gap route.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

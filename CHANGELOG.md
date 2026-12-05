@@ -37,6 +37,14 @@ Fixed / Security / Verification"; različice so označene z datumom.
 - **Observation benchmark.** `benchmarks/observation_bench.py` preveri
   rangiranje, 60 opazovanih/8 arhiviranih vrstic, koncepte, trditve in
   shranjevanje v pomnilnik.
+- **Faza 13 — kompetence in reprezentacija.** `CompetenceModel` z režimi in
+  podobnostno uteženim Beta posteriorjem; `diagnose_representation` z
+  `adequate`/`ambiguous`/`insufficient`; izvedljiva zamenjava z
+  `build_derived_data`/`rewrite_to_original`; `route_gap` in
+  `representation_gap` v `SelfModel`/agendi/izvajalcu.
+- **Competence benchmark.** `benchmarks/competence_bench.py` preveri
+  `linear→linear`, `quadratic→power`, `sinusoidal→trig`, diagnozo
+  `insufficient` in usmeritev v `change_representation`.
 
 ### Fixed
 

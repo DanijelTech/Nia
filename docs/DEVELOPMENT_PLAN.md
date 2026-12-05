@@ -681,6 +681,34 @@ preverljive trditve, ne pa brskati po prostem spletu.
 
 **Odvisnosti:** Faza 7.5, Faza 8.
 
+### Faza 13 — Kompetence in zamenjava reprezentacije (prvi increment izveden)
+
+**Status:** prvi increment izveden. `nia/metacognition/competence.py`,
+`representation.py` in `gaps.py` so dodani; `benchmarks/competence_bench.py`
+preveri izbiro operatorja, diagnozo in usmerjanje vrzeli.
+
+**Cilj:** sistem naj ve, kateri operator deluje v katerem režimu, in naj ob
+nezadostni reprezentaciji predlaga ter izvede zamenjavo — ali pošteno vrne
+`blocked`.
+
+**Dobavnine:**
+- `Regime`, `CompetenceOutcome`, `CompetencePrediction`, `CompetenceModel` z
+  omejenim številom zapisov in serializacijo.
+- `RepresentationAttempt`, `RepresentationChange`, `RepresentationDiagnosis`.
+- `diagnose_representation()`, `build_derived_data()`,
+  `rewrite_to_original()`, `representation_profile()`.
+- `GapAction`/`route_gap()`/`route_gaps()`.
+- `representation_gap` v `SelfModel`, `change_representation` v agendi in
+  izvajalcu; izvajalec zamenja le, če nova različica premaga trenutno kakovost.
+
+**Izhodni pogoj:**
+- model kompetenc ne trdi uspeha pri nizki gotovosti;
+- diagnoza loči `adequate`, `ambiguous` in `insufficient`;
+- sprememba reprezentacije je izvršljiva in ohrani originalne vhode;
+- če boljša reprezentacija ne obstaja, se zabeleži vrzel in vrne `blocked`.
+
+**Odvisnosti:** Faza 9, Faza 10, Faza 12.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

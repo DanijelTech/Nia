@@ -21,6 +21,10 @@ from ..core.network import MechanismNetwork
 from ..experiment import discriminate, shared_input_bounds
 from ..memory.store import MemoryStore
 from ..metacognition.coverage import novelty_coverage
+from ..metacognition.representation import (
+    RepresentationAttempt, build_derived_data, diagnose_representation,
+    representation_profile, rewrite_to_original,
+)
 from .agenda import ResearchQuestion
 from .falsification import FalsificationSearch
 
@@ -107,6 +111,7 @@ class ResearchExecutor:
             "metacognitive_gap": self._metacognitive_gap,
             "quantify_mechanism": self._quantify_mechanism,
             "discriminate_mechanisms": self._discriminate_mechanisms,
+            "change_representation": self._change_representation,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -1248,6 +1253,214 @@ class ResearchExecutor:
             f"posterior {result.posterior}")
         return ResearchOutcome(
             question, status, summary, evidence_id, result.to_dict())
+
+    @staticmethod
+    def _representation_attempts(
+        mechanism: Mechanism,
+        observed: Mapping[str, np.ndarray],
+        output: str,
+    ) -> list[RepresentationAttempt]:
+        attempts: list[RepresentationAttempt] = []
+        target = np.asarray(observed[output], dtype=float)
+        ss_tot = float(np.sum((target - target.mean()) ** 2))
+        for law in mechanism.laws:
+            if output not in law.outputs:
+                continue
+            env: dict[str, Any] = {}
+            usable = True
+            for name in law.inputs:
+                if name not in observed:
+                    usable = False
+                    break
+                env[name] = np.asarray(observed[name], dtype=float)
+            if not usable:
+                continue
+            try:
+                values = np.asarray(
+                    law.expressions[output].evaluate(
+                        {**env, **law.param_means()}), dtype=float)
+            except Exception:
+                continue
+            if values.ndim == 0:
+                values = np.full(target.size, float(values))
+            residuals = target - values
+            ss_res = float(np.sum(residuals ** 2))
+            quality = (max(0.0, min(1.0, 1.0 - ss_res / ss_tot))
+                       if ss_tot > 0.0 else 0.0)
+            attempts.append(RepresentationAttempt(
+                operator=law.form or law.name,
+                success=quality >= 0.9,
+                quality=quality,
+                form=law.form,
+                residual_std=float(np.sqrt(np.mean(residuals ** 2)))))
+        return attempts
+
+    def _record_representation_gap(
+        self, mechanism: Mechanism, diagnosis: Any, reason: str,
+    ) -> None:
+        payload = {
+            "kind": "representation_gap",
+            "target": mechanism.id,
+            "reason": reason,
+            "diagnosis": diagnosis.to_dict(),
+        }
+        self.memory.put(
+            f"representation_gap:{mechanism.id}", 3, "representation_gap",
+            mechanism.id, payload,
+            provenance=f"mechanism:{mechanism.id}")
+        mechanism.limitations.append(f"representation gap: {reason}")
+        self._persist_mechanism(mechanism)
+
+    def _change_representation(
+        self, question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        if self.adapter is None:
+            return ResearchOutcome(
+                question, "blocked",
+                "changing representation requires an observation source")
+        outputs = sorted(mechanism.algebraic_outputs())
+        if len(outputs) != 1:
+            return ResearchOutcome(
+                question, "blocked",
+                "representation change needs exactly one algebraic output")
+        output = outputs[0]
+        inputs = mechanism.external_inputs()
+        if not inputs:
+            return ResearchOutcome(
+                question, "blocked", "mechanism has no external inputs")
+        observed = self.adapter.observe(300, self.rng)
+        if not observed:
+            return ResearchOutcome(
+                question, "blocked", "adapter returned no observations")
+        missing = [name for name in [*inputs, output] if name not in observed]
+        if missing:
+            return ResearchOutcome(
+                question, "blocked", f"observations lack {missing}")
+        attempts = self._representation_attempts(mechanism, observed, output)
+        diagnosis = diagnose_representation(
+            observed, output, inputs=inputs, attempts=attempts)
+        if diagnosis.status == "adequate":
+            return ResearchOutcome(
+                question, "inconclusive",
+                "current representation is adequate; no change is justified",
+                details=diagnosis.to_dict())
+        profile = representation_profile(diagnosis.changes)
+        variables, derived = build_derived_data(
+            observed, output, inputs, diagnosis.changes)
+        from ..discovery.parametric import parametric_regression
+        from ..discovery.symbolic import classify_form
+
+        target = np.asarray(observed[output], dtype=float)
+        try:
+            ranked = parametric_regression(
+                variables, target, max_params=profile["max_params"],
+                include_trig=profile["include_trig"])
+        except Exception as exc:
+            reason = f"representation regression failed: {exc}"
+            self._record_representation_gap(mechanism, diagnosis, reason)
+            return ResearchOutcome(
+                question, "blocked", reason, details=diagnosis.to_dict())
+        current_quality = max(
+            (attempt.quality for attempt in attempts), default=0.0)
+        if not ranked or ranked[0].r2 <= current_quality + 0.05:
+            reason = (
+                f"no representation beats current quality "
+                f"{current_quality:.3g}")
+            self._record_representation_gap(mechanism, diagnosis, reason)
+            return ResearchOutcome(
+                question, "blocked", reason, details=diagnosis.to_dict())
+        model = ranked[0]
+        expression = rewrite_to_original(model.expr, derived)
+        used = sorted(expression.variables())
+        if not used or not set(used) <= set(inputs):
+            reason = "expanded representation cannot be rewritten to the original inputs"
+            self._record_representation_gap(mechanism, diagnosis, reason)
+            return ResearchOutcome(
+                question, "blocked", reason, details=diagnosis.to_dict())
+        representation_params: dict[str, Any] = dict(
+            model.parameter_distributions())
+        law = Law(
+            f"{mechanism.id}_{output}_representation", used, [output],
+            {output: expression}, representation_params,
+            form=classify_form(expression),
+            description=f"representation change: {expression}")
+        validity: list[ValidityCondition] = []
+        for name in used:
+            values = np.asarray(observed[name], dtype=float)
+            low = float(np.min(values))
+            high = float(np.max(values))
+            if high > low:
+                validity.append(ValidityCondition.in_range(name, low, high))
+        used_set = set(used) | {output}
+        unit_map = {name: unit for name, unit in mechanism.unit_map.items()
+                    if name in used_set}
+        if mechanism.unit_map and set(unit_map) != used_set:
+            unit_map = {}
+        invariants = [invariant for invariant in mechanism.invariants
+                      if invariant.variables <= used_set]
+        symmetries = [symmetry for symmetry in mechanism.symmetries
+                      if symmetry.left in used_set and symmetry.right in used_set]
+        relations = [relation for relation in mechanism.qualitative_relations
+                     if relation.source in used and relation.target == output]
+        changed = Mechanism(
+            id=mechanism.id,
+            name=mechanism.name,
+            domain=mechanism.domain,
+            description=(
+                f"{mechanism.description} [representation change: "
+                f"{expression}]"),
+            entities=[Entity(name) for name in dict.fromkeys([*used, output])],
+            laws=[law],
+            causal_edges=[(name, output) for name in used],
+            qualitative_relations=relations,
+            invariants=invariants,
+            symmetries=symmetries,
+            validity_conditions=validity,
+            predictions=[],
+            evidence_ids=list(mechanism.evidence_ids),
+            limitations=list(mechanism.limitations) + [
+                "representation changed after a diagnosed competence gap"],
+            counter_evidence=list(mechanism.counter_evidence),
+            unit_map=unit_map,
+            abstraction_level=mechanism.abstraction_level,
+            derived_from=list(mechanism.derived_from),
+            residual_sd=float(np.sqrt(max(1.0 - model.r2, 0.0))
+                              * float(np.std(target))),
+        )
+        problems = changed.validate()
+        if problems:
+            reason = f"changed mechanism is malformed: {problems}"
+            self._record_representation_gap(mechanism, diagnosis, reason)
+            return ResearchOutcome(
+                question, "blocked", reason, details=diagnosis.to_dict())
+        evidence_id = self._next_evidence_id(mechanism.id)
+        evidence = Evidence.summarized(
+            evidence_id=evidence_id, source="research_executor",
+            description=f"representation change for {mechanism.id}",
+            data={name: np.asarray(values, dtype=float)
+                  for name, values in observed.items()},
+            context={"mechanism": mechanism.id,
+                     "source": "representation_change",
+                     "expression": str(expression),
+                     "quality_before": current_quality,
+                     "quality_after": model.r2,
+                     "diagnosis": diagnosis.to_dict(),
+                     "changes": [change.to_dict()
+                                 for change in diagnosis.changes]})
+        self.memory.put_evidence(evidence)
+        changed.evidence_ids.append(evidence_id)
+        self.network.replace(
+            mechanism.id, changed,
+            reason="representation change after competence diagnosis")
+        self._persist_mechanism(changed)
+        return ResearchOutcome(
+            question, "completed",
+            f"changed representation of {mechanism.id} to {expression}",
+            evidence_id,
+            {"expression": str(expression),
+             "quality_before": current_quality,
+             "quality_after": model.r2,
+             "diagnosis": diagnosis.to_dict()})
 
     def _investigate_shared_structure(self, question: ResearchQuestion) -> ResearchOutcome:
         parts = question.target.split("|")

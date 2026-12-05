@@ -41,6 +41,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.12 Strukturni poskusi | `nia/experiment/`, `benchmarks/experiment_bench.py` |
 | 4.13 Večnivojska izgradnja | `nia/core/coarse_grain.py`, `invariants.py`, `explanation.py` |
 | 4.14 Grounded observation broker | `nia/observation/broker.py`, `concepts.py`, `claims.py` |
+| 4.15 Kompetence in reprezentacija | `nia/metacognition/competence.py`, `representation.py`, `gaps.py` |
 
 ## Izdaja 1.0.0
 
@@ -608,6 +609,39 @@ python -m benchmarks.observation_bench
 Rezultat: **PASS**, 60 opazovanih vrstic, 8 arhiviranih, 2 podprti trditvi,
 5 deklariranih, 0 napak.
 
+### Kompetence in zamenjava reprezentacije
+
+Faza 13 doda model tega, **kaj sistem zna in kdaj njegova reprezentacija ne
+zadošča**:
+
+- **`CompetenceModel`** — beleži uspehe/neuspehe operatorjev po režimih
+  (število vrstic, linearity, pozitivnost, variacija, korelacija, manjkajoče
+  vrednosti). Predikcija je podobnostno utežen Beta-Bernoulli posterior;
+  priporočilo je `exploit`, `uncertain` ali `explore`.
+- **`diagnose_representation()`** — vrne `adequate`, `ambiguous` ali
+  `insufficient`. Ob nezadostni reprezentaciji predlaga konkretne spremembe:
+  več podatkov, interakcije, kvadrate, trigonometrijo, več parametrov, drug
+  operator ali novo meritev.
+- **`build_derived_data()` / `rewrite_to_original()`** — sprememba je
+  izvršljiva: doda izpeljane spremenljivke in jih po fitiranju prepiše nazaj v
+  originalne vhode.
+- **`route_gap()`** — vrzel pretvori v konkretno `ResearchQuestion`; neznana
+  vrzel postane `investigate`, ne tiho izpuščena.
+- **`SelfModel` + agenda + izvajalec** — `representation_gap` se prikaže kot
+  vrzel, agenda zahteva `change_representation`, izvajalec pa reprezentacijo
+  zamenja le, če nova različica premaga trenutno kakovost; sicer zabeleži
+  vrzel in vrne `blocked`.
+
+Kontrolirani benchmark:
+
+```bash
+python -m benchmarks.competence_bench
+```
+
+Rezultat: **PASS**, `linear → linear`, `quadratic → power`,
+`sinusoidal → trig`, diagnoza `insufficient`, vrzel →
+`change_representation`.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -809,7 +843,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 439 testov, vključno s Hypothesis
+python -m pytest -q                  # 452 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
