@@ -774,7 +774,7 @@ opazovati odprti svet in svoje trditve preverjati.
 - `WebPolicy` (robots, rate, SSRF, max bytes/content types, brez poverilnic).
 - `WebFetcher` (odprt HTTPS, SHA-256, redirect cap, provenance).
 - `WebPage` (title/meta/links/JSON-LD/tables/excerpt; brez shranjevanja HTML).
-- `WebObserver` (seed + link/sitemap/RSS, globina/širina, konceptni graf).
+- `WebObserver` (seed + link following; sitemap/RSS je naslednji korak, globina/širina, konceptni graf).
 - Web claims z provenance; kandidati, ne resnice.
 - CLI `nia.web` in continuous `--web-seed`/`--web-observe-every`.
 - ADR-0010, ki razveljavi staro prepoved brskalnika/HTML.

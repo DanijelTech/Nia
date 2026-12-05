@@ -732,11 +732,11 @@ python -m nia --continuous --allow-external --web-seed https://example.org/ \
 - `WebFetcher` — odprt prevzem s SHA-256, končnim URL-jem in časom.
 - `WebPage` — title, meta, linki, JSON-LD, HTML tabele in kratek odsek besedila;
   **celo HTML se ne shranjuje**.
-- `WebObserver` — seed + sledenje linkom/sitemap/RSS, omejena globina/širina,
+- `WebObserver` — seed + sledenje linkom (sitemap/RSS je naslednji korak), omejena globina/širina,
   konceptni graf in trditve z provenance; strani se cache-irajo
   (`cache_seconds`, privzeto 300), da sedemdnevni tok ne ponavlja istih
   prevzemov vsak cikel.
-- `WebClaim` — kandidat, ne resnica; mehanizem ga mora preveriti ali ovreči.
+- `Claim` (web) — kandidat, ne resnica; mehanizem ga mora preveriti ali ovreči.
 - Proza je za zdaj kratek odsek; za branje poljubne proze je potreben
   ne-jedrni reader (NLP/LLM kot senzor), ki vrne trditve v preverjanje.
 
