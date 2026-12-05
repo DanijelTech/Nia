@@ -154,13 +154,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="also run pytest, pyflakes and mypy")
     parser.add_argument("--static-only", action="store_true",
                         help="only version, placeholder and document gates")
-    parser.add_argument("--output", type=Path,
-                        default=Path(__file__).with_name("release_report.json"))
+    parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args(argv)
 
+    output = args.output
+    if output is None:
+        output = Path(__file__).with_name(
+            "release_static_report.json" if args.static_only
+            else "release_report.json")
     report = release_report(args.full, args.static_only)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8") as handle:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)
         handle.write("\n")
     for gate in report["gates"]:
@@ -168,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
         detail = gate.get("detail", "")
         print(f"{status} {gate['name']}: {detail}")
     print(f"release gates {'passed' if report['passed'] else 'failed'}")
+    print(f"wrote {output}")
     return 0 if report["passed"] else 1
 
 
