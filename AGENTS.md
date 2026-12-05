@@ -61,6 +61,7 @@ python -m benchmarks.release_check --full  # all release gates
 python -m benchmarks.release_check --static-only
 python -m benchmarks.evolution_bench       # two-level mechanism evolution
 python -m benchmarks.experiment_bench      # structural vs random design
+python -m benchmarks.multilevel_bench      # coarse-grain, invariants, explanation
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -345,7 +346,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 415 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 431 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -675,6 +676,18 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `discriminate_mechanisms` requires the two mechanisms to share the exact
   external input set and an explicit range validity box.  Otherwise the
   executor blocks instead of extrapolating a box.
+- `Invariant` and `Symmetry` are first-class mechanism fields; `validate()`
+  checks their variables and duplicate ids.  `discover_linear_invariants()` is
+  linear only and rejects trivial single-column constants.  Do not claim a
+  nonlinear invariant from it.
+- Coarse-graining fits a macro law on aggregated data.  It is not a proof of
+  emergence; keep the limitation.  A mixed-unit group must leave `unit_map`
+  empty rather than invent a unit.
+- Contrastive contributions are one-at-a-time.  If their sum differs from the
+  total change, report the interaction; do not present them as an exact
+  decomposition.
+- Counterfactual explanations are mechanism-level, not identified SCMs; label
+  them accordingly.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -753,6 +766,16 @@ The agenda asks `discriminate_mechanisms` for active mechanisms with the same
 algebraic output and external inputs.  The executor records the evidence,
 supports the winner and adds counter-evidence plus a limitation to the loser.
 It does not invalidate the loser automatically.
+
+## Multi-level workflow
+
+`nia/core/coarse_grain.py` groups micro columns into macro variables, fits a
+macro law on the aggregated data and installs a mechanism with `derived_from`
+and a higher abstraction level.  `nia/core/invariants.py` discovers linear
+conservation laws from the nullspace of centred data and exchange symmetries by
+swapping inputs.  `nia/core/explanation.py` produces contrastive,
+counterfactual and pathway explanations.  `benchmarks/multilevel_bench.py`
+checks the full chain.
 
 ## Release workflow
 
@@ -842,6 +865,9 @@ ODE fitting path stays wired and testable.
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |
 | structural experiments | `tests/test_experiment.py` |
+| invariants and symmetries | `tests/test_invariants.py` |
+| coarse-graining | `tests/test_coarse_grain.py` |
+| explanations | `tests/test_explanation.py` |
 | release gates | `tests/test_release.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |

@@ -23,6 +23,7 @@ from .mechanism import (
     DeeperExplanation, Entity, Law, Mechanism, QualitativeRelation,
     Relation, ValidityCondition,
 )
+from .invariants import Invariant, Symmetry
 
 if TYPE_CHECKING:
     from .compression import CompressionResult
@@ -404,6 +405,8 @@ class MechanismNetwork:
         edges: list[tuple[str, str]] = []
         qualitative_relations: list[QualitativeRelation] = []
         qualitative_signs: dict[tuple[str, str], str] = {}
+        invariants: list[Invariant] = []
+        symmetries: list[Symmetry] = []
         conditions: list[ValidityCondition] = []
         evidence: list[str] = []
         limitations: list[str] = []
@@ -453,6 +456,12 @@ class MechanismNetwork:
                     continue
                 qualitative_signs[pair] = relation.sign
                 qualitative_relations.append(relation)
+            for invariant in part.invariants:
+                if invariant not in invariants:
+                    invariants.append(invariant)
+            for symmetry in part.symmetries:
+                if symmetry not in symmetries:
+                    symmetries.append(symmetry)
             for condition in part.validity_conditions:
                 if condition not in conditions:
                     conditions.append(condition)
@@ -484,6 +493,8 @@ class MechanismNetwork:
             laws=laws,
             causal_edges=edges,
             qualitative_relations=qualitative_relations,
+            invariants=invariants,
+            symmetries=symmetries,
             math_description=" ; ".join(math_parts),
             initial_conditions=initial_conditions,
             boundary_conditions=boundary_conditions,
@@ -1044,6 +1055,13 @@ class MechanismNetwork:
             qualitative_relations=[
                 relation for relation in source.qualitative_relations
                 if (relation.source, relation.target) in abstract_edges],
+            invariants=[
+                invariant for invariant in source.invariants
+                if invariant.variables <= used_symbols],
+            symmetries=[
+                symmetry for symmetry in source.symmetries
+                if symmetry.left in used_symbols
+                and symmetry.right in used_symbols],
             initial_conditions={name: value for name, value in source.initial_conditions.items()
                                 if name in used_symbols},
             boundary_conditions={name: value for name, value in source.boundary_conditions.items()

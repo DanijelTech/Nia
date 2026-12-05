@@ -22,6 +22,13 @@ Fixed / Security / Verification"; različice so označene z datumom.
   iskanjem mej veljavnosti. Agenda dobi `discriminate_mechanisms`.
 - **Experiment benchmark.** `benchmarks/experiment_bench.py` pokaže, da
   strukturni dizajn potrebuje 1 poskus, fiksna naključna sekvenca pa 3.
+- **Faza 11 — večnivojska izgradnja.** `nia/core/coarse_grain.py` z
+  mikro→makro agregacijo, `nia/core/invariants.py` z `Invariant`/`Symmetry`
+  in odkrivanjem linearnih ohranitvenih zakonov ter simetrij,
+  `nia/core/explanation.py` s kontrastivno, kontrafaktualno in poti-vzročno
+  razlago.
+- **Multi-level benchmark.** `benchmarks/multilevel_bench.py` preveri makro
+  zakon `Y=2X`, invarianto `y1-2x1=0`, simetrijo `x1<->x2` in razlago.
 
 ### Fixed
 

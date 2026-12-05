@@ -628,6 +628,33 @@ poskus, kjer fiksna naključna sekvenca potrebuje tri.
 
 **Odvisnosti:** Faza 9, Faza 8.
 
+### Faza 11 — Večnivojska izgradnja, invariante in razlaga (prvi increment izveden)
+
+**Status:** prvi increment izveden. `nia/core/coarse_grain.py`,
+`nia/core/invariants.py` in `nia/core/explanation.py` so dodani;
+`benchmarks/multilevel_bench.py` preveri celotno verigo.
+
+**Cilj:** iz mikro mehanizmov zgraditi makro mehanizem, odkriti invariante in
+simetrije ter razložiti spremembo, ne le napovedati.
+
+**Dobavnine:**
+- Coarse-graining z `sum`/`mean`/`first`, makro zakonom, `derived_from` in
+  višjo ravnjo abstrakcije.
+- `Invariant` in `Symmetry` kot prvorazredna, serializabilna polja mehanizma.
+- `discover_linear_invariants()` iz ničelnega prostora in
+  `discover_symmetries()` z izmenjavo vhodov.
+- Kontrastivna, kontrafaktualna in poti-vzročna razlaga.
+- Benchmark, ki preveri makro zakon, invarianto, simetrijo in razlago.
+
+**Izhodni pogoj:**
+- makro zakon je izpeljan iz mikro mehanizmov in preverjen na agregiranih
+  podatkih;
+- invarianta in simetrija sta strojno preverljivi in se serializirata;
+- razlaga pove, katera sprememba prispeva, in opozori na interakcije;
+- makro zakon se ne predstavlja kot dokaz emergentnosti.
+
+**Odvisnosti:** Faza 10, Faza 9.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

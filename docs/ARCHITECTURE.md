@@ -700,6 +700,33 @@ records the evidence, supports the winner and adds counter-evidence and a
 limitation to the loser.  `benchmarks/experiment_bench.py` shows a structural
 design needing one experiment where a fixed random sequence needs three.
 
+### 3.25 Coarse-graining, invariants, symmetries and explanation
+
+`nia/core/coarse_grain.py` groups micro columns into macro variables
+(`sum`, `mean`, `first`), fits a macro law on the aggregated data and installs
+a mechanism with `derived_from` pointing at the micro mechanisms and a higher
+`abstraction_level`.  The macro law is a fit, not a proof of emergence; the
+limitation is explicit, and a mixed-unit group leaves `unit_map` empty rather
+than inventing a unit.
+
+`nia/core/invariants.py` makes invariants and exchange symmetries first-class
+mechanism fields.  `Invariant` is a scalar expression with a target and
+tolerance; `Symmetry` exchanges two inputs and compares every output.
+`discover_linear_invariants()` uses the nullspace of the centred data matrix
+and rejects trivial single-column constants.  `discover_symmetries()` tests
+candidate input exchanges on the data.  Both serialise with the mechanism and
+are checked by `Mechanism.validate()`.
+
+`nia/core/explanation.py` provides contrastive, counterfactual and pathway
+explanations.  A contrastive explanation reports one-at-a-time contributions;
+if their sum does not match the total change, the interaction is reported.
+Counterfactual explanations are explicitly mechanism-level, not identified
+SCMs.  `causal_pathways()` enumerates declared causal paths.
+
+`benchmarks/multilevel_bench.py` checks the whole chain: micro `y1=2x1` and
+`y2=2x2`, macro `Y=2X`, invariant `y1-2x1=0`, symmetry `x1<->x2`, and a
+contrastive explanation attributing the change to `X`.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

@@ -1,0 +1,31 @@
+{
+  "coarse": {
+    "accepted": true,
+    "derived_from": [
+      "m1",
+      "m2"
+    ],
+    "expression": "(p0 mul (X pow p1))",
+    "macro_prediction": 5.999999999999997
+  },
+  "explanation": {
+    "contribution": 3.999999999999998,
+    "kind": "contrastive"
+  },
+  "invariant": {
+    "found": true,
+    "target": 1.826175819159083e-15,
+    "variables": [
+      "x1",
+      "y1"
+    ]
+  },
+  "passed": true,
+  "seed": 0,
+  "symmetry": {
+    "found": true,
+    "left": "x1",
+    "right": "x2"
+  },
+  "task": "coarse_grain_invariant_symmetry_explanation"
+}

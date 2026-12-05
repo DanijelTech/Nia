@@ -18,6 +18,7 @@ from ..expression import Expr
 from ..serialization import dist_from_dict as _dist_from_dict
 from ..serialization import dist_to_dict as _dist_to_dict
 from ..uncertainty import Distribution
+from .invariants import Invariant, Symmetry
 
 if TYPE_CHECKING:
     from .compression import CompressionResult
@@ -433,6 +434,8 @@ class Mechanism:
     laws: list[Law] = field(default_factory=list)
     causal_edges: list[tuple[str, str]] = field(default_factory=list)
     qualitative_relations: list[QualitativeRelation] = field(default_factory=list)
+    invariants: list[Invariant] = field(default_factory=list)
+    symmetries: list[Symmetry] = field(default_factory=list)
     math_description: str = ""
     initial_conditions: dict[str, float] = field(default_factory=dict)
     boundary_conditions: dict[str, float] = field(default_factory=dict)
@@ -535,6 +538,25 @@ class Mechanism:
         for name in self.unit_map:
             if name not in known_units:
                 problems.append(f"unit declared for unknown quantity {name!r}")
+        invariant_ids: set[str] = set()
+        for invariant in self.invariants:
+            if invariant.id in invariant_ids:
+                problems.append(f"duplicate invariant id {invariant.id!r}")
+            invariant_ids.add(invariant.id)
+            unknown = invariant.variables - known_units
+            if unknown:
+                problems.append(
+                    f"invariant {invariant.id!r} references unknown variables "
+                    f"{sorted(unknown)}")
+        symmetry_ids: set[str] = set()
+        for symmetry in self.symmetries:
+            if symmetry.id in symmetry_ids:
+                problems.append(f"duplicate symmetry id {symmetry.id!r}")
+            symmetry_ids.add(symmetry.id)
+            for name in (symmetry.left, symmetry.right):
+                if name not in names:
+                    problems.append(
+                        f"symmetry {symmetry.id!r} references non-entity {name!r}")
         return problems
 
     def predict(self, inputs: dict[str, float], context: dict[str, Any] | None = None,
@@ -1009,6 +1031,8 @@ class Mechanism:
             "causal_edges": [list(e) for e in self.causal_edges],
             "qualitative_relations": [relation.to_dict()
                                       for relation in self.qualitative_relations],
+            "invariants": [invariant.to_dict() for invariant in self.invariants],
+            "symmetries": [symmetry.to_dict() for symmetry in self.symmetries],
             "math_description": self.math_description,
             "initial_conditions": dict(self.initial_conditions),
             "boundary_conditions": dict(self.boundary_conditions),
@@ -1043,6 +1067,10 @@ class Mechanism:
             qualitative_relations=[
                 QualitativeRelation.from_dict(relation)
                 for relation in d.get("qualitative_relations", [])],
+            invariants=[Invariant.from_dict(item)
+                        for item in d.get("invariants", [])],
+            symmetries=[Symmetry.from_dict(item)
+                        for item in d.get("symmetries", [])],
             math_description=d.get("math_description", ""),
             initial_conditions=dict(d.get("initial_conditions", {})),
             boundary_conditions=dict(d.get("boundary_conditions", {})),

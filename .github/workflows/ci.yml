@@ -46,6 +46,9 @@ jobs:
       - name: Experiment bench
         run: python -m benchmarks.experiment_bench --output /tmp/nia_experiment_bench.json
 
+      - name: Multi-level bench
+        run: python -m benchmarks.multilevel_bench --output /tmp/nia_multilevel_bench.json
+
       - name: Baseline and performance check
         run: python -m benchmarks.run --check --check-performance
 

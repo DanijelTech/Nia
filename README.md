@@ -39,6 +39,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.10 Kvalitativni mehanizmi | `QualitativeRelation`, `nia/discovery/qualitative.py`, `quantify_mechanism` |
 | 4.11 Evolucija mehanizmov | `nia/evolution/`, `benchmarks/evolution_bench.py` |
 | 4.12 Strukturni poskusi | `nia/experiment/`, `benchmarks/experiment_bench.py` |
+| 4.13 Večnivojska izgradnja | `nia/core/coarse_grain.py`, `invariants.py`, `explanation.py` |
 
 ## Izdaja 1.0.0
 
@@ -549,6 +550,35 @@ Dva mehanizma delita `y` in `x`: `y = 2x` in `y = x²`; resnica je kvadratna.
 Strukturni dizajn potrebuje **1 poskus**, fiksna naključna sekvenca pa **3**.
 To je merljiv dokaz, da strukturni EIG ni le parameter EIG.
 
+### Večnivojska izgradnja: coarse-graining, invariante, simetrije in razlaga
+
+Faza 11 doda tri stvari, ki ločijo “zna” od “razume”:
+
+- **Coarse-graining** (`nia/core/coarse_grain.py`) — mikro spremenljivke se
+  združijo v makro spremenljivke (sum/mean/first), na agregiranih podatkih se
+  fitira makro zakon, nastali mehanizem pa ima `derived_from` na mikro
+  mehanizme in višjo `abstraction_level`. Makro zakon je fit, ne dokaz
+  emergentnosti; omejitev je zapisana.
+- **Invariante in simetrije** (`nia/core/invariants.py`) — linearne
+  ohranitvene zakone odkrijemo iz ničelnega prostora centrirane matrike;
+  izmenjalne simetrije preverimo tako, da zamenjamo dva vhoda in primerjamo
+  izhode. `Mechanism` ju nosi kot prvorazredna, serializabilna polja in ju
+  preverja v `validate()`.
+- **Razlaga** (`nia/core/explanation.py`) — kontrastivna, kontrafaktualna in
+  poti-vzročna razlaga. Kontribucije so ena-na-enkrat; če seštevek ne ustreza
+  skupni spremembi, je to eksplicitno zapisano kot interakcija.
+
+Kontrolirani benchmark:
+
+```bash
+python -m benchmarks.multilevel_bench
+```
+
+Mikro svet `y1 = 2x1`, `y2 = 2x2`; agregacija da `Y = 2X`; odkrita sta
+invarianta `y1 - 2x1 = 0` in simetrija `x1 <-> x2`; razlaga pripiše
+spremembo `X`. Rezultat: **PASS**, `macro ≈ 6`, invariant `['x1', 'y1']`,
+symmetry `x1 <-> x2`.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -750,7 +780,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 415 testov, vključno s Hypothesis
+python -m pytest -q                  # 431 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
