@@ -42,6 +42,8 @@ class ContinuousReport:
     understanding: dict[str, Any]
     verbose_records: int
     observation_findings: int
+    web_pages: int
+    web_claims: int
     supervisor: dict[str, Any]
 
     def to_dict(self) -> dict[str, Any]:
@@ -60,6 +62,8 @@ class ContinuousReport:
             "understanding": dict(self.understanding),
             "verbose_records": self.verbose_records,
             "observation_findings": self.observation_findings,
+            "web_pages": self.web_pages,
+            "web_claims": self.web_claims,
             "supervisor": dict(self.supervisor),
         }
 
@@ -91,6 +95,8 @@ class ContinuousResearcher:
         working_capacity: int | None = None,
         observation: Callable[[], "ObservationBatch"] | None = None,
         observe_every_cycles: int = 0,
+        web_observation: Callable[[], Any] | None = None,
+        web_observe_every_cycles: int = 0,
         aggressive_falsification: Callable[[], dict[str, Any] | None] | None = None,
     ) -> None:
         if forget_every_cycles < 0:
@@ -100,6 +106,11 @@ class ContinuousResearcher:
         if observe_every_cycles > 0 and observation is None:
             raise ValueError(
                 "observe_every_cycles needs an observation callback")
+        if web_observe_every_cycles < 0:
+            raise ValueError("web_observe_every_cycles must be non-negative")
+        if web_observe_every_cycles > 0 and web_observation is None:
+            raise ValueError(
+                "web_observe_every_cycles needs a web observation callback")
         if working_capacity is not None and working_capacity < 0:
             raise ValueError("working_capacity must be non-negative")
         self.scheduler = scheduler
@@ -111,6 +122,11 @@ class ContinuousResearcher:
         self.working_capacity = working_capacity
         self.observation = observation
         self.observe_every_cycles = observe_every_cycles
+        self.web_observation = web_observation
+        self.web_observe_every_cycles = web_observe_every_cycles
+        self._cycles_since_web = 0
+        self._web_pages = 0
+        self._web_claims = 0
         self._aggressive_falsification = aggressive_falsification
         self._cycle_had_falsification = False
         self._cycles_since_observation = 0
@@ -284,6 +300,7 @@ class ContinuousResearcher:
                 **payload)
             self._maybe_forget()
             self._maybe_observe()
+            self._maybe_web_observe()
             self._maybe_aggressive_falsification()
             self._log_next_question()
         elif event == "cycle_error":
@@ -428,6 +445,46 @@ class ContinuousResearcher:
                 "question", "observation", question.target,
                 question.rationale, question=question.to_dict())
 
+    def _maybe_web_observe(self) -> None:
+        if self.web_observe_every_cycles == 0 or self.web_observation is None:
+            return
+        self._cycles_since_web += 1
+        if self._cycles_since_web < self.web_observe_every_cycles:
+            return
+        self._cycles_since_web = 0
+        try:
+            report = self.web_observation()
+        except Exception as exc:
+            self.verbose.record(
+                "web", "error", None,
+                f"web observation failed: {exc}", error=str(exc))
+            return
+        for error in getattr(report, "errors", []):
+            self.verbose.record(
+                "web", "error", error.get("url"),
+                str(error.get("error", "web fetch failed")), error=dict(error))
+        pages = getattr(report, "pages", [])
+        claims = getattr(report, "claims", [])
+        self._web_pages += len(pages)
+        self._web_claims += len(claims)
+        for page in pages:
+            self.verbose.record(
+                "web", "page", page.url,
+                f"{page.title[:120]} | {len(page.links)} link(s)",
+                page=page.to_dict())
+        skipped = int(getattr(report, "skipped_cached", 0))
+        self.verbose.record(
+            "web", "report", None,
+            f"observed {len(pages)} web page(s), {len(claims)} claim(s), "
+            f"skipped {skipped} cached page(s)",
+            pages=len(pages), claims=len(claims),
+            skipped_cached=skipped,
+            errors=len(getattr(report, "errors", [])))
+        self.journal.record(
+            "web", None, None, "observed",
+            f"pages={len(pages)} claims={len(claims)} "
+            f"skipped={skipped} errors={len(getattr(report, 'errors', []))}")
+
     def _maybe_aggressive_falsification(self) -> None:
         if self._aggressive_falsification is None:
             return
@@ -488,5 +545,7 @@ class ContinuousResearcher:
             understanding=dict(self._last_understanding),
             verbose_records=self._records,
             observation_findings=self._observation_findings,
+            web_pages=self._web_pages,
+            web_claims=self._web_claims,
             supervisor=report.to_dict(),
         )

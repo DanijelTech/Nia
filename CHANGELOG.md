@@ -60,6 +60,15 @@ Fixed / Security / Verification"; različice so označene z datumom.
   mehanizma; evolucijski rodovnik zabeleži izbiro/zavrnitev z razlogom.
 - Spremembe mreže, načrtovana vprašanja, hierarhični audit in falsifikacijski
   izidi se zapišejo v `ResearchJournal`, tudi brez `--verbose`.
+- **Faza 16 — odprti svet.** `nia/web/` z odprtim HTTPS fetcherjem (brez
+  allowliste), robots/rate/SSRF zaščito, HTML/JSON-LD/tabelami/linki,
+  web trditvami in konceptnim grafom; `nia.web` CLI in continuous
+  `--web-seed`. Celo HTML se ne shranjuje; trditve so kandidati.
+- **ADR-0010** razveljavi staro prepoved brskalnika/HTML in določi odprt web
+  policy. Headless login, paywall obhod in shranjevanje celih strani ostajajo
+  prepovedani.
+- Web observer cache (`cache_seconds`, privzeto 300), da 7-dnevni tok ne
+  ponavlja istih prevzemov vsak cikel.
 
 ### Fixed
 

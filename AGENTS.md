@@ -68,6 +68,7 @@ python -m benchmarks.understanding_bench   # understanding vs prediction
 python -m nia --continuous --verbose --journal nia_journal.sqlite
 python -m nia --status --memory nia_memory.sqlite --journal nia_journal.sqlite
 python -m nia --explain P --memory nia_memory.sqlite --at T=300 --at V=1
+python -m nia.web --seed https://example.org/ --max-pages 5 --max-depth 1
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -352,7 +353,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 468 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 475 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -455,9 +456,11 @@ harder dataset where the simple grammar honestly fails the tolerance.
   the newest journal events (`--events`, default 50).  Neither is a progress
   score; falsification remains the gate.  `--log-level DEBUG` adds each step's
   rationale and full outcome.
-- Do not add browser automation, HTML scraping or a headless login.  NIA reads
-  structured APIs and files over direct HTTPS; a source that needs a browser is
-  not an acceptable evidence source.
+- Open-world web observation is allowed through `nia/web/` (ADR-0010): arbitrary
+  public HTTPS URLs, no source allowlist, but robots.txt, request pacing, SSRF
+  rejection, content-type/size limits and no credentials.  Do not add headless
+  login, paywall/CAPTCHA bypass or raw-page archiving.  Web claims are
+  candidates, never truth; a prose reader may be a non-core sensor only.
 - NIA-Bench thresholds are part of the contract. Do not loosen a threshold to
   hide a regression; change it only with a documented measurement reason.
 - Every NIA-Bench `TaskResult` must declare `category` explicitly
@@ -859,6 +862,18 @@ regressor.  The benchmark passes only when the mechanism passes all six and
 the baseline passes at most one.  Do not replace a task with a prediction-only
 metric.
 
+## Open-world observation
+
+`nia/web/` observes the open internet, not a prepared allowlist.  It respects
+`robots.txt`, paces requests, rejects private/loopback hosts, enforces byte and
+content-type limits, and never stores the raw HTML body.  It extracts title,
+meta, links, JSON-LD, tables and a short excerpt, then emits claims and a
+concept graph with URL and SHA-256 provenance.  A web claim is a candidate; the
+mechanism engine must test or falsify it.  A prose reader may be added only as
+a non-core sensor, never as the reasoning core.  Continuous mode accepts
+`--web-seed`, `--web-observe-every`, `--web-max-pages`, `--web-depth`,
+`--web-cross-site` and `--web-request-delay`.
+
 ## Continuous observability and gap closure
 
 `ContinuousResearcher` logs the cycle plan (top question and rationale), every
@@ -966,6 +981,7 @@ ODE fitting path stays wired and testable.
 | representation change | `tests/test_representation.py` |
 | understanding benchmark | `tests/test_understanding_bench.py` |
 | CLI status/explain | `tests/test_cli.py` |
+| open-world web observer | `tests/test_web.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |

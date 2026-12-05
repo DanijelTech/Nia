@@ -247,6 +247,9 @@ python -m nia --continuous --verbose --allow-external \
 - `--verbose` piše `nia_verbose.log` (človeško) in `nia_verbose.jsonl`
 - `--max-log-records N` omeji in-memory dnevnik (privzeto 10000); JSONL
   sidecar ostane trajen
+- `--web-seed URL` (repeatable), `--web-observe-every`, `--web-max-pages`,
+  `--web-depth`, `--web-cross-site`, `--web-request-delay` vklopijo odprti
+  internet; vsak prevzem gre skozi robots/rate/SSRF in se zabeleži
   (strukturirano). Dnevnik ima omejeno število zapisov v pomnilniku.
 - Vsak cikel zapiše metakognitivno oceno in vrzeli; vsak korak oceno
   razumevanja po koraku, hipoteze, zavrnitve in falsifikacijske probe; ob
@@ -425,7 +428,9 @@ revizijska sled in SHA-256 odtisi prevzemov.
 - Vsak vir je na eksplicitnem allowlistu; ni privzetega gostitelja.
 - Preusmeritve, poverilnice v URL-ju, neprivzeta vrata in prevelika telesa so
   zavrnjeni.
-- Ni brskalnika, headless prijave, HTML-ja ali crawlerja.
+- Odprti web observer (`nia/web/`) spoštuje robots.txt, rate limit in SSRF
+  zaščito; ni headless prijave, paywall obhoda ali shranjevanja celih strani.
+- Za odprti web uporabi `--web-seed URL --web-observe-every 1 --allow-external`.
 - Open-Meteo je dovoljen samo za nekomercialno uporabo z navedbo vira.
 - USGS podatki so začasni; ne uporabljaj jih za operativne odločitve.
 - Observacijski viri ne dopuščajo `do()`; vzročne trditve so pogojne.

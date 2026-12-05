@@ -252,6 +252,15 @@ def main(argv: list[str] | None = None) -> int:
                         help="cycles between bounded observation passes (0 disables)")
     parser.add_argument("--observe-source", action="append", default=None,
                         help="source name to observe (repeatable; default: bootstrapped sources)")
+    parser.add_argument("--web-seed", action="append", default=None,
+                        help="open-web seed URL (repeatable)")
+    parser.add_argument("--web-observe-every", type=int, default=1,
+                        help="cycles between open-web observation passes")
+    parser.add_argument("--web-max-pages", type=int, default=10)
+    parser.add_argument("--web-depth", type=int, default=1)
+    parser.add_argument("--web-cross-site", action="store_true",
+                        help="follow links across sites")
+    parser.add_argument("--web-request-delay", type=float, default=1.0)
     parser.add_argument("--evidence-max-age", type=float, default=900.0)
     parser.add_argument("--max-nodes", type=int, default=5)
     parser.add_argument("--cap", type=int, default=800)
@@ -415,6 +424,28 @@ def main(argv: list[str] | None = None) -> int:
     def observe() -> Any:
         return observation_pipeline.observe_registry(registry, observation_names)
 
+    web_observer = None
+    if args.web_seed:
+        if not args.allow_external:
+            logger.error("--web-seed requires explicit --allow-external")
+            return 2
+        if args.web_observe_every < 1:
+            logger.error("--web-observe-every must be positive")
+            return 2
+        from .web import WebObserver, WebPolicy
+        web_observer = WebObserver(
+            WebPolicy(
+                max_pages=args.web_max_pages,
+                max_depth=args.web_depth,
+                same_site_only=not args.web_cross_site,
+                request_delay_seconds=args.web_request_delay),
+            memory=memory)
+        logger.info("open web seeds: %s", ", ".join(args.web_seed))
+
+    def observe_web() -> Any:
+        assert web_observer is not None
+        return web_observer.observe(args.web_seed or [])
+
     governor = ResourceGovernor(branch_limit=BranchLimit(
         max_steps=args.branch_max_steps,
         max_seconds=args.branch_max_seconds))
@@ -480,6 +511,8 @@ def main(argv: list[str] | None = None) -> int:
         working_capacity=args.working_capacity,
         observation=observe if args.observe_every > 0 else None,
         observe_every_cycles=args.observe_every,
+        web_observation=observe_web if web_observer is not None else None,
+        web_observe_every_cycles=args.web_observe_every if web_observer else 0,
         aggressive_falsification=aggressive_falsification,
     )
     logger.info("run duration: %.1f seconds", duration_seconds)
@@ -493,6 +526,8 @@ def main(argv: list[str] | None = None) -> int:
         "supervisor": report.supervisor,
         "understanding": report.understanding,
         "observation_findings": report.observation_findings,
+        "web_pages": report.web_pages,
+        "web_claims": report.web_claims,
     }
     if args.json:
         print(json.dumps(payload, indent=2, default=str))

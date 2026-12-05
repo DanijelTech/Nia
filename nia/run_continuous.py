@@ -44,6 +44,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--working-capacity", type=int, default=None)
     parser.add_argument("--observe-every", type=int, default=0)
     parser.add_argument("--observe-source", action="append", default=None)
+    parser.add_argument("--web-seed", action="append", default=None)
+    parser.add_argument("--web-observe-every", type=int, default=1)
+    parser.add_argument("--web-max-pages", type=int, default=10)
+    parser.add_argument("--web-depth", type=int, default=1)
+    parser.add_argument("--web-cross-site", action="store_true")
+    parser.add_argument("--web-request-delay", type=float, default=1.0)
     parser.add_argument("--max-nodes", type=int, default=5)
     parser.add_argument("--cap", type=int, default=800)
     parser.add_argument("--stop-file", type=Path, default=Path("NIA_STOP"))
@@ -74,7 +80,15 @@ def main(argv: list[str] | None = None) -> int:
         "--stop-file", str(args.stop_file),
         "--clear-stop",
         "--max-log-records", str(args.max_log_records),
+        "--web-observe-every", str(args.web_observe_every),
+        "--web-max-pages", str(args.web_max_pages),
+        "--web-depth", str(args.web_depth),
+        "--web-request-delay", str(args.web_request_delay),
     ]
+    for seed in args.web_seed or []:
+        forwarded += ["--web-seed", seed]
+    if args.web_cross_site:
+        forwarded.append("--web-cross-site")
     for name in args.source or []:
         forwarded += ["--source", name]
     if args.max_evidence is not None:

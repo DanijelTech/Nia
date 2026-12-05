@@ -716,6 +716,33 @@ python -m nia --explain P --memory nia_memory.sqlite --at T=300 --at V=1
 `--max-log-records` omeji in-memory dnevnik (privzeto 10000). Vsi zapisi se
 hranijo tudi v JSONL sidecarju, tako da revizijska sled preživi restart.
 
+### Odprti svet: `nia/web/`
+
+Faza 16 doda odprt internet, ne le allowlistanih virov:
+
+```bash
+python -m nia.web --seed https://example.org/ --max-pages 5 --max-depth 1
+python -m nia --continuous --allow-external --web-seed https://example.org/ \
+  --web-observe-every 1 --web-max-pages 10 --web-depth 1
+```
+
+- `WebPolicy` — javni HTTPS, brez allowliste; robots.txt, rate limit,
+  `max_bytes`, content-type allowlist, SSRF zaščita (loopback/zasebni hosti
+  zavrnjeni), brez poverilnic in paywall obhoda.
+- `WebFetcher` — odprt prevzem s SHA-256, končnim URL-jem in časom.
+- `WebPage` — title, meta, linki, JSON-LD, HTML tabele in kratek odsek besedila;
+  **celo HTML se ne shranjuje**.
+- `WebObserver` — seed + sledenje linkom/sitemap/RSS, omejena globina/širina,
+  konceptni graf in trditve z provenance; strani se cache-irajo
+  (`cache_seconds`, privzeto 300), da sedemdnevni tok ne ponavlja istih
+  prevzemov vsak cikel.
+- `WebClaim` — kandidat, ne resnica; mehanizem ga mora preveriti ali ovreči.
+- Proza je za zdaj kratek odsek; za branje poljubne proze je potreben
+  ne-jedrni reader (NLP/LLM kot senzor), ki vrne trditve v preverjanje.
+
+To je prvi realni stik s svetom: NIA vidi več, a mora vse ovreči in povezati.
+Sintetični benchmarki ostajajo le unit testi.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -753,7 +780,10 @@ MTTR. Zaustavitev je nadzorovana z datoteko `NIA_STOP`.
 
 Pomembne omejitve:
 
-- ni brskalnika, headless prijave, crawlerja ali branja proze;
+- odprti web observer (`nia/web/`) spoštuje robots.txt, rate limit in SSRF
+  zaščito; ni headless prijave, paywall obhoda ali shranjevanja celih strani;
+- proza je za zdaj le kratek odsek; za razumevanje proze je potreben ne-jedrni
+  reader, ki vrača trditve v preverjanje;
 - surovi podatki se ne shranjujejo; hrani se le SHA-256 in provenance;
 - observacijski viri ne dopuščajo `do()`; vzročne trditve ostanejo pogojne;
 - USGS rating curve (`discharge` iz `gage_height`) ima skoraj popolno
@@ -917,7 +947,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 468 testov, vključno s Hypothesis
+python -m pytest -q                  # 475 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

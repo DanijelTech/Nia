@@ -266,3 +266,31 @@ def test_continuous_skips_duplicate_aggressive_falsification():
     assert calls == []
     assert "aggressive_skipped" in stream.getvalue()
     journal.close()
+
+
+def test_continuous_runs_open_web_observation():
+    from nia.web import WebObservationReport, WebPage
+
+    stream = StringIO()
+    verbose = VerboseJournal(stream=stream)
+    scheduler = FakeScheduler([_result()])
+    page = WebPage(
+        url="https://example.org/", final_url="https://example.org/",
+        title="Example", meta={}, links=[], json_ld=[], tables=[],
+        text_excerpt="bounded", content_type="text/html",
+        sha256="a" * 64, fetched_at="2026-01-01T00:00:00+00:00")
+    report = WebObservationReport(
+        seeds=["https://example.org/"], pages=[page], claims=[],
+        errors=[])
+    journal = ResearchJournal(":memory:")
+    researcher = ContinuousResearcher(
+        scheduler, journal, verbose, max_cycles=1,
+        cycle_seconds=0.0, idle_seconds=0.0,
+        web_observation=lambda: report, web_observe_every_cycles=1)
+    result = researcher.run()
+    text = stream.getvalue()
+    assert "web/report" in text
+    assert "web/page" in text
+    assert result.web_pages == 1
+    assert result.web_claims == 0
+    journal.close()

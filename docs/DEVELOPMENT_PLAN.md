@@ -761,6 +761,32 @@ vprašanj, evolucija v continuous toku, NIA* utezi in CLI.
 
 **Odvisnosti:** Faze 8–14.
 
+### Faza 16 — Odprti svet: Open World Observer (prvi increment izveden)
+
+**Status:** prvi increment izveden. `nia/web/` omogoča odprt internet brez
+allowliste, s prvim realnim stikom: HTML/JSON-LD/tabele/linki, trditve in
+konceptni graf. Continuous dobi `--web-seed` in sorodne zastavice.
+
+**Cilj:** NIA ne sme biti zaprta v allowlisto ali sintetične svetove; mora
+opazovati odprti svet in svoje trditve preverjati.
+
+**Dobavnine:**
+- `WebPolicy` (robots, rate, SSRF, max bytes/content types, brez poverilnic).
+- `WebFetcher` (odprt HTTPS, SHA-256, redirect cap, provenance).
+- `WebPage` (title/meta/links/JSON-LD/tables/excerpt; brez shranjevanja HTML).
+- `WebObserver` (seed + link/sitemap/RSS, globina/širina, konceptni graf).
+- Web claims z provenance; kandidati, ne resnice.
+- CLI `nia.web` in continuous `--web-seed`/`--web-observe-every`.
+- ADR-0010, ki razveljavi staro prepoved brskalnika/HTML.
+
+**Izhodni pogoj:**
+- noben prevzem ne obide robots/rate/SSRF;
+- nobena stran se ne shrani v celoti;
+- vsaka trditev ima URL in SHA-256;
+- proza je označena kot neustrukturirana; reader je lahko le ne-jedrni senzor.
+
+**Odvisnosti:** Faza 12, Faza 15.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

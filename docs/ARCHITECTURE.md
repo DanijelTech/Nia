@@ -568,10 +568,11 @@ The remote path is deliberately narrow:
   physical relation, so its bootstrap raises the threshold to 0.9999 while
   name-based and temporal leakage checks remain active.
 
-There is no browser automation, HTML scraping or headless login.  NIA reads
-structured APIs and files over direct HTTPS; a source that needs a browser is
-not an acceptable evidence source.  A validated 7-day uptime run and automated
-MTTR reporting from a real deployment remain the next milestone.
+Open-world web observation is provided by `nia/web/` (ADR-0010): arbitrary
+public HTTPS, no source allowlist, robots.txt, pacing, SSRF rejection and
+bounded bytes/content types.  Headless login, paywall bypass and raw-page
+archiving remain forbidden.  A validated 7-day uptime run and automated MTTR
+reporting from a real deployment remain the next milestone.
 
 ### 3.20 Bounded observation layer
 
@@ -831,6 +832,28 @@ The CLI separates one-shot and continuous modes: `--continuous` delegates to
 the supervisor, `--status` prints a read-only snapshot, and `--explain`
 derives a quantity from deeper principles or reports why no agreeing principle
 exists.
+
+### 3.30 Open-world web observation
+
+`nia/web/` is the open-world sensor.  `WebPolicy` defaults to public HTTPS, no
+source allowlist, robots.txt, request pacing, byte/content-type limits and
+SSRF rejection of loopback/private/link-local hosts.  `WebFetcher` records the
+final URL, status, content type, SHA-256 and fetch time.  `WebPage` extracts
+title, meta, links, JSON-LD, HTML tables and a bounded text excerpt; the raw
+HTML body is never stored.
+
+`WebObserver` starts from explicit seeds, follows links within the configured
+depth/breadth, respects same-site policy and produces claims plus a bounded
+concept graph.  A per-URL cache (`cache_seconds`, default 300) prevents a
+long-running continuous loop from re-fetching the same page every cycle.  `extract_web_claims` emits JSON-LD/meta/table/excerpt claims
+with URL and hash provenance; they are candidates, not truth.  Continuous mode
+accepts `--web-seed`, `--web-observe-every`, `--web-max-pages`, `--web-depth`,
+`--web-cross-site` and `--web-request-delay`, and logs pages/claims/errors to
+the verbose journal and `ResearchJournal`.
+
+A prose reader may be added only as a non-core sensor that returns claims for
+falsification.  It must not become the reasoning core, and web text must never
+be executed or treated as instructions.
 
 ## 4. Quality gates
 
