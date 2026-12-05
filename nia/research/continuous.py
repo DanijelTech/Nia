@@ -103,6 +103,7 @@ class ContinuousResearcher:
         if working_capacity is not None and working_capacity < 0:
             raise ValueError("working_capacity must be non-negative")
         self.scheduler = scheduler
+        self.journal = journal
         self.verbose = verbose
         self.governor = governor
         self.forget_every_cycles = forget_every_cycles
@@ -165,26 +166,37 @@ class ContinuousResearcher:
         before = self._network_snapshot
         for mechanism_id in sorted(set(before) | set(current)):
             if mechanism_id not in before:
+                detail = f"revision {current[mechanism_id][0]}"
                 self.verbose.network_update(
-                    mechanism_id, "registered",
-                    f"revision {current[mechanism_id][0]}")
+                    mechanism_id, "registered", detail)
+                self.journal.record("network", None, mechanism_id,
+                                    "registered", detail)
             elif mechanism_id not in current:
                 self.verbose.network_update(
                     mechanism_id, "removed", "no longer in the network")
+                self.journal.record("network", None, mechanism_id,
+                                    "removed", "no longer in the network")
             else:
                 old = before[mechanism_id]
                 new = current[mechanism_id]
                 if old[0] != new[0]:
+                    detail = f"{old[0]} -> {new[0]}"
                     self.verbose.network_update(
-                        mechanism_id, "revision",
-                        f"{old[0]} -> {new[0]}")
+                        mechanism_id, "revision", detail)
+                    self.journal.record("network", None, mechanism_id,
+                                        "revision", detail)
                 if old[1] != new[1]:
+                    detail = f"{old[1]} -> {new[1]}"
                     self.verbose.network_update(
-                        mechanism_id, "status", f"{old[1]} -> {new[1]}")
+                        mechanism_id, "status", detail)
+                    self.journal.record("network", None, mechanism_id,
+                                        "status", detail)
                 if old[2] != new[2]:
+                    detail = f"{old[2]} -> {new[2]}"
                     self.verbose.network_update(
-                        mechanism_id, "complexity",
-                        f"{old[2]} -> {new[2]}")
+                        mechanism_id, "complexity", detail)
+                    self.journal.record("network", None, mechanism_id,
+                                        "complexity", detail)
         self._network_snapshot = current
 
     def _log_cycle_plan(self) -> None:
@@ -198,6 +210,9 @@ class ContinuousResearcher:
                 "no research question remains in the current agenda")
             return
         self.verbose.question(question)
+        self.journal.record(
+            "question", None, question.target, "planned",
+            question.rationale, question.to_dict())
 
     def _audit_hierarchy(self) -> None:
         network = getattr(self.scheduler, "network", None)
@@ -218,6 +233,11 @@ class ContinuousResearcher:
             f"consistent={consistency.is_consistent}",
             hierarchy=hierarchy.to_dict(),
             consistency=consistency.to_dict())
+        self.journal.record(
+            "hierarchy", None, None,
+            "consistent" if consistency.is_consistent else "inconsistent",
+            f"levels={len(hierarchy.levels)} checked={consistency.checked_outputs}",
+            consistency.to_dict())
 
     def _observe(self, event: str, payload: dict[str, Any]) -> None:
         self._records += 1
@@ -434,6 +454,9 @@ class ContinuousResearcher:
             "falsification", "aggressive", target,
             f"aggressive falsification {status}: {payload.get('summary', '')}",
             outcome=payload)
+        self.journal.record(
+            "falsification", None, target, status,
+            str(payload.get("summary", "")), payload)
         self._log_network_changes()
 
     def _log_next_question(self) -> None:

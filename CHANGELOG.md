@@ -58,6 +58,8 @@ Fixed / Security / Verification"; različice so označene z datumom.
   `evolve_mechanisms`; NIA* utezi so povečane in baseline regeneriran.
 - Vsak continuous cikel izvede agresivno falsifikacijo najbolje podprtega
   mehanizma; evolucijski rodovnik zabeleži izbiro/zavrnitev z razlogom.
+- Spremembe mreže, načrtovana vprašanja, hierarhični audit in falsifikacijski
+  izidi se zapišejo v `ResearchJournal`, tudi brez `--verbose`.
 
 ### Fixed
 

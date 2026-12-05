@@ -69,7 +69,7 @@ class ResearchScheduler:
                        "reduce_uncertainty", "falsify_aggressively",
                        "metacognitive_gap", "quantify_mechanism",
                        "discriminate_mechanisms", "change_representation",
-                       "evolve_mechanisms"}
+                       "evolve_mechanisms", "aggressively_falsify"}
 
     def __init__(
         self,

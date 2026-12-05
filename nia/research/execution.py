@@ -110,6 +110,7 @@ class ResearchExecutor:
             "repair": self._repair,
             "reduce_uncertainty": self._reduce_uncertainty,
             "falsify_aggressively": self._falsify_aggressively,
+            "aggressively_falsify": self._falsify_aggressively,
             "deepen_mechanism": self._deepen_mechanism,
             "seek_deeper_principle": self._seek_deeper_principle,
             "cross_domain_unification": self._cross_domain_unification,

@@ -688,11 +688,14 @@ Faza 15 zapira preostale vrzeli v neprekinjenem toku:
 - `ContinuousResearcher` na začetku cikla zabeleži **načrt** (najpomembnejše
   vprašanje in razlog), na koncu pa **naslednje vprašanje**.
 - Vsak korak zabeleži hipoteze, zavrnitve z razlogom, metakognitivno oceno in
-  **spremembe mreže** (registracija, revizija, status, kompleksnost).
+  **spremembe mreže** (registracija, revizija, status, kompleksnost); iste
+  spremembe se zapišejo v `ResearchJournal` kot revizijski dogodki `network`,
+  tudi če `--verbose` ni vklopljen.
 - Vsak cikel zažene **hierarhični audit** (`build_hierarchy`,
   `detect_inconsistencies_across_levels`) in zabeleži rezultat.
 - Vsak cikel izvede **agresivno falsifikacijo** najbolje podprtega
   mehanizma; če jo je scheduler že izvedel, jo zabeleži kot preskočeno.
+  Podprta sta imena `falsify_aggressively` in `aggressively_falsify`.
 - `summarize_and_forget()` se sproži redno **in ob resource pritisku**
   (disk/RAM ≥ 80 % proračuna), ne šele ob napaki.
 - Agenda dobi `compress_for_understanding`, `cross_level_consistency` in

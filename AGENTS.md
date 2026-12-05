@@ -729,6 +729,8 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `compress_for_understanding` installs a new revision; `cross_level_consistency`
   returns `refuted` on a real inconsistency; `evolve_mechanisms` installs only
   when the best candidate beats the seed on a plain evaluation.
+- `falsify_aggressively` and `aggressively_falsify` are aliases for the same
+  executor handler; keep both accepted so older journals and new callers work.
 - NIA* weights are understanding-dominant (prediction 0.4, causal/intervention/
   inconsistency 1.8, transfer 1.5, depth 1.5, discount 0.6).  The baseline was
   regenerated; do not compare against the old baseline.

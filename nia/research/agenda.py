@@ -44,6 +44,7 @@ class ResearchQuestion:
         "quantify_mechanism", "discriminate_mechanisms",
         "change_representation", "compress_for_understanding",
         "cross_level_consistency", "evolve_mechanisms",
+        "aggressively_falsify",
     })
 
     def __post_init__(self) -> None:

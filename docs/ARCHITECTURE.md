@@ -806,7 +806,9 @@ metacognitive assessment and network changes (registration, revision, status,
 complexity).  It runs `build_hierarchy()` and
 `detect_inconsistencies_across_levels()` every cycle and logs the result.  The
 verbose journal is bounded in memory (`max_records`, default 10000) and remains
-append-only in the JSONL sidecar.
+append-only in the JSONL sidecar.  Network diffs, planned questions, hierarchy
+audits and per-cycle falsification outcomes are also written to
+`ResearchJournal`, so the audit trail exists even when verbose logging is off.
 
 Forgetting is both scheduled and resource-triggered: when the memory store
 reaches 80% of the governor's disk or RAM budget, `summarize_and_forget()` runs
