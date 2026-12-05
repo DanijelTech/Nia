@@ -511,7 +511,7 @@ python -m benchmarks.evolution_bench
 Svet je `z = sin(x²) + šum`. Začetna mehanizma sta `u = x²` in `z = sin(u)`;
 noben sam ne napove `z` iz `x`. Evolucija ju sestavi in abstrahira v en zakon.
 Rezultat na tem commitu: **PASS**, `best_total ≈ 0,0807`,
-`prediction ≈ 0,0141`, `derived_from` kaže na kompozicijo, 34 evaluacij,
+`prediction ≈ 0,0141`, `derived_from` kaže na kompozicijo, 35 evaluacij,
 10 generacij.
 
 To je prvi increment evolucije, ne odprto samo-raziskovanje: evolucija
