@@ -1,0 +1,35 @@
+{
+  "claim_counts": {
+    "declared": 5,
+    "refuted": 0,
+    "supported": 2,
+    "untestable": 0
+  },
+  "concept_nodes": [
+    "quantity:toy:x",
+    "quantity:toy:y",
+    "source:toy",
+    "unit:m"
+  ],
+  "errors": [],
+  "matches": [
+    {
+      "covered_inputs": [
+        "x"
+      ],
+      "effective_name": "toy",
+      "missing_inputs": [],
+      "reason": "target exact; covers 1/1 input(s)",
+      "retargeted": false,
+      "score": 1.0,
+      "source_name": "toy",
+      "target_exact": true
+    }
+  ],
+  "passed": true,
+  "questions": 0,
+  "rows": 60,
+  "rows_archived": 8,
+  "rows_observed": 60,
+  "task": "grounded_observation_broker"
+}

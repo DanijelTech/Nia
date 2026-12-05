@@ -62,6 +62,7 @@ python -m benchmarks.release_check --static-only
 python -m benchmarks.evolution_bench       # two-level mechanism evolution
 python -m benchmarks.experiment_bench      # structural vs random design
 python -m benchmarks.multilevel_bench      # coarse-grain, invariants, explanation
+python -m benchmarks.observation_bench     # grounded observation broker
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -346,7 +347,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 431 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 439 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -688,6 +689,16 @@ harder dataset where the simple grammar honestly fails the tolerance.
   decomposition.
 - Counterfactual explanations are mechanism-level, not identified SCMs; label
   them accordingly.
+- `ObservationBroker` never browses or scrapes.  It ranks only allowlisted
+  structured sources; a source without licence, citation or allowed host is
+  not evidence.  Retargeting is allowed only from a declared measured column.
+- `ConceptGraph` is bounded and unit concepts are source-independent so graphs
+  merge without conflict.  Do not turn it into an unbounded text knowledge
+  base.
+- `Claim` statuses are strict: metadata claims are `declared`, not
+  `supported`; range/relation claims are tested against data.  A refuted claim
+  is a schema/source conflict and may produce a `gather_evidence` question
+  only when the target mechanism already exists in the network.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -777,6 +788,17 @@ swapping inputs.  `nia/core/explanation.py` produces contrastive,
 counterfactual and pathway explanations.  `benchmarks/multilevel_bench.py`
 checks the full chain.
 
+## Observation broker workflow
+
+`ObservationBroker` answers an `ObservationNeed` by ranking allowlisted
+structured sources, fetching only the top few, reducing them to bounded
+evidence, building a `ConceptGraph` from the declared schema and extracting
+testable `Claim` objects.  `check_claim()` distinguishes `supported`,
+`refuted`, `untestable` and `declared`; a refuted claim is a source/schema
+conflict, not a scientific discovery by itself.  The broker never browses,
+scrapes HTML or stores raw data.  `benchmarks/observation_bench.py` is the
+controlled test.
+
 ## Release workflow
 
 1. Bump `pyproject.toml` and `nia.__version__` together.
@@ -861,6 +883,7 @@ ODE fitting path stays wired and testable.
 | understanding growth snapshot | `tests/test_growth.py` |
 | cross-source transfer | `tests/test_crosscheck.py` |
 | bounded observation | `tests/test_observation.py` |
+| observation broker | `tests/test_broker.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |

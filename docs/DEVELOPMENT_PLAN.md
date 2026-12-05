@@ -655,6 +655,32 @@ simetrije ter razložiti spremembo, ne le napovedati.
 
 **Odvisnosti:** Faza 10, Faza 9.
 
+### Faza 12 — Grounded observation broker (prvi increment izveden)
+
+**Status:** prvi increment izveden. `nia/observation/broker.py`,
+`concepts.py` in `claims.py` so dodani; `benchmarks/observation_bench.py`
+preveri celoten tok brez omrežja.
+
+**Cilj:** iz allowlistanih strukturiranih virov zgraditi koncepte in
+preverljive trditve, ne pa brskati po prostem spletu.
+
+**Dobavnine:**
+- `ObservationNeed`, `ObservationBroker`, `SourceMatch`, `BrokerResult`.
+- Rangiranje virov po pokritosti vhodov, cilju in enotah; retarget samo iz
+  deklariranih merjenih stolpcev.
+- `ConceptGraph`/`ConceptMapper` z omejenimi vozlišči in povezavami.
+- `Claim`/`ClaimExtractor`/`ClaimHypothesis`/`ClaimReport`; `check_claim()`
+  loči `supported`, `refuted`, `untestable` in `declared`.
+- Shranjevanje konceptnega grafa in poročila trditev v pomnilnik s SHA-256.
+
+**Izhodni pogoj:**
+- noben vir ni sprejet brez licence, citata in allowlistanega hosta;
+- trditev se ne predstavi kot dejstvo brez preverjanja;
+- surovi podatki se ne shranjujejo;
+- konceptni graf in trditve ostaneta omejena in revizijsko sledljiva.
+
+**Odvisnosti:** Faza 7.5, Faza 8.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

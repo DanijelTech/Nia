@@ -29,6 +29,14 @@ Fixed / Security / Verification"; različice so označene z datumom.
   razlago.
 - **Multi-level benchmark.** `benchmarks/multilevel_bench.py` preveri makro
   zakon `Y=2X`, invarianto `y1-2x1=0`, simetrijo `x1<->x2` in razlago.
+- **Faza 12 — grounded observation broker.** `ObservationNeed`,
+  `ObservationBroker`, `ConceptGraph`/`ConceptMapper` in
+  `Claim`/`ClaimExtractor`/`ClaimReport`. Broker rangira allowlistane
+  strukturirane vire, omeji dokaze, zgradi konceptni graf in preizkusi
+  trditve; brez brskalnika, HTML-ja in surovih podatkov.
+- **Observation benchmark.** `benchmarks/observation_bench.py` preveri
+  rangiranje, 60 opazovanih/8 arhiviranih vrstic, koncepte, trditve in
+  shranjevanje v pomnilnik.
 
 ### Fixed
 

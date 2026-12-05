@@ -40,6 +40,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.11 Evolucija mehanizmov | `nia/evolution/`, `benchmarks/evolution_bench.py` |
 | 4.12 Strukturni poskusi | `nia/experiment/`, `benchmarks/experiment_bench.py` |
 | 4.13 Večnivojska izgradnja | `nia/core/coarse_grain.py`, `invariants.py`, `explanation.py` |
+| 4.14 Grounded observation broker | `nia/observation/broker.py`, `concepts.py`, `claims.py` |
 
 ## Izdaja 1.0.0
 
@@ -579,6 +580,34 @@ invarianta `y1 - 2x1 = 0` in simetrija `x1 <-> x2`; razlaga pripiše
 spremembo `X`. Rezultat: **PASS**, `macro ≈ 6`, invariant `['x1', 'y1']`,
 symmetry `x1 <-> x2`.
 
+### Grounded observation broker
+
+Faza 12 poveže allowlistane strukturirane vire v nadzorovan tok:
+
+1. **`ObservationNeed`** — domena, cilj, vhodi, enote in minimalno število vrstic.
+2. **`ObservationBroker.rank_sources()`** — rangira allowlistane vire po pokritosti
+   vhodov, ujemanju cilja in enotah; vir z drugim ciljem retargetira, ne pa
+   izmisli.
+3. **`ConceptMapper`** — iz deklarirane sheme zgradi konceptni graf: vir,
+   količine, enote in relacije `provides`, `has_unit`, `declared_input_of`.
+4. **`ClaimExtractor`** — iz sheme izlušči trditve o enotah, območjih, vlogah
+   in cilju; `check_claim()` jih preizkusi na podatkih in vrne
+   `supported`/`refuted`/`untestable`/`declared`.
+5. **`ObservationBroker.observe()`** — omeji dokaze, shrani konceptni graf in
+   poročilo trditev v pomnilnik ter vrne `BrokerResult`.
+
+Brez brskalnika, brez HTML-ja, brez surovih podatkov kot znanja. Vsaka trditev
+ima vir, licenco, citat in SHA-256.
+
+Kontrolirani benchmark:
+
+```bash
+python -m benchmarks.observation_bench
+```
+
+Rezultat: **PASS**, 60 opazovanih vrstic, 8 arhiviranih, 2 podprti trditvi,
+5 deklariranih, 0 napak.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -780,7 +809,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 431 testov, vključno s Hypothesis
+python -m pytest -q                  # 439 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

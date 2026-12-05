@@ -727,6 +727,31 @@ SCMs.  `causal_pathways()` enumerates declared causal paths.
 `y2=2x2`, macro `Y=2X`, invariant `y1-2x1=0`, symmetry `x1<->x2`, and a
 contrastive explanation attributing the change to `X`.
 
+### 3.26 Grounded observation broker
+
+`nia/observation/broker.py` answers an `ObservationNeed` (domain, target,
+inputs, units, minimum rows) by ranking allowlisted structured sources.  The
+score combines input coverage, target match and unit match; a source whose
+schema target differs is retargeted with `retarget_source`, never fabricated.
+Only the top few sources are fetched.
+
+`nia/observation/concepts.py` builds a bounded concept graph from the declared
+schema: source, quantity, unit and source edges (`provides`, `has_unit`,
+`declared_input_of`).  Unit concepts are source-independent so graphs merge
+without conflict; quantity concepts carry the source, role and bounds.
+
+`nia/observation/claims.py` extracts units, ranges, roles and target claims.
+`check_claim()` returns `supported`, `refuted`, `untestable` or `declared`.
+Metadata claims are explicitly declared, not tested against numeric data; range
+claims are tested on observed values; relation claims need a declared expected
+sign and sufficient variance.
+
+The broker stores the concept graph and claim report in memory with the
+observation SHA-256, reduces evidence to the pipeline's bounded rows and never
+stores raw data.  Refuted claims can produce a `gather_evidence` question when
+the target mechanism is already in the network.  `benchmarks/observation_bench.py`
+checks ranking, bounded evidence, concepts, claims and memory grounding.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
