@@ -23,10 +23,6 @@ from ..resources import ResourceGovernor
 
 TIER_NAMES = {1: "core", 2: "specialized", 3: "working", 4: "evidence"}
 _TOKEN = re.compile(r"[a-zA-Z0-9_]+")
-UNDERSTANDING_SUPPORT_SOURCES = frozenset({
-    "intervention", "simulation", "transfer", "crosscheck",
-    "deeper_explanation", "principle", "cross_domain_unification",
-})
 
 
 def _tokens(text: str) -> list[str]:

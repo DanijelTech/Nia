@@ -271,16 +271,14 @@ class ResearchAgenda:
                 target = gap.get("target")
                 if not isinstance(target, str) or target not in self.network:
                     continue
-                if kind == "no_validity":
-                    pass
-                elif kind == "prediction_only":
-                    if any(question.target == target
-                           and question.kind in {"deepen_mechanism",
-                                                 "seek_deeper_principle",
-                                                 "cross_domain_unification"}
-                           for question in questions):
-                        continue
-                else:
+                if kind not in {"no_validity", "prediction_only"}:
+                    continue
+                if kind == "prediction_only" and any(
+                        question.target == target
+                        and question.kind in {"deepen_mechanism",
+                                              "seek_deeper_principle",
+                                              "cross_domain_unification"}
+                        for question in questions):
                     continue
                 if ("metacognitive_gap", target) in covered:
                     continue
