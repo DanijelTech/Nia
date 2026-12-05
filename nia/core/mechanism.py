@@ -541,12 +541,13 @@ class Mechanism:
                 strict: bool = False) -> PredictionResult:
         """Evaluate algebraic laws in dependency order, checking validity."""
         context = dict(context or {})
-        check_ctx = {**inputs, **context}
-        violations = [c.description for c in self.validity_conditions if not c.check(check_ctx)]
-        if violations and strict:
-            raise ValueError("mechanism used outside its validity conditions: " + "; ".join(violations))
         available, order = self._run_laws(inputs)
         values = {k: v for k, v in available.items() if k not in inputs}
+        check_ctx = {**inputs, **context, **values}
+        violations = [c.description for c in self.validity_conditions
+                      if not c.check(check_ctx)]
+        if violations and strict:
+            raise ValueError("mechanism used outside its validity conditions: " + "; ".join(violations))
         return PredictionResult(values=values, valid=not violations,
                                 violations=violations, law_order=order)
 

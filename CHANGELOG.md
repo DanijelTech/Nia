@@ -3,6 +3,27 @@
 Vse pomembne spremembe projekta NIA.  Format sledi načelu "Added / Changed /
 Fixed / Security / Verification"; različice so označene z datumom.
 
+## [Unreleased]
+
+### Added
+
+- **Faza 9 — evolucija mehanizmov.** `nia/evolution/` z `MechanismGenome`,
+  `MechanismVariator`, `EvolutionArchive`, `LineageStore` in
+  `EvolutionEngine`. Mutacija parametrov/veljavnosti/povezav, zamenjava zakona
+  iz podatkov, crossover, kompozicija in abstrakcija; turnirska selekcija,
+  quality-diversity arhiv, rodovnik in omejeni proračuni.
+- **Evolucijski benchmark.** `benchmarks/evolution_bench.py` na svetu
+  `z = sin(x²)` sestavi in abstrahira `u = x²` ter `z = sin(u)` v en zakon.
+- **Selekcija, ki ni samo napoved.** 30 % napoved, 15 % kompleksnost, 25 %
+  falsifikacijsko preživetje, 15 % razlagalna globina, 10 % pokritost
+  veljavnosti, 5 % novost.
+
+### Fixed
+
+- `Mechanism.predict()` zdaj preverja pogoje veljavnosti tudi na izračunanih
+  vmesnih vrednostih, ne le na vhodih in kontekstu. Sestavljeni mehanizmi tako
+  pravilno zavrnejo vrednosti, kjer je vmesna količina zunaj območja.
+
 ## [1.0.0] - 2026-12-05
 
 Prva izdaja celotne arhitekture: mehanizmi, vzročnost, aktivna falsifikacija,

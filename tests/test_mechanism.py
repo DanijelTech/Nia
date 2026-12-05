@@ -210,3 +210,21 @@ def test_context_validity_probe_is_generated_and_enforced():
               and condition.context.get("regime") == "laminar__outside"]
     assert probes
     assert not probes[0].evaluate(mechanism).falsified
+
+
+def test_predict_checks_validity_conditions_on_intermediate_values():
+    first = Law("first", ["x"], ["u"],
+                {"u": Binary("mul", Param("a"), Var("x"))},
+                {"a": Gaussian([1.0], [[1e-9]])})
+    second = Law("second", ["u"], ["z"],
+                 {"z": Binary("mul", Param("b"), Var("u"))},
+                 {"b": Gaussian([2.0], [[1e-9]])})
+    mechanism = Mechanism(
+        id="chain", name="chain", domain="d",
+        entities=[Entity("x"), Entity("u"), Entity("z")],
+        laws=[first, second], causal_edges=[("x", "u"), ("u", "z")],
+        validity_conditions=[ValidityCondition.in_range("u", 0.0, 4.0)])
+    assert mechanism.predict({"x": 1.0}).valid
+    result = mechanism.predict({"x": 5.0})
+    assert not result.valid
+    assert any("u in" in violation for violation in result.violations)

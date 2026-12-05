@@ -37,6 +37,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.8 Večnivojsko razumevanje | `Mechanism.abstraction_level`, `derived_from`, `explain_from_deeper_principles`, `detect_inconsistencies_across_levels` |
 | 4.9 Opazovanje sveta | `nia/observation/` (omejeni dokazi, indukcija in ovržba, vprašanja) |
 | 4.10 Kvalitativni mehanizmi | `QualitativeRelation`, `nia/discovery/qualitative.py`, `quantify_mechanism` |
+| 4.11 Evolucija mehanizmov | `nia/evolution/`, `benchmarks/evolution_bench.py` |
 
 ## Izdaja 1.0.0
 
@@ -138,6 +139,7 @@ nia/
   optimize/            ciljna funkcija NIA* in vseh devet členov napake
   research/            falsifikacija, zaprti raziskovalni krog, agenda,
                        izvrševalnik, varna avtonomija in trajni razporejevalnik
+  evolution/           genom mehanizma, variacija, selekcija, arhiv in rodovnik
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
   data/                resnični podatki: shema/enote, CSV/Parquet/Arrow, registry,
                        leakage, adapterji in podatkovni raziskovalni krog
@@ -480,6 +482,42 @@ Vgrajeni viri in manifesti ostajajo edini vhod; ni brskalnika, crawlerja ali
 branja proze. `ObservationBatch` izolira napako enega vira, da ostali naprej
 tečejo.
 
+### Evolucija mehanizmov
+
+Faza 9 uvaja `nia/evolution/`: mehanizmi postanejo **genom**, ki ga je mogoče
+varirati, križati, sestavljati in selekcionirati. Evolucija je omejena in
+revizijska: vsak otrok je validiran `Mechanism`, nikoli generirana koda.
+
+- `MechanismGenome` — mehanizem + generacija, starši, izvor, mutacijski dnevnik,
+  strukturni fingerprint in vedenjski deskriptor.
+- `MechanismVariator` — mutacija parametrov, sprememba pogojev veljavnosti,
+  dodajanje/odvzemanje vzročne povezave, zamenjava zakona iz podatkov,
+  crossover, kompozicija in abstrakcija. Kompozicija se poskusi prva, kadar
+  partner dopolnjuje vhode.
+- `EvolutionArchive` — omejen quality-diversity arhiv, najboljši mehanizem na
+  vedenjsko celico; novelty je strukturna Jaccard razdalja.
+- `EvolutionEngine` — turnirska selekcija, elitizem, omejena populacija,
+  proračun evaluacij/časa, stop-switch, resource governor in rodovnik.
+- Selekcijska ocena ni samo napoved: 30 % napoved, 15 % kompleksnost, 25 %
+  falsifikacijsko preživetje, 15 % razlagalna globina, 10 % pokritost
+  veljavnosti, 5 % novost.
+
+Kontrolirani benchmark:
+
+```bash
+python -m benchmarks.evolution_bench
+```
+
+Svet je `z = sin(x²) + šum`. Začetna mehanizma sta `u = x²` in `z = sin(u)`;
+noben sam ne napove `z` iz `x`. Evolucija ju sestavi in abstrahira v en zakon.
+Rezultat na tem commitu: **PASS**, `best_total ≈ 0,0807`,
+`prediction ≈ 0,0141`, `derived_from` kaže na kompozicijo, 34 evaluacij,
+10 generacij.
+
+To je prvi increment evolucije, ne odprto samo-raziskovanje: evolucija
+mehanizmov je varna, ker so mehanizmi podatki; evolucija kode ali operatorjev
+bi zahtevala sandbox, ADR in ločeno varnostno obravnavo.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -681,7 +719,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 394 testov, vključno s Hypothesis
+python -m pytest -q                  # 405 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

@@ -1,0 +1,18 @@
+{
+  "archive_size": 7,
+  "best_derived_from": [
+    "seed_sine.parameter.1__seed_square"
+  ],
+  "best_falsification_passed": true,
+  "best_genome": "seed_sine.parameter.1.compose.4.crossover.5.validity.30.abstract.37",
+  "best_laws": 1,
+  "best_prediction": 0.014117140008217724,
+  "best_total": 0.08073514200246532,
+  "evaluations": 35,
+  "generations": 10,
+  "lineage_records": 42,
+  "passed": true,
+  "seed": 0,
+  "stopped_because": "max_generations",
+  "task": "two_level_composition"
+}

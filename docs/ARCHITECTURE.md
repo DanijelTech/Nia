@@ -646,6 +646,36 @@ full release job in CI and uploads the report.  `GOVERNANCE.md` and ADR-0007
 record the owner licence decision: GPL-3.0-only, with the full text in
 `LICENSE` and the project notice in `NOTICE`.
 
+### 3.23 Mechanism evolution
+
+`nia/evolution/` makes the mechanism a genome.  `MechanismGenome` records the
+mechanism, generation, parents, origin and mutation log, and exposes a
+structural fingerprint and a coarse behaviour descriptor.  The genome is data:
+no operator generates or executes Python code.
+
+`MechanismVariator` provides parameter mutation, validity-range mutation,
+causal-edge add/remove, law replacement fitted from data, crossover, composition
+and abstraction.  Every child is rejected unless `Mechanism.validate()` passes.
+Composition is attempted first when a partner complements the parent's inputs,
+which makes two-level discovery a guided operator rather than pure luck.
+
+`EvolutionArchive` is a bounded quality-diversity archive: one best mechanism
+per behaviour cell, with structural Jaccard novelty.  `EvolutionEngine` uses
+tournament selection and elitist survival, and stops on generation, evaluation
+or time budget, a stop switch, a resource error or an exhausted branch.  The
+selection total is explicit: 30% prediction, 15% complexity, 25% falsification
+survival, 15% explanatory depth, 10% validity coverage, 5% novelty.  Prediction
+alone cannot win.
+
+`Mechanism.predict()` now checks validity conditions against produced
+intermediate values as well as inputs and context, so a composed mechanism can
+declare a condition on an internal quantity and have it enforced.
+
+`benchmarks/evolution_bench.py` is a controlled two-level task:
+`z = sin(x^2)`, with seeds `u = x^2` and `z = sin(u)`.  The engine composes and
+abstracts them into a single law.  This is a first evolutionary increment, not
+open-ended self-modification.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

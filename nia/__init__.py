@@ -14,6 +14,7 @@ executable component:
 * :mod:`nia.memory`        - four-tier persistent memory
 * :mod:`nia.optimize`      - the NIA* model-selection objective
 * :mod:`nia.research`      - falsification, the closed research loop and the next-question agenda
+* :mod:`nia.evolution`     - mechanism genome, variation, selection and lineage
 * :mod:`nia.domains`       - concrete, runnable reference domains
 * :mod:`nia.data`          - real-data ingestion, leakage checks and the
   data-only research pipeline

@@ -575,6 +575,34 @@ in tag-triggered CI so izvedeni.
 
 **Odvisnosti:** Faza 7.
 
+### Faza 9 — Evolucija mehanizmov (prvi increment izveden)
+
+**Status:** prvi increment izveden. `nia/evolution/` vsebuje genom, variacijske
+operatorje, quality-diversity arhiv, turnirsko selekcijo, rodovnik in omejen
+evolucijski krog. `benchmarks/evolution_bench.py` na kontroliranem dvonivojskem
+svetu (`z = sin(x²)`) dokaže, da evolucija sestavi in abstrahira dva
+enonivojska mehanizma v en zakon.
+
+**Cilj:** mehanizmi se ne le izbirajo, ampak variirajo, križajo, sestavljajo in
+dedujejo; selekcija nagradi falsifikacijsko preživetje, razlagalno globino in
+pokritost veljavnosti, ne le napovedi.
+
+**Dobavnine:**
+- `MechanismGenome`, `MechanismVariator`, `EvolutionArchive`, `LineageStore`,
+  `EvolutionEngine`.
+- Mutacija parametrov/veljavnosti/povezav, zamenjava zakona iz podatkov,
+  crossover, kompozicija in abstrakcija.
+- Omejeni proračuni: populacija, evaluacije, čas, resource governor, stop-switch.
+- Benchmark in testi za dvonivojsko odkrivanje, selekcijo in omejitve.
+
+**Izhodni pogoj:**
+- vsak otrok je validiran mehanizem, nikoli generirana koda;
+- evolucija najde kompozicijo, ki je posamezni seedi ne morejo;
+- selekcija ne more zmagati samo z napovedjo;
+- arhiv in rodovnik ostaneta omejena.
+
+**Odvisnosti:** Faza 4, Faza 7.5, Faza 8.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

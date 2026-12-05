@@ -59,6 +59,7 @@ python -m benchmarks.causal_bench   # 7 Phase 3 causal tasks
 python -m benchmarks.reproduce --check   # functional reproducibility
 python -m benchmarks.release_check --full  # all release gates
 python -m benchmarks.release_check --static-only
+python -m benchmarks.evolution_bench       # two-level mechanism evolution
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -83,6 +84,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `LinearGaussianSCM` (exact linear do/counterfactuals), `NonlinearSCM`
   (additive-noise nonlinear do/counterfactuals), identification helpers and
   `pc_algorithm`.
+- `nia/evolution/` — mechanism genome, variation operators, bounded
+  quality-diversity archive, selection, lineage and the evolution engine.
 - `nia/discovery/` — `invariant_causal_prediction`, `symbolic_regression`,
   `refit_symbolic_model`, `classify_form`, multi-parameter `parametric.py`,
   qualitative sign induction `qualitative.py`, dimensional analysis `units.py`
@@ -336,8 +339,10 @@ quantitative law, and `MechanismNetwork.specialize` to install a target-domain
 mechanism from a shared principle.  Phase 8 adds the 1.0.0 release:
 `SECURITY.md`, `GOVERNANCE.md`, `CHANGELOG.md`, release notes, ADR-0007 and
 ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
-reproducibility/release artefacts and tag-triggered CI.  The suite has 394
-tests.  The observation layer adds `nia/observation/`: allowlisted
+reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
+first mechanism-evolution increment (`nia/evolution/`, guided composition,
+quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
+suite has 405 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -646,6 +651,16 @@ harder dataset where the simple grammar honestly fails the tolerance.
   or while a required release document is missing.
 - The licence is GPL-3.0-only.  Keep `LICENSE`, `NOTICE`, `pyproject.toml` and
   ADR-0007 consistent; a licence change requires a new ADR and owner approval.
+- `Mechanism.predict()` checks validity conditions against produced intermediate
+  values as well as inputs and context.  Do not revert to input-only checks:
+  composed mechanisms rely on intermediate validity being enforced.
+- Evolution must stay bounded and revisioned: validate every child, keep the
+  archive/lineage bounded, and never execute generated code.  The engine counts
+  unique evaluations by structural fingerprint.
+- `select_parent()` samples the tournament without replacement; with replacement
+  a two-member tournament could repeatedly pick the same weak genome.
+- `benchmarks.evolution_bench` is a controlled task (`z = sin(x²)` from
+  `u = x²` and `z = sin(u)`); passing it does not prove open-ended evolution.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -691,6 +706,25 @@ harder dataset where the simple grammar honestly fails the tolerance.
   tolerance. Constants carry the Jacobian-derived `parameter_sd`; do not
   fabricate a covariance. The specialized mechanism points `derived_from` at
   the principle source and sits one level above it.
+
+## Evolution workflow
+
+`nia/evolution/` is a bounded evolutionary loop over **mechanisms as data**.
+It never generates or executes Python code.  A child is accepted only when
+`Mechanism.validate()` passes and its structure differs from the parent.
+
+- `MechanismGenome` records generation, parents, origin and mutation log.
+- `MechanismVariator` mutates parameters, validity ranges, causal edges, laws,
+  crossover, composition and abstraction.  Composition is tried first when a
+  partner complements the parent.
+- `EvolutionArchive` keeps one best mechanism per behaviour cell; novelty is
+  structural Jaccard distance.
+- `EvolutionEngine` uses tournament selection and elitist survival, with
+  evaluation/time budgets, stop switch and resource governor.
+- The selection total weights falsification survival, explanatory depth and
+  validity coverage, not prediction alone.
+- `benchmarks/evolution_bench.py` is the controlled two-level test; it is not a
+  claim of open-ended discovery.
 
 ## Release workflow
 
@@ -778,6 +812,7 @@ ODE fitting path stays wired and testable.
 | bounded observation | `tests/test_observation.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
+| mechanism evolution | `tests/test_evolution.py` |
 | release gates | `tests/test_release.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
