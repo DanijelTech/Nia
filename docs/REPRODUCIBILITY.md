@@ -54,7 +54,10 @@ The committed reference environment is:
 - seed `0`, repeats `3` for the baseline.
 
 `benchmarks/reproducibility.json` records the exact Python, platform, NumPy,
-SciPy, NIA and git commit used to generate the manifest.  A different BLAS or
+SciPy, NIA and git commit used to generate the manifest.  The manifest is
+generated from the code commit and committed immediately afterwards, so the
+`git_commit` field names the code commit that was measured; the commit that
+adds the manifest only adds the report and does not change the measured code.  A different BLAS or
 Python version may change the last floating-point digits; the baseline check
 uses `compare_reports` with a relative tolerance, not a bitwise hash.  The
 digests are an audit trail, not a cross-platform equality claim.

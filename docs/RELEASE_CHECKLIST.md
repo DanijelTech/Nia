@@ -55,7 +55,8 @@ python -m benchmarks.release_check --full
 ## 5. Reproducibility
 
 - [ ] `benchmarks/reproducibility.json` is regenerated from the release commit.
-- [ ] Its `git_commit` equals the release commit.
+- [ ] Its `git_commit` equals the code commit that was measured; the manifest
+      commit only adds the report and does not change the measured code.
 - [ ] A second clean run produces the same functional digests (timings may
       differ).
 - [ ] `docs/REPRODUCIBILITY.md` commands work from a clean clone.
