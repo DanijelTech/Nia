@@ -101,9 +101,12 @@ class DataResearchPipeline:
         dataset_path: str = "",
         stratify_by: str | None = None,
         correlation_threshold: float = 0.999,
+        max_rows: int = 32,
     ) -> None:
         if not 0.0 < correlation_threshold <= 1.0:
             raise ValueError("correlation_threshold must lie in (0, 1]")
+        if max_rows < 1:
+            raise ValueError("max_rows must be positive")
         self.dataset = dataset
         self.rng = rng or np.random.default_rng(0)
         self.test_fraction = test_fraction
@@ -116,6 +119,7 @@ class DataResearchPipeline:
         self.dataset_path = dataset_path
         self.stratify_by = stratify_by
         self.correlation_threshold = correlation_threshold
+        self.max_rows = max_rows
         self._steps: list[DataResearchStep] = []
         self._hypotheses: list[GaussianHypothesis] = []
         self._models: list[SymbolicModel] = []
@@ -195,7 +199,8 @@ class DataResearchPipeline:
         if self.memory is not None:
             evidence = dataset.to_evidence(
                 f"dataset_{dataset.name}",
-                description=f"real dataset {dataset.name} loaded from {dataset.provenance}")
+                description=f"real dataset {dataset.name} loaded from {dataset.provenance}",
+                max_rows=self.max_rows)
             self.memory.put_evidence(evidence)
             evidence_ids.append(evidence.id)
         record: DatasetRecord | None = None

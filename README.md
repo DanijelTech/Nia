@@ -35,6 +35,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.6 Metakognicija in prepoznavanje neznanega | `nia/metacognition/` (kalibracija, konformalna napoved, novost, konflikt) |
 | 4.7 Medpodročno povezovanje | `nia/core/network.py` (`cross_domain_links`, `unify`, `build_hierarchy`), `nia/domains/` |
 | 4.8 Večnivojsko razumevanje | `Mechanism.abstraction_level`, `derived_from`, `explain_from_deeper_principles`, `detect_inconsistencies_across_levels` |
+| 4.9 Opazovanje sveta | `nia/observation/` (omejeni dokazi, indukcija in ovržba, vprašanja) |
 
 ## Namestitev
 
@@ -116,6 +117,8 @@ nia/
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
   data/                resnični podatki: shema/enote, CSV/Parquet/Arrow, registry,
                        leakage, adapterji in podatkovni raziskovalni krog
+  observation/         omejeno opazovanje allowlisted virov: dokazi, indukcija,
+                       ovržba in raziskovalna vprašanja brez surovih podatkov
   resources.py         izvršljivi proračuni 32 GB RAM / 5 TB disk / 4 GB VRAM
   __main__.py          vstopna točka CLI
 
@@ -420,6 +423,31 @@ uporabljajo referenčne resnice; shema, enote, meje in izvor so eksplicitni.
   raziskovanje) in izrecno navede, da so vzročnost, prenos, intervencija in
   konsistenca brez resnice neizračunljivi.
 
+### Opazovanje zunanjega sveta
+
+`nia/observation/` je previden vmesnik med allowlistanimi viri in mrežo
+mehanizmov. Vsak prevzem ima ime vira, licenco, citat, SHA-256 in čas; surovi
+podatki se nikoli ne shranjujejo. `ObservationPipeline.observe_dataset()`
+najprej zmanjša opazovanje na omejen dokaz (`max_rows`, privzeto 32 vrstic s
+polno statistiko), nato pa:
+
+1. če obstoječi mehanizem pokriva shemo, ga preizkusi z
+   `falsify_against_data` in zabeleži `supports` ali `contradicts`; pri
+   protislovju doda proti-dokaz in vprašanje `repair`;
+2. izmeri, koliko območja veljavnosti mehanizma opazovanje pokriva
+   (`novelty_coverage`); velika neprekrita regija rodi vprašanje
+   `gather_evidence`;
+3. če mehanizem ne pokriva sheme, izvede `DataResearchPipeline` (indukcija →
+   falsifikacija na holdoutu) in mehanizem vstavi le, če falsifikacija uspe;
+   sicer zabeleži `observation_gap`, ki ga `SelfModel` prikaže kot
+   `unexplained_observation`;
+4. vrne konkretna `ResearchQuestion` (popravek, dokaz, izpeljava napovedi), ki
+   jih continuous tok vstavi v čakalno vrsto.
+
+Vgrajeni viri in manifesti ostajajo edini vhod; ni brskalnika, crawlerja ali
+branja proze. `ObservationBatch` izolira napako enega vira, da ostali naprej
+tečejo.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -512,11 +540,14 @@ Proračun in pozabljanje sta izrecna:
 ```bash
 python -m nia --continuous --verbose --allow-external \
   --branch-max-steps 100 --branch-max-seconds 1800 \
-  --forget-every 1 --max-evidence 2000 --working-capacity 50
+  --forget-every 1 --max-evidence 2000 --working-capacity 50 \
+  --observe-every 1 --observe-source nasa_power_daily
 ```
 
 Ko raziskovalna veja (ciljni mehanizem) porabi svoj proračun, jo razporejevalnik
-označi kot blokirano in sredstva preusmeri drugam. `--forget-every` izvaja
+označi kot blokirano in sredstva preusmeri drugam. `--observe-every N` vsakih
+N ciklov izvede omejeno opazovanje; `--observe-source` izbere vire (privzeto
+tisti, iz katerih je bil narejen bootstrap). `--forget-every` izvaja
 omejeno pozabljanje: podprti mehanizmi obdržijo ključne dokaze in povzetek,
 ostali ostanejo nedotaknjeni. Dnevnik ima omejeno število zapisov v pomnilniku,
 zato dolgotrajni zagon ne raste neomejeno.
@@ -613,7 +644,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 348 testov, vključno s Hypothesis
+python -m pytest -q                  # 356 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -658,11 +689,12 @@ Vizija zahteva, da NIA pozna meje lastnega razumevanja. Implementacija zato
 svoje meje izrecno navaja, namesto da bi približke predstavljala kot
 gotovost:
 
-- **Observation layer.** Samostojen `nia/observation/` sloj, ki bi zunanje
-  vire uporabljal izključno kot generator vprašanj o mehanizmih, še ni
-  implementiran. Opazovanje trenutno poteka prek allowlisted strukturiranih
-  virov, `RemoteSourceResolver` in podatkovnega kroga; surovi podatki se tudi
-  tam ne shranjujejo kot znanje.
+- **Observation layer.** `nia/observation/` je implementiran, a namenoma
+  konzervativen: bere samo allowlisted strukturirane vire, vsako opazovanje
+  takoj zmanjša na omejen dokaz in ga uporabi za preverjanje ali indukcijo;
+  če indukcija ne prestane holdout falsifikacije, mehanizma ne vstavi, ampak
+  zabeleži `observation_gap`. Ne shranjuje surovih podatkov in ne brska po
+  spletu.
 - **Simbolična gramatika.** Indukcija išče izraze do nastavljivega proračuna
   vozlišč z eno multiplikativno konstanto. Ne more odkriti poljubnih
   večparametrskih zaprtih oblik, kot je `a·sin(b·x)`.

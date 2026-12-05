@@ -219,6 +219,8 @@ python -m nia.supervise \
   --forget-every 1 \
   --max-evidence 2000 \
   --working-capacity 50 \
+  --observe-every 1 \
+  --observe-source nasa_power_daily \
   --journal nia_journal.sqlite \
   --memory nia_memory.sqlite \
   --stop-file NIA_STOP \
@@ -253,6 +255,11 @@ python -m nia --continuous --verbose --allow-external \
 - `--forget-every N` izvaja omejeno pozabljanje vsakih N ciklov; `0` ga
   izklopi. `--max-evidence` je neobvezna globalna meja arhiva dokazov, ki
   odstrani le nedosežene dokaze; `--working-capacity` omeji raven 3.
+- `--observe-every N` vsakih N ciklov izvede omejeno opazovanje allowlistanih
+  virov: dokazi se takoj zmanjšajo na največ 32 vrstic, mehanizmi se
+  preizkusijo ali inducirajo, neuspešna indukcija pa se zabeleži kot
+  `observation_gap`. `0` opazovanje izklopi. `--observe-source` izbere vire
+  (privzeto tisti, iz katerih je bil narejen bootstrap).
 - `--continuous` sam odstrani staro `NIA_STOP`; neposredni `nia.supervise`
   še vedno zahteva `--clear-stop`.
 - `--allow-external` ostaja obvezen za omrežne vire.

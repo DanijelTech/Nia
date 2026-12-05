@@ -514,10 +514,10 @@ razumevanja.
 
 **Odvisnosti:** Faza 6, W9, W10.
 
-### Faza 7.5 — Observation layer (še ni začeta)
+### Faza 7.5 — Observation layer
 
-**Status:** ni začeta. Ta sloj je namerno zadnji: zunanje vire sme uporabljati
-samo kot generator vprašanj o mehanizmih, ne kot zbiralnik podatkov.
+**Status:** izvedena. Ta sloj je namerno zadnji: zunanje vire uporablja samo
+kot generator dokazov in vprašanj o mehanizmih, ne kot zbiralnik podatkov.
 
 **Dobavnine:**
 - `nia/observation/` z eksplicitnim virom, licenco in citatom (brez
@@ -526,7 +526,11 @@ samo kot generator vprašanj o mehanizmih, ne kot zbiralnik podatkov.
   ovržba`; surovi podatki se ne shranjujejo kot znanje;
 - najdbe se pretvorijo v konkretna `ResearchQuestion` (popravek, dokaz,
   napoved, metakognitivna vrzel), ne v tiho shrambo;
-- testi z omejenim, varnim virom in dokaz, da se surovi podatki ne arhivirajo.
+- testi z omejenim, varnim virom in dokaz, da se surovi podatki ne arhivirajo;
+- `ObservationPipeline`, `ObservationSource`, `ObservationBatch` in
+  `ObservationFinding` z omejenim dokazom, indukcijo, ovržbo in
+  `observation_gap`; povezava v `ContinuousResearcher` prek
+  `--observe-every`/`--observe-source`.
 
 **Izhodni pogoj:**
 - vsaka zunanja observacija ima izvor, licenco, citat in SHA-256;
@@ -602,9 +606,9 @@ kompresija in konsolidacija razumevanja, ne shramba.** P1-10, P1-11, P1-12 in
 P1-13 so zaključeni. Faza 6 je v teku: prvi increment avtonomije je
 izveden; P1-14 je zaključen (lokalni scheduler + recovery), P1-15 je izveden
 (7-dnevni supervisor, samodejna obnovitev, MTTR) in čaka validiran zagon.
-Naslednja faza je 7.5 (observation layer), ki se odpre šele po zaključku
-Faze 7. P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju (5 TB,
-sočasni dostop).
+Faza 7.5 (observation layer) je izvedena; naslednja je Faza 8 (utrjevanje
+in izdaja v1.0). P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju
+(5 TB, sočasni dostop).
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |

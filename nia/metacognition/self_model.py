@@ -79,6 +79,14 @@ class SelfModel:
                         "kind": "blocked_task",
                         "target": event.target,
                         "reason": event.detail})
+        for item in memory.items_in_tier(3):
+            if item.kind != "observation_gap":
+                continue
+            known.append({
+                "kind": "unexplained_observation",
+                "target": item.name,
+                "reason": str(item.payload.get(
+                    "reason", "an observation could not be explained"))})
         self.known_unknowns = _dedupe(known)[:50]
         self.unresolved_conflicts = _dedupe(conflicts)[:50]
         self.failed_predictions = sorted(set(failed))[:50]

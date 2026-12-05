@@ -40,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--forget-every", type=int, default=1)
     parser.add_argument("--max-evidence", type=int, default=None)
     parser.add_argument("--working-capacity", type=int, default=None)
+    parser.add_argument("--observe-every", type=int, default=0)
+    parser.add_argument("--observe-source", action="append", default=None)
     parser.add_argument("--max-nodes", type=int, default=5)
     parser.add_argument("--cap", type=int, default=800)
     parser.add_argument("--stop-file", type=Path, default=Path("NIA_STOP"))
@@ -62,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         "--branch-max-steps", str(args.branch_max_steps),
         "--branch-max-seconds", str(args.branch_max_seconds),
         "--forget-every", str(args.forget_every),
+        "--observe-every", str(args.observe_every),
         "--max-nodes", str(args.max_nodes),
         "--cap", str(args.cap),
         "--journal", str(args.journal),
@@ -75,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
         forwarded += ["--max-evidence", str(args.max_evidence)]
     if args.working_capacity is not None:
         forwarded += ["--working-capacity", str(args.working_capacity)]
+    for name in args.observe_source or []:
+        forwarded += ["--observe-source", name]
     for path in args.source_config or []:
         forwarded += ["--source-config", str(path)]
     if args.log_file is not None:

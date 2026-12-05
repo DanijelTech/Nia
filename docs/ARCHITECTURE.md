@@ -567,6 +567,32 @@ structured APIs and files over direct HTTPS; a source that needs a browser is
 not an acceptable evidence source.  A validated 7-day uptime run and automated
 MTTR reporting from a real deployment remain the next milestone.
 
+### 3.20 Bounded observation layer
+
+`nia/observation/` is the only path that turns an external observation into
+research state.  An `ObservationSource` must declare a name, licence, citation,
+SHA-256, fetch time and content type; `ObservationSource.from_remote()` copies
+them from the allowlisted `RemoteSource` and its `RemoteSnapshot`.
+`ObservationPipeline.observe_dataset()` reduces the dataset to a bounded
+`Evidence` item (`max_rows`, default 32, plus full summary statistics) before
+doing anything else; it never stores the raw dataset.
+
+If an active mechanism covers the schema, the observation is tested with
+`falsify_against_data` using `error_scale=std(target)`.  A pass appends the
+bounded evidence to the mechanism; a failure appends counter-evidence, a
+limitation and a `repair` question.  `novelty_coverage()` measures how much of
+the mechanism's declared validity box the observation covers; a mostly
+unknown region yields a `gather_evidence` question.
+
+If no mechanism covers the schema, the pipeline runs `DataResearchPipeline`
+(observe → validate → split → induce → select → falsify → calibrate).  The
+induced mechanism is installed only when holdout falsification passes; a
+failure is recorded as an `observation_gap` in tier 3, which `SelfModel`
+reports as `unexplained_observation`.  A successful induction yields a
+`derive_predictions` question.  `ObservationBatch` isolates one failing source
+from the others, and the continuous researcher enqueues the returned questions
+and logs every finding.  There is no browser, crawler or HTML path.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

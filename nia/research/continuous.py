@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from ..logging import VerboseJournal
 from ..memory.store import ForgettingPolicy, MemoryStore
@@ -21,6 +21,9 @@ from ..resources import ResourceError, ResourceGovernor
 from .autonomy import ResearchJournal
 from .scheduler import ResearchScheduler
 from .supervisor import Supervisor
+
+if TYPE_CHECKING:
+    from ..observation import ObservationBatch
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,7 @@ class ContinuousReport:
     stopped_because: str
     understanding: dict[str, Any]
     verbose_records: int
+    observation_findings: int
     supervisor: dict[str, Any]
 
     def to_dict(self) -> dict[str, Any]:
@@ -55,6 +59,7 @@ class ContinuousReport:
             "stopped_because": self.stopped_because,
             "understanding": dict(self.understanding),
             "verbose_records": self.verbose_records,
+            "observation_findings": self.observation_findings,
             "supervisor": dict(self.supervisor),
         }
 
@@ -84,9 +89,16 @@ class ContinuousResearcher:
         forget_every_cycles: int = 1,
         forgetting_policy: ForgettingPolicy | None = None,
         working_capacity: int | None = None,
+        observation: Callable[[], "ObservationBatch"] | None = None,
+        observe_every_cycles: int = 0,
     ) -> None:
         if forget_every_cycles < 0:
             raise ValueError("forget_every_cycles must be non-negative")
+        if observe_every_cycles < 0:
+            raise ValueError("observe_every_cycles must be non-negative")
+        if observe_every_cycles > 0 and observation is None:
+            raise ValueError(
+                "observe_every_cycles needs an observation callback")
         if working_capacity is not None and working_capacity < 0:
             raise ValueError("working_capacity must be non-negative")
         self.scheduler = scheduler
@@ -95,6 +107,10 @@ class ContinuousResearcher:
         self.forget_every_cycles = forget_every_cycles
         self.forgetting_policy = forgetting_policy or ForgettingPolicy()
         self.working_capacity = working_capacity
+        self.observation = observation
+        self.observe_every_cycles = observe_every_cycles
+        self._cycles_since_observation = 0
+        self._observation_findings = 0
         self._cycles_since_forget = 0
         self._assessment = assessment or (
             lambda: assess_understanding(
@@ -168,6 +184,7 @@ class ContinuousResearcher:
                 f"cycle {payload.get('cycle')} {payload.get('status')}",
                 **payload)
             self._maybe_forget()
+            self._maybe_observe()
             self._log_next_question()
         elif event == "cycle_error":
             self.verbose.record(
@@ -254,6 +271,47 @@ class ContinuousResearcher:
             f"{len(report.kept)}; freed {payload['bytes_freed']} byte(s)",
             report=payload)
 
+    def _maybe_observe(self) -> None:
+        if self.observe_every_cycles == 0 or self.observation is None:
+            return
+        self._cycles_since_observation += 1
+        if self._cycles_since_observation < self.observe_every_cycles:
+            return
+        self._cycles_since_observation = 0
+        try:
+            batch = self.observation()
+        except Exception as exc:  # observation must not stop research
+            self.verbose.record(
+                "observation", "error", None,
+                f"observation failed: {exc}", error=str(exc))
+            return
+        for error in batch.errors:
+            self.verbose.record(
+                "observation", "error", error.get("source"),
+                str(error.get("error", "observation source failed")),
+                error=dict(error))
+        for report in batch.reports:
+            self.verbose.record(
+                "observation", "report", report.source.name,
+                f"observed {report.rows_observed} row(s) and archived "
+                f"{report.rows_archived}",
+                source=report.source.to_dict(),
+                rows_observed=report.rows_observed,
+                rows_archived=report.rows_archived)
+            for finding in report.findings:
+                self._observation_findings += 1
+                self.verbose.record(
+                    "observation", finding.kind,
+                    finding.mechanism_id or report.source.name,
+                    finding.summary, finding=finding.to_dict())
+        journal = getattr(self.scheduler, "journal", None)
+        for question in batch.questions:
+            if journal is not None:
+                journal.enqueue(question)
+            self.verbose.record(
+                "question", "observation", question.target,
+                question.rationale, question=question.to_dict())
+
     def _log_next_question(self) -> None:
         agenda = getattr(self.scheduler, "agenda", None)
         if agenda is None:
@@ -282,5 +340,6 @@ class ContinuousResearcher:
             stopped_because=report.stopped_because,
             understanding=dict(self._last_understanding),
             verbose_records=self._records,
+            observation_findings=self._observation_findings,
             supervisor=report.to_dict(),
         )

@@ -27,6 +27,7 @@ import numpy as np
 from .core.network import MechanismNetwork
 from .logging import VerboseJournal
 from .memory import ForgettingPolicy, MemoryStore
+from .observation import ObservationPipeline
 from .resources import BranchLimit, ResourceGovernor
 from .data import (
     RemoteSource,
@@ -247,6 +248,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="optional global cap on archived evidence items")
     parser.add_argument("--working-capacity", type=int, default=None,
                         help="optional tier-3 capacity before eviction")
+    parser.add_argument("--observe-every", type=int, default=0,
+                        help="cycles between bounded observation passes (0 disables)")
+    parser.add_argument("--observe-source", action="append", default=None,
+                        help="source name to observe (repeatable; default: bootstrapped sources)")
     parser.add_argument("--evidence-max-age", type=float, default=900.0)
     parser.add_argument("--max-nodes", type=int, default=5)
     parser.add_argument("--cap", type=int, default=800)
@@ -321,6 +326,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.working_capacity is not None and args.working_capacity < 0:
         logger.error("--working-capacity must be non-negative")
         return 2
+    if args.observe_every < 0:
+        logger.error("--observe-every must be non-negative")
+        return 2
 
     manifest_sources: list[RemoteSource] = []
     for path in args.source_config or []:
@@ -391,6 +399,20 @@ def main(argv: list[str] | None = None) -> int:
 
     crosscheck = _crosscheck(registry, results) if args.crosscheck else []
     resolver = RemoteSourceResolver(registry)
+    observation_pipeline = ObservationPipeline(
+        network, memory, rng=np.random.default_rng(0),
+        max_nodes=args.max_nodes, cap=args.cap)
+    observation_names = args.observe_source or [source.name for source in sources]
+    for observation_name in observation_names:
+        try:
+            registry.source(observation_name)
+        except KeyError:
+            logger.error("unknown observation source %s", observation_name)
+            return 2
+
+    def observe() -> Any:
+        return observation_pipeline.observe_registry(registry, observation_names)
+
     governor = ResourceGovernor(branch_limit=BranchLimit(
         max_steps=args.branch_max_steps,
         max_seconds=args.branch_max_seconds))
@@ -430,6 +452,8 @@ def main(argv: list[str] | None = None) -> int:
         forgetting_policy=ForgettingPolicy(
             max_evidence_items=args.max_evidence),
         working_capacity=args.working_capacity,
+        observation=observe if args.observe_every > 0 else None,
+        observe_every_cycles=args.observe_every,
     )
     logger.info("run duration: %.1f seconds", duration_seconds)
     report = researcher.run()
@@ -441,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
         "crosscheck": crosscheck,
         "supervisor": report.supervisor,
         "understanding": report.understanding,
+        "observation_findings": report.observation_findings,
     }
     if args.json:
         print(json.dumps(payload, indent=2, default=str))

@@ -130,6 +130,10 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets
   plus per-branch `BranchLimit` ceilings.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
+- `nia/observation/` — bounded observation of allowlisted structured sources:
+  `ObservationSource` (licence, citation, SHA-256, time), `ObservationPipeline`
+  (bounded evidence, mechanism tests, induction/falsification, questions),
+  `ObservationBatch` (per-source error isolation).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
   with `CsvLayout`, bounded remote acquisition (`remote.py`), explicit JSON
   record extraction (`json_records.py`), allowlisted source registry with JSON
@@ -311,10 +315,11 @@ registry; novelty coverage from `UnknownDetector`; explanatory depth in NIA*
 with a prediction discount; understanding-aware promotion and
 `summarize_and_forget()`; per-branch `BranchLimit`; and `ContinuousResearcher`
 as the production continuous path with per-step metacognition, next-question
-logging and bounded journals.  The suite has 348 tests.  The separate
-`nia/observation/` layer is deliberately not started yet (phase 7.5); the
-existing allowlisted remote sources and data pipeline remain the observation
-path and never archive raw data as knowledge.
+logging and bounded journals.  The suite has 356 tests.  Phase 7.5 adds
+`nia/observation/`: allowlisted observations are reduced to bounded evidence,
+tested against existing mechanisms or induced/falsified through
+`DataResearchPipeline`; a failed induction is stored as an `observation_gap`
+and reported by `SelfModel`.  Raw data is never archived as knowledge.
 
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
@@ -614,6 +619,19 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `cross_domain_unification` registers the principle and attempts transfer only
   when the adapter supplies every target role with at least 20 rows; otherwise
   it reports the unification without claiming transfer.
+- `nia/observation/` is the only path from an external observation to research
+  state. Every observation must carry a licence, citation, SHA-256 and fetch
+  time; `observe_dataset()` reduces it to at most `max_rows` evidence rows
+  before anything else. Never store the raw dataset.
+- An existing mechanism is tested with `falsify_against_data` using
+  `error_scale=std(target)`. A failure appends counter-evidence and a `repair`
+  question; a mostly unknown validity region yields `gather_evidence`.
+- Induction installs a mechanism only when holdout falsification passes. A
+  failed induction is stored as `observation_gap` (tier 3), which `SelfModel`
+  reports as `unexplained_observation`; do not install an unverified law.
+- `ObservationBatch` must isolate a failing source and continue with the rest.
+  `ContinuousResearcher` logs every finding and enqueues the returned
+  questions; `--observe-every 0` disables observation.
 
 ## How to extend
 
@@ -678,6 +696,7 @@ ODE fitting path stays wired and testable.
 | continuous researcher | `tests/test_continuous.py` |
 | understanding growth snapshot | `tests/test_growth.py` |
 | cross-source transfer | `tests/test_crosscheck.py` |
+| bounded observation | `tests/test_observation.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |

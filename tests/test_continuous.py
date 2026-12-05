@@ -9,6 +9,10 @@ from nia.expression import Binary, Param, Var
 from nia.logging import VerboseJournal
 from nia.memory import MemoryStore
 from nia.research import ContinuousResearcher, ResearchJournal
+from nia.data import load_dataset
+from nia.observation import (
+    ObservationBatch, ObservationFinding, ObservationReport, ObservationSource,
+)
 from nia.research.agenda import ResearchQuestion
 from nia.uncertainty import Gaussian
 from nia.research.scheduler import SchedulerResult
@@ -123,3 +127,38 @@ def test_continuous_researcher_forgets_and_logs_the_next_question():
     assert scheduler.memory.count_by_tier().get(4) == 2
     assert report.verbose_records > 0
     journal.close()
+
+
+def test_continuous_researcher_runs_observation_and_enqueues_questions():
+    stream = StringIO()
+    verbose = VerboseJournal(stream=stream)
+    scheduler = FakeScheduler([_result()])
+    scheduler.journal = ResearchJournal(":memory:")
+    source = ObservationSource.from_dataset(
+        load_dataset("trees"), name="trees", license="CC0",
+        citation="bundled trees")
+    question = ResearchQuestion(
+        "repair", "toy", 1.0, "observation contradicts the mechanism")
+    report = ObservationReport(
+        source=source, rows_observed=31, rows_archived=8,
+        findings=[
+            ObservationFinding(source="trees", kind="supports",
+                               summary="mechanism passed", mechanism_id="toy"),
+            ObservationFinding(source="trees", kind="contradicts",
+                               summary="mechanism failed", mechanism_id="toy",
+                               question=question),
+        ],
+        evidence_ids=["ev_observation"])
+    researcher = ContinuousResearcher(
+        scheduler, ResearchJournal(":memory:"), verbose,
+        max_cycles=1, cycle_seconds=0.0, idle_seconds=0.0,
+        observation=lambda: ObservationBatch(reports=[report]),
+        observe_every_cycles=1)
+    result = researcher.run()
+    text = stream.getvalue()
+    assert "observation/supports" in text
+    assert "observation/contradicts" in text
+    assert "question/observation" in text
+    assert result.observation_findings == 2
+    assert scheduler.journal.queue_stats().get("queued", 0) >= 1
+    scheduler.journal.close()

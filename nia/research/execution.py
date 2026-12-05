@@ -8,7 +8,6 @@ resolution are returned as blocked with an explicit reason, never faked.
 """
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol
 
@@ -20,7 +19,7 @@ from ..core.mechanism import (
 )
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
-from ..metacognition.unknown_detector import UnknownDetector
+from ..metacognition.coverage import novelty_coverage
 from .agenda import ResearchQuestion
 from .falsification import FalsificationSearch
 
@@ -169,45 +168,8 @@ class ResearchExecutor:
 
     def _novelty_coverage(self, mechanism: Mechanism,
                           observed: Mapping[str, np.ndarray]) -> dict[str, Any]:
-        """Measure whether new evidence covers the mechanism's validity box.
-
-        The detector is fitted on the observed inputs and asked to classify a
-        design grid from the declared validity conditions.  A gap is reported,
-        not hidden: it says the evidence does not cover the mechanism's own
-        claims.
-        """
-        from ..core.compression import design_points
-
-        inputs = [name for name in mechanism.external_inputs() if name in observed]
-        if not inputs:
-            return {"measured": False,
-                    "reason": "no external input column is present in the evidence"}
-        rows = min(len(np.asarray(observed[name])) for name in inputs)
-        if rows < 10:
-            return {"measured": False,
-                    "reason": f"only {rows} observation(s) are available"}
-        points = design_points(mechanism)
-        if not points:
-            return {"measured": False,
-                    "reason": "no design point from the validity conditions"}
-        train = np.column_stack(
-            [np.asarray(observed[name], dtype=float) for name in inputs])
-        design = np.array([[float(point[name]) for name in inputs]
-                           for point in points], dtype=float)
-        try:
-            detector = UnknownDetector().fit(train)
-            regions = detector.detect(design)
-        except (ValueError, np.linalg.LinAlgError) as exc:
-            return {"measured": False, "reason": f"novelty fit failed: {exc}"}
-        counts = Counter(region.status for region in regions)
-        total = max(len(regions), 1)
-        return {
-            "measured": True,
-            "design_points": len(regions),
-            "status_counts": dict(counts),
-            "unknown_fraction": counts.get("unknown", 0) / total,
-            "uncertain_fraction": counts.get("uncertain", 0) / total,
-        }
+        """Measure whether new evidence covers the mechanism's validity box."""
+        return novelty_coverage(mechanism, observed).to_dict()
 
     def _structural_audit(self, mechanism: Mechanism) -> tuple[
             FalsifyingPlan, list[Any], list[Any], list[Any]]:
