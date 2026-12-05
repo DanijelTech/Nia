@@ -549,6 +549,10 @@ kot generator dokazov in vprašanj o mehanizmih, ne kot zbiralnik podatkov.
 
 ### Faza 8 — Utrjevanje in izdaja v1.0 (4 tedne)
 
+**Status:** izvedena, razen lastnikove odločitve o licenci (ADR-0007).
+Varnostni pregled, upravljanje, reproducibilni paket, izdajni checklist,
+verzija 1.0.0 in tag-triggered CI so izvedeni.
+
 **Cilj:** izdati stabilno, varno in dokumentirano različico.
 
 **Dobavnine:**
@@ -557,12 +561,16 @@ kot generator dokazov in vprašanj o mehanizmih, ne kot zbiralnik podatkov.
 - Posodobljeni README, ARCHITECTURE, DEVELOPMENT_PLAN, AGENTS, ADR.
 - Reproduktivni paket: seedi, manifesti, benchmark poročila.
 - Izdajni checklist in oznaka v1.0.
+- `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
+  `benchmarks/reproducibility.json` in `release_report.json`.
+- `SECURITY.md`, `GOVERNANCE.md`, `CHANGELOG.md`, ADR-0007 in ADR-0008.
 
 **Izhodni pogoj:**
 - Vsi checklisti zaključeni.
 - Neodvisna ponovitev benchmarka.
 - Dokumentacija se ujema s kodo.
 - Noben znan kritičen varnostni ali podatkovni problem ni odprt.
+- Licenca je izbrana in dodana (lastnikova odločitev, ADR-0007).
 
 **Odvisnosti:** Faza 7.
 
@@ -614,9 +622,10 @@ kompresija in konsolidacija razumevanja, ne shramba.** P1-10, P1-11, P1-12 in
 P1-13 so zaključeni. Faza 6 je v teku: prvi increment avtonomije je
 izveden; P1-14 je zaključen (lokalni scheduler + recovery), P1-15 je izveden
 (7-dnevni supervisor, samodejna obnovitev, MTTR) in čaka validiran zagon.
-Faza 7.5 (observation layer) je izvedena; naslednja je Faza 8 (utrjevanje
-in izdaja v1.0). P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju
-(5 TB, sočasni dostop).
+Faza 7.5 (observation layer) je izvedena. Faza 8 (utrjevanje in izdaja
+v1.0) je izvedena, razen lastnikove odločitve o licenci (ADR-0007).
+P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju (5 TB, sočasni
+dostop).
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |
@@ -649,7 +658,7 @@ in izdaja v1.0). P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju
 | P2-02 | GPU surrogati (4 GB VRAM) | W6 | P2 | pospešitev brez LLM |
 | P2-03 | Gosto semantično iskanje | W5 | P2 | boljše parafraze |
 | P2-04 | Formalne invariante (TLA+/Lean) | W10 | P2 | dokazani invarianti |
-| P2-05 | Izdaja v1.0 | W10 | P2 | release checklist |
+| P2-05 | Izdaja v1.0 | W10 | P2 (izvedeno; licenca čaka lastnika) | release checklist |
 
 ## 9. Ekipa in vloge
 
@@ -678,7 +687,8 @@ Vzporedno se lahko izvajata le W9 (benchmarki) in W10
 | ADR-0004 | Shramba v velikem obsegu | odloženo do izmerjenega triggerja; DuckDB/Parquet vs PostgreSQL | ob triggerju |
 | ADR-0005 | Compiled runtime | Rust vs Numba vs Julia | Faza 5 |
 | ADR-0006 | Model odobritev in varnosti | sprejeto: privzeto zavrni zunanje akcije, dnevnik in checkpointi (`docs/adr/ADR-0006-autonomy-safety.md`) | Faza 6 — prvi increment |
-| ADR-0007 | Licenca in upravljanje | odprtokodno, zaprto, hibridno | Faza 8 |
+| ADR-0007 | Licenca in upravljanje | predlagano: Apache-2.0/MIT/AGPL/proprietary; odločitev lastnika | Faza 8 — čaka lastnika |
+| ADR-0008 | Izdajna vrata in reproducibilnost | sprejeto: funkcionalni digesti, release_check, tag CI | Faza 8 — zaključeno |
 
 ## 11. Prvi sprint (2 tedna)
 

@@ -3,7 +3,7 @@ VENV ?= .venv
 PIP := $(VENV)/bin/pip
 PY := $(VENV)/bin/python
 
-.PHONY: install install-test test lint type check run start stop status logs docker-up docker-down docker-logs
+.PHONY: install install-test test lint type check run start stop status logs docker-up docker-down docker-logs reproduce release-check release-static
 
 install:
 	$(PYTHON) -m venv $(VENV)
@@ -24,7 +24,16 @@ lint:
 type:
 	$(PY) -m mypy nia benchmarks
 
-check: test lint type
+check: test lint type release-static
+
+reproduce:
+	$(PY) -m benchmarks.reproduce --check
+
+release-static:
+	$(PY) -m benchmarks.release_check --static-only
+
+release-check:
+	$(PY) -m benchmarks.release_check --full
 
 run:
 	$(PY) -m nia.supervise --allow-external --duration 7d

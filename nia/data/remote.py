@@ -23,6 +23,7 @@ bounded, as required by the vision.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import http.client
 import ssl
 import tempfile
@@ -58,6 +59,22 @@ _ALLOWED_SUFFIXES = frozenset({".csv", ".tsv", ".rdb", ".parquet", ".arrow",
                                ".ipc", ".feather", ".dat", ".txt"})
 
 
+def _is_private_host(host: str) -> bool:
+    """True for loopback, link-local, private, reserved or multicast hosts."""
+    normalized = host.strip().lower().rstrip(".")
+    if normalized in {"localhost", "localhost.localdomain"}:
+        return True
+    if normalized.endswith(".localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(normalized)
+    except ValueError:
+        return False
+    return (address.is_private or address.is_loopback
+            or address.is_link_local or address.is_reserved
+            or address.is_multicast or address.is_unspecified)
+
+
 class RemoteFetchError(RuntimeError):
     """Raised when a remote source violates the acquisition policy."""
 
@@ -70,6 +87,7 @@ class RemotePolicy:
     allowed_schemes: frozenset[str] = frozenset({"https"})
     max_bytes: int = DEFAULT_MAX_BYTES
     timeout_seconds: float = 30.0
+    allow_private_hosts: bool = False
 
     def __post_init__(self) -> None:
         if not self.allowed_hosts:
@@ -83,6 +101,10 @@ class RemotePolicy:
         for host in self.allowed_hosts:
             if not host or host != host.lower() or "/" in host or ":" in host:
                 raise ValueError(f"invalid allowed host {host!r}")
+            if _is_private_host(host) and not self.allow_private_hosts:
+                raise ValueError(
+                    f"private or loopback host {host!r} requires "
+                    "allow_private_hosts=True")
 
 
 @dataclass(frozen=True)
@@ -124,6 +146,9 @@ class HttpTransport(Protocol):
 def validate_url(url: str, policy: RemotePolicy) -> urllib.parse.SplitResult:
     """Reject a URL that is outside the acquisition policy."""
     parsed = urllib.parse.urlsplit(url)
+    if parsed.hostname is not None and _is_private_host(parsed.hostname)             and not policy.allow_private_hosts:
+        raise RemoteFetchError(
+            f"private or loopback host {parsed.hostname!r} is not allowed")
     if parsed.scheme not in policy.allowed_schemes:
         raise RemoteFetchError(
             f"scheme {parsed.scheme!r} is not allowed; "

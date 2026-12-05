@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use NIA, cite this repository."
+title: "NIA - Native Intelligence Architecture"
+version: 1.0.0
+date-released: 2026-12-05
+repository-code: "https://github.com/DanijelTech/Nia"
+url: "https://github.com/DanijelTech/Nia"
+authors:
+  - name: "NIA contributors"
+abstract: >-
+  NIA is a mechanism-based, causal, self-verifying reasoning engine.  It induces
+  executable mechanisms, tests invariance across environments, actively
+  falsifies them, selects among hypotheses with the NIA* objective, stores them
+  in a four-tier memory, and links shared structure across domains.  The core
+  is not an LLM.
+keywords:
+  - mechanisms
+  - causality
+  - counterfactuals
+  - falsification
+  - scientific discovery
+  - metacognition

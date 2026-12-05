@@ -20,4 +20,4 @@ executable component:
 * :mod:`nia.resources`     - executable RAM/disk/VRAM budgets
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

@@ -56,6 +56,9 @@ python -m benchmarks.profile        # profiling report
 python -m benchmarks.nia_bench      # 11-task NIA-Bench suite
 python -m benchmarks.law_bench      # 5 reference-law tasks
 python -m benchmarks.causal_bench   # 7 Phase 3 causal tasks
+python -m benchmarks.reproduce --check   # functional reproducibility
+python -m benchmarks.release_check --full  # all release gates
+python -m benchmarks.release_check --static-only
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -127,7 +130,11 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `Dockerfile`, `docker-compose.yml`, `Makefile` — container and local
   production entry points.
 - `docs/PRODUCTION.md` — all installation, run, monitoring and recovery
-  commands; `docs/SOURCES.md` — source catalog and how to add a domain.
+  commands; `docs/SOURCES.md` — source catalog and how to add a domain;
+  `docs/REPRODUCIBILITY.md`, `docs/RELEASE_CHECKLIST.md` and
+  `docs/RELEASE_NOTES_v1.0.md` — release evidence and process.
+- `SECURITY.md`, `GOVERNANCE.md`, `CHANGELOG.md`, `CITATION.cff` — trust model,
+  decision process, release history and citation metadata.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets
   plus per-branch `BranchLimit` ceilings.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
@@ -149,6 +156,12 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   p95 ceiling per workload; `--check-performance` fails when one is crossed.
 - `benchmarks/profile.py` — cProfile harness; `benchmarks/PROFILING.md` is the
   committed profiling artefact.
+- `benchmarks/reproduce.py` — reruns the deterministic benchmarks in temporary
+  files, records environment and functional digests, and writes
+  `benchmarks/reproducibility.json`.
+- `benchmarks/release_check.py` — version, placeholder, document, benchmark,
+  reproducibility, test, lint and type release gates; writes
+  `benchmarks/release_report.json`.
 - `benchmarks/nia_bench.py` — 11-task NIA-Bench suite;
   `benchmarks/nia_bench.json` is the committed result artefact.
 - `benchmarks/law_bench.py` — five reference-law tasks;
@@ -320,8 +333,12 @@ logging and bounded journals.  Phase 7.5 adds qualitative mechanisms and
 downward specialization: `QualitativeRelation` signs with falsifying probes,
 qualitative induction and holdout sign tests, `quantify_mechanism` to refit a
 quantitative law, and `MechanismNetwork.specialize` to install a target-domain
-mechanism from a shared principle.  The suite has 372 tests.  The
-observation layer adds `nia/observation/`: allowlisted observations are reduced to bounded evidence,
+mechanism from a shared principle.  Phase 8 adds the 1.0.0 release:
+`SECURITY.md`, `GOVERNANCE.md`, `CHANGELOG.md`, release notes, ADR-0007 and
+ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
+reproducibility/release artefacts and tag-triggered CI.  The suite has 394
+tests.  The observation layer adds `nia/observation/`: allowlisted
+observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
 and reported by `SelfModel`.  Raw data is never archived as knowledge.
@@ -617,6 +634,16 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - NASA POWER production defaults exclude delayed CERES solar products. Rows
   with `-999`/`-999.0` are dropped and counted in dataset metadata; if every
   row is missing, the source fails honestly instead of fabricating data.
+- Remote hosts that are loopback, private, link-local, reserved or multicast
+  are rejected unless `RemotePolicy(allow_private_hosts=True)` is explicit.
+  Do not relax this to make a local test pass; use `HttpClientTransport`
+  directly for a local test server.
+- Functional reproducibility is enforced; wall-clock timings are not.  Never
+  include timing keys in a functional digest or compare timings bitwise across
+  machines.
+- `benchmarks/release_check.py` is the release contract.  Do not tag a release
+  while any gate fails, while `pyproject.toml` and `nia.__version__` disagree,
+  or while a required release document is missing.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -662,6 +689,23 @@ harder dataset where the simple grammar honestly fails the tolerance.
   tolerance. Constants carry the Jacobian-derived `parameter_sd`; do not
   fabricate a covariance. The specialized mechanism points `derived_from` at
   the principle source and sits one level above it.
+
+## Release workflow
+
+1. Bump `pyproject.toml` and `nia.__version__` together.
+2. Update `CHANGELOG.md` and `docs/RELEASE_NOTES_v1.0.md`.
+3. Run `python -m benchmarks.release_check --full`; it must print
+   `release gates passed` and write `release_report.json`.
+4. Run `python -m benchmarks.reproduce --output benchmarks/reproducibility.json`
+   from the release commit and commit the manifest.
+5. Complete `docs/RELEASE_CHECKLIST.md`, including the owner licence decision.
+6. Create and push an annotated tag (`v1.0.0`); CI runs the full release job on
+   `v*` tags and uploads the report.
+7. Install from the tag in a fresh environment and run `python -m nia --domain
+   ideal_gas`.
+
+The licence is an owner decision (ADR-0007).  Do not add a licence, change the
+project to proprietary, or claim redistribution rights without the owner.
 
 ## How to extend
 
@@ -728,6 +772,8 @@ ODE fitting path stays wired and testable.
 | cross-source transfer | `tests/test_crosscheck.py` |
 | bounded observation | `tests/test_observation.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
+| security boundaries | `tests/test_security.py` |
+| release gates | `tests/test_release.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |

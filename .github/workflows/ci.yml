@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -41,3 +42,40 @@ jobs:
 
       - name: Baseline and performance check
         run: python -m benchmarks.run --check --check-performance
+
+      - name: Reproducibility check
+        run: python -m benchmarks.reproduce --check
+
+      - name: Static release gates
+        run: python -m benchmarks.release_check --static-only
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+
+      - name: Full release gates
+        run: python -m benchmarks.release_check --full
+
+      - name: Upload release report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nia-release-report
+          path: |
+            release_report.json
+            benchmarks/reproducibility.json

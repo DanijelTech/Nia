@@ -484,3 +484,23 @@ Ne dokaže:
 - da se vsak mehanizem prenese na vsak vir (crosscheck to izmeri, ne ugiba);
 - da je sistem razumel ves svet; dokazuje le, da je infrastruktura za
   razumevanje živa in merljiva.
+
+## 10. Izdajna vrata
+
+Pred vsako izdajo poženi polna vrata iz čistega okolja:
+
+```bash
+python -m pip install -e ".[test]"
+python -m benchmarks.release_check --full
+python -m benchmarks.reproduce --check
+```
+
+- `benchmarks/release_report.json` vsebuje verzijo, okolje in vsak prehod.
+- `benchmarks/reproducibility.json` vsebuje okolje in funkcionalne digeste.
+- `docs/RELEASE_CHECKLIST.md` je človeški checklist, vključno z oznako
+  `v1.0.0`.
+- CI zažene polna vrata na vsaki oznaki `v*` in naloži poročilo kot artefakt.
+
+**Licenca:** pred formalno distribucijo mora lastnik izbrati licenco in jo
+dodati (ADR-0007).  Do takrat `v1.0.0` označuje kodo za pregled in testiranje,
+ne podeljuje pa pravice do redistribucije.

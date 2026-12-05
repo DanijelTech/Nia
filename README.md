@@ -38,6 +38,29 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.9 Opazovanje sveta | `nia/observation/` (omejeni dokazi, indukcija in ovržba, vprašanja) |
 | 4.10 Kvalitativni mehanizmi | `QualitativeRelation`, `nia/discovery/qualitative.py`, `quantify_mechanism` |
 
+## Izdaja 1.0.0
+
+Prva izdaja je označena v `CHANGELOG.md` in `docs/RELEASE_NOTES_v1.0.md`.
+Izdajna vrata so strojno preverljiva:
+
+```bash
+python -m benchmarks.release_check --full
+python -m benchmarks.reproduce --check
+```
+
+- `benchmarks/release_report.json` beleži vsak prehod (verzija, dokumenti,
+  baseline, NIA-Bench, law, causal, reproducibilnost, pytest, pyflakes, mypy).
+- `benchmarks/reproducibility.json` beleži okolje in funkcionalne digeste
+  (brez strojno odvisnih časov).
+- `docs/REPRODUCIBILITY.md` opisuje deterministične dele in neodvisno ponovitev.
+- `docs/RELEASE_CHECKLIST.md` je človeški izdajni checklist, vključno z
+  oznako `v1.0.0`.
+
+**Licenca:** repozitorij še nima izbrane licence; glej `GOVERNANCE.md` in
+`docs/adr/ADR-0007-license-and-governance.md`.  Do lastnikove odločitve
+`v1.0.0` označuje kodo za pregled in testiranje, ne podeljuje pravice do
+redistribucije.
+
 ## Namestitev
 
 Zahteve: Python 3.11+, NumPy, SciPy. Za razvoj in preverjanje:
@@ -658,7 +681,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 372 testov, vključno s Hypothesis
+python -m pytest -q                  # 394 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

@@ -1,0 +1,94 @@
+# Changelog
+
+Vse pomembne spremembe projekta NIA.  Format sledi načelu "Added / Changed /
+Fixed / Security / Verification"; različice so označene z datumom.
+
+## [1.0.0] - 2026-12-05
+
+Prva izdaja celotne arhitekture: mehanizmi, vzročnost, aktivna falsifikacija,
+metakognicija, avtonomno raziskovanje, medpodročna unifikacija, omejeno
+opazovanje in reproducibilna izdajna vrata.
+
+### Added
+
+- **Večnivojski mehanizmi.** `abstraction_level`, `derived_from`,
+  `explain_from_deeper_principles()`, `build_hierarchy()` in
+  `detect_inconsistencies_across_levels()`.
+- **Izvršljiva falsifikacija.** `generate_falsifying_conditions()` z mejnimi,
+  zunanjimi, parametričnimi, vzročnimi in kvalitativnimi probami;
+  `FalsificationCondition.evaluate()`.
+- **Razumevanje namesto napovedi.** `UnderstandingAssessment`, `SelfModel`,
+  `UnknownDetector`, `novelty_coverage`, razlagalna globina v NIA* in
+  diskont čiste napovedi.
+- **Agenda in izvajalec.** `deepen_mechanism`, `seek_deeper_principle`,
+  `cross_domain_unification`, `metacognitive_gap` in `quantify_mechanism`;
+  prediction-only kazen; registracija skupnih principov.
+- **Kvalitativni mehanizmi.** `QualitativeRelation` z znaki `+`, `-`, `0`, `?`;
+  `nia/discovery/qualitative.py`; holdout preverjanje znakov; kvantifikacija v
+  zakon z zavrnitvijo prešibkega fita (`R² < 0.5`).
+- **Izpeljava navzdol.** `MechanismNetwork.specialize()` z `parameter_sd` iz
+  Jacobiana in `SharedPrinciple.target_expression()`.
+- **Omejeno opazovanje.** `nia/observation/` z allowlistanimi viri, omejenimi
+  dokazi, indukcijo/ovržbo, `observation_gap` in per-virom izolacijo napak.
+- **Pomnilnik.** `summarize_and_forget()`, `ForgettingPolicy`,
+  `ForgettingReport`, prevezava provenance, stiskanje kvalitativnih
+  mehanizmov in promocija, ki zahteva razumevalno podporo.
+- **Kontinuirani tok.** `ContinuousResearcher` v produkcijski poti,
+  metakognitivni zapis na cikel in korak, hipoteze/zavrnitve/falsifikacijske
+  probe, naslednje vprašanje z razlogom, omejen dnevnik.
+- **Viri.** `BranchLimit` za raziskovalne veje, dejanski čas koraka, queue
+  hygiene in omejeno polnjenje agende.
+- **Izdajna infrastruktura.** `SECURITY.md`, `GOVERNANCE.md`,
+  `docs/REPRODUCIBILITY.md`, `docs/RELEASE_CHECKLIST.md`,
+  `docs/RELEASE_NOTES_v1.0.md`, ADR-0007, ADR-0008,
+  `benchmarks/reproduce.py` in `benchmarks/release_check.py`.
+
+### Changed
+
+- Verzija paketa in `pyproject.toml` sta `1.0.0`.
+- Baseline je regeneriran zaradi novih uteži NIA* in kvalitativnega signala.
+- NASA POWER produkcijski nabor parametrov izključuje zamudne CERES solarne
+  produkte; vrstice z `-999` se zavržejo in preštejejo.
+- Agenda je edini vir razporejenih raziskovalnih vprašanj; observation
+  predloge samo beleži.
+- `evaluate_model()` zahteva `support_sources`; `ObjectiveTerms` zahteva
+  `explanatory_depth`.
+
+### Fixed
+
+- `ContinuousResearcher` je zdaj dejansko uporabljen v `nia.supervise`;
+  podvojeni observer je odstranjen.
+- `VerboseJournal` je omejen (`max_records`), da sedemdnevni zagon ne raste
+  neomejeno.
+- `BranchLimit.max_seconds` se zaračuna iz dejanskega časa koraka.
+- Zastarele queued naloge se počistijo v enem `queue_hygiene` koraku.
+- Proti-dokazi imajo stabilen task id in ne ustvarjajo nove naloge vsak cikel.
+- Zasebni/loopback gostitelji so privzeto zavrnjeni (SSRF guard).
+
+### Security
+
+- Allowlist, HTTPS, brez preusmeritev/poverilnic/fragmentov/neprivzetih vrat.
+- Zavrnitev zasebnih, loopback, link-local, rezerviranih in multicast
+  gostiteljev brez eksplicitnega `allow_private_hosts=True`.
+- Parameterizirani SQL, JSON-only serializacija, validacija izraznih
+  operatorjev, privzeto zavrnjene zunanje akcije, kill switch in proračuni.
+- `tests/test_security.py` pokriva te meje.
+
+### Verification
+
+- 372 testov, pyflakes in `mypy --strict` (92 datotek).
+- Baseline in performance check.
+- NIA-Bench 11/11, law bench 5/5, causal bench 7/7.
+- Realni 1-minutni NASA POWER zagon z opazovanjem: 10 mehanizmov, 0 napak,
+  0 cancelled.
+- Realni airfoil zagon: kvalitativna indukcija in pošteno zavrnjena
+  kvantifikacija (`R²=0.093`).
+
+### Known limitations
+
+- Licence še ni izbrana; glej ADR-0007.  Brez licence ni dovoljenja za
+  redistribucijo.
+- Simbolična gramatika, PC/ICP in linearni SCM ostajajo omejeni, kot je
+  opisano v `README.md`.
+- Observation layer ne brska po spletu in ne hrani surovih podatkov.
+- Sedemdnevni produkcijski zagon na resničnem okolju še ni validiran v celoti.

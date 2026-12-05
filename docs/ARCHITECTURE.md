@@ -624,6 +624,28 @@ revision.  The observation layer uses the qualitative path when quantitative
 induction fails, so an unexplained phenomenon becomes a falsifiable qualitative
 hypothesis instead of a silent archive entry.
 
+### 3.22 Release, security and reproducibility
+
+`SECURITY.md` defines the trust model: data files, remote bodies, manifests and
+serialized mechanisms are untrusted; the local operator, Python runtime and
+installed NumPy/SciPy are trusted.  The core contains no `eval`, `exec`,
+`pickle`, `subprocess` or shell execution.  `RemotePolicy` rejects private,
+loopback, link-local, reserved and multicast hosts unless
+`allow_private_hosts=True` is explicit, in addition to the HTTPS, redirect,
+credential, port, size and content-type controls.  SQL is parameterized and
+expressions deserialize through a validated operator set.
+
+`benchmarks/reproduce.py` separates functional reproducibility from timing:
+it reruns the deterministic benchmark modules in temporary files, compares the
+baseline through `compare_reports`, records the environment and writes
+`benchmarks/reproducibility.json`.  `benchmarks/release_check.py` is the
+release contract: version consistency, no placeholders, required documents,
+baseline/performance, NIA-Bench, law bench, causal bench, reproducibility and
+(with `--full`) pytest, pyflakes and `mypy --strict`.  A `v*` tag triggers the
+full release job in CI and uploads the report.  `GOVERNANCE.md` and ADR-0007
+record the owner licence decision, which remains blocking for formal
+distribution.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
