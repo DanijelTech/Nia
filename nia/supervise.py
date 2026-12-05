@@ -112,7 +112,6 @@ def _build_sources(names: list[str], latitude: float, longitude: float,
                 parameters=(
                     "T2M", "T2M_MAX", "T2M_MIN", "T2MDEW", "T2MWET",
                     "RH2M", "QV2M", "PS", "WS2M", "WS10M", "WS50M",
-                    "ALLSKY_SFC_SW_DWN", "CLRSKY_SFC_SW_DWN",
                     "PRECTOTCORR"),
                 target="T2M"))
         elif name == "open_meteo":

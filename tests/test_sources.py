@@ -110,6 +110,7 @@ def test_nasa_power_source_declares_units_bounds_and_layout():
     assert source.layout is not None
     assert source.layout.header_marker == "-END HEADER-"
     assert "-999" in source.layout.missing_values
+    assert source.layout.skip_missing_rows
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(source.url).query)
     assert query["parameters"] == ["T2M,RH2M,WS10M,ALLSKY_SFC_SW_DWN"]
     assert query["start"] == ["20240101"]

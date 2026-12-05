@@ -278,7 +278,10 @@ engine.  It never uses a ground-truth mechanism to fit.
 - **Allowlisted sources** (`sources.py`): a `RemoteSource` declares its URL,
   schema, units, licence, citation and `CsvLayout`; `SourceRegistry` derives the
   host allowlist from those declarations and rejects a source without a licence
-  or citation.  `nasa_power_daily_source` builds a NASA POWER daily point source
+  or citation.  NASA POWER rows with the `-999` sentinel are dropped and
+  counted in dataset metadata, never parsed; the production parameter set
+  excludes delayed CERES solar products.  `nasa_power_daily_source` builds a
+  NASA POWER daily point source
   with the units and bounds published by the API.
 - **Pipeline** (`pipeline.py`): observe → validate → split → discover →
   select → falsify → calibrate → evaluate.  Selection uses BIC on the training
@@ -593,8 +596,11 @@ induced mechanism is installed only when holdout falsification passes; a
 failure is recorded as an `observation_gap` in tier 3, which `SelfModel`
 reports as `unexplained_observation`.  A successful induction yields a
 `derive_predictions` question.  `ObservationBatch` isolates one failing source
-from the others, and the continuous researcher enqueues the returned questions
-and logs every finding.  There is no browser, crawler or HTML path.
+from the others.  The continuous researcher logs every finding and the
+questions the observation suggests, but the agenda remains the single
+authority that fills the scheduler queue; contradictions surface through the
+mechanism's counter-evidence and the self model.  There is no browser, crawler
+or HTML path.
 
 ### 3.21 Qualitative mechanisms, quantification and downward specialization
 

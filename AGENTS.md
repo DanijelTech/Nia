@@ -320,7 +320,7 @@ logging and bounded journals.  Phase 7.5 adds qualitative mechanisms and
 downward specialization: `QualitativeRelation` signs with falsifying probes,
 qualitative induction and holdout sign tests, `quantify_mechanism` to refit a
 quantitative law, and `MechanismNetwork.specialize` to install a target-domain
-mechanism from a shared principle.  The suite has 370 tests.  The
+mechanism from a shared principle.  The suite has 372 tests.  The
 observation layer adds `nia/observation/`: allowlisted observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -608,6 +608,15 @@ harder dataset where the simple grammar honestly fails the tolerance.
   An exhausted branch is marked blocked with the formal reason; call
   `release_branch()` only when a deliberate new budget is granted. Do not
   silently reset a branch inside the scheduler.
+- `ResearchScheduler` cancels stale queued questions in one `queue_hygiene`
+  step per cycle and caps agenda enqueue at `max_steps` by default. The agenda
+  is the only source of queued research questions; observation findings are
+  logged, not enqueued. Keep question `details` stable for a persistent state
+  (for example `{"counter_evidence": True}`), otherwise a changing list creates
+  a new task id every cycle.
+- NASA POWER production defaults exclude delayed CERES solar products. Rows
+  with `-999`/`-999.0` are dropped and counted in dataset metadata; if every
+  row is missing, the source fails honestly instead of fabricating data.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -635,8 +644,10 @@ harder dataset where the simple grammar honestly fails the tolerance.
   failed induction is stored as `observation_gap` (tier 3), which `SelfModel`
   reports as `unexplained_observation`; do not install an unverified law.
 - `ObservationBatch` must isolate a failing source and continue with the rest.
-  `ContinuousResearcher` logs every finding and enqueues the returned
-  questions; `--observe-every 0` disables observation.
+  `ContinuousResearcher` logs every finding and the suggested questions, but
+  does not enqueue them: the agenda is the single scheduler authority.
+  Contradictions surface through the mechanism's counter-evidence and the
+  self model. `--observe-every 0` disables observation.
 - `QualitativeRelation` signs are marginal monotone associations, not
   identified causal effects. A non-`?` sign must have a matching causal edge;
   `validate()` rejects duplicates and missing edges. Do not present a

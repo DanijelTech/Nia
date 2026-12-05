@@ -313,7 +313,7 @@ def nasa_power_daily_source(
     start: str,
     end: str,
     parameters: tuple[str, ...] = (
-        "T2M", "RH2M", "WS10M", "ALLSKY_SFC_SW_DWN"),
+        "T2M", "RH2M", "WS10M", "PRECTOTCORR"),
     target: str = "T2M",
 ) -> RemoteSource:
     """Build a NASA POWER daily point source with declared units and bounds."""
@@ -381,7 +381,8 @@ def nasa_power_daily_source(
         citation=schema.citation,
         layout=CsvLayout(
             header_marker="-END HEADER-",
-            missing_values=frozenset({"-999", "-999.0", "-999.00"})),
+            missing_values=frozenset({"-999", "-999.0", "-999.00"}),
+            skip_missing_rows=True),
         description=(
             f"NASA POWER daily point at lat={latitude:g}, lon={longitude:g}, "
             f"{start}..{end}"),

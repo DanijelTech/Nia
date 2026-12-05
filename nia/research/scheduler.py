@@ -84,9 +84,12 @@ class ResearchScheduler:
         stop_requested: Callable[[], bool] | None = None,
         resolver: AdapterResolver | None = None,
         evidence_max_age_seconds: float | None = None,
+        max_agenda_questions: int | None = None,
     ) -> None:
         if max_steps < 0:
             raise ValueError("max_steps must be non-negative")
+        if max_agenda_questions is not None and max_agenda_questions < 1:
+            raise ValueError("max_agenda_questions must be positive")
         if max_seconds <= 0.0:
             raise ValueError("max_seconds must be positive")
         self.network = network
@@ -98,6 +101,9 @@ class ResearchScheduler:
         self.approval = approval or DenyExternalActions()
         self.max_steps = max_steps
         self.max_seconds = max_seconds
+        self.max_agenda_questions = (max(1, max_steps)
+                                     if max_agenda_questions is None
+                                     else max_agenda_questions)
         self.stop_requested = stop_requested or (lambda: False)
         self.agenda = ResearchAgenda(
             network, consistency, memory=memory,
@@ -115,7 +121,7 @@ class ResearchScheduler:
 
     def _enqueue_agenda(self) -> int:
         added = 0
-        for question in self.agenda.questions():
+        for question in self.agenda.questions()[:self.max_agenda_questions]:
             if self.journal.enqueue(question):
                 added += 1
         return added
@@ -143,6 +149,36 @@ class ResearchScheduler:
     def _current_question_ids(self) -> set[str]:
         return {task_id_for_question(question) for question in self.agenda.questions()}
 
+    def _cancel_stale_queued(self) -> tuple[int, list[dict[str, Any]]]:
+        """Cancel every queued question that is no longer in the agenda."""
+        current = self._current_question_ids()
+        cancelled: list[dict[str, Any]] = []
+        for item in self.journal.queue_items({"queued"}):
+            task_id = item["task_id"]
+            if task_id in current:
+                continue
+            question = ResearchQuestion.from_dict(item["question"])
+            self.journal.set_queue_state(
+                task_id, "cancelled", "question is no longer in the agenda")
+            self.journal.record(
+                "queue", task_id, question.target, "cancelled",
+                "question is no longer in the agenda", question.to_dict())
+            cancelled.append({
+                "task_id": task_id, "kind": question.kind,
+                "target": question.target})
+        if len(cancelled) <= 1:
+            steps = [{**item, "status": "cancelled",
+                      "summary": "question is no longer in the agenda"}
+                     for item in cancelled]
+        elif cancelled:
+            steps = [{
+                "task_id": "queue_hygiene", "kind": "queue", "target": None,
+                "status": "cancelled",
+                "summary": f"cancelled {len(cancelled)} stale queued question(s)"}]
+        else:
+            steps = []
+        return len(cancelled), steps
+
     def run(self, max_steps: int | None = None,
             max_seconds: float | None = None) -> SchedulerResult:
         limit = self.max_steps if max_steps is None else max_steps
@@ -153,8 +189,9 @@ class ResearchScheduler:
             raise ValueError("max_seconds must be positive")
         started_at = time.monotonic()
         recovered = self._recover()
-        steps: list[dict[str, Any]] = []
-        completed = blocked = needs_review = cancelled = 0
+        cancelled, stale_steps = self._cancel_stale_queued()
+        steps: list[dict[str, Any]] = list(stale_steps)
+        completed = blocked = needs_review = 0
         reason = "max_steps"
         for _ in range(limit):
             if self.stop_requested():

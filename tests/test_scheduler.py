@@ -1,3 +1,4 @@
+import pytest
 import json
 
 import numpy as np
@@ -219,3 +220,41 @@ def test_scheduler_blocks_a_branch_when_its_budget_is_exhausted(tmp_path):
     assert any("exhausted its budget" in step["summary"]
                for step in result.steps)
     assert governor.branch_usage(gas.id)["steps"] == 1
+
+
+def test_stale_queue_is_drained_in_one_summary_step(tmp_path):
+    gas = _gas()
+    network = _network_with(gas)
+    memory = MemoryStore()
+    memory.put_mechanism(gas, tier=1)
+    journal = ResearchJournal(tmp_path / "journal.db")
+    for index in range(3):
+        journal.enqueue(ResearchQuestion(
+            "gather_evidence", gas.id, 1.0, f"stale {index}",
+            {"index": index}))
+    gas.evidence_ids.append("ev_now_present")
+    scheduler = ResearchScheduler(
+        network, memory, SimulationAdapter(IdealGasDomain()), journal,
+        max_steps=0, rng=np.random.default_rng(0))
+    result = scheduler.run()
+    assert result.cancelled == 3
+    assert len(result.steps) == 1
+    assert result.steps[0]["task_id"] == "queue_hygiene"
+    assert "3 stale" in result.steps[0]["summary"]
+
+
+def test_agenda_enqueue_is_capped(tmp_path):
+    gas = _gas()
+    network = _network_with(gas)
+    memory = MemoryStore()
+    memory.put_mechanism(gas, tier=1)
+    journal = ResearchJournal(tmp_path / "journal.db")
+    scheduler = ResearchScheduler(
+        network, memory, SimulationAdapter(IdealGasDomain()), journal,
+        max_steps=1, max_agenda_questions=1,
+        rng=np.random.default_rng(0))
+    scheduler._enqueue_agenda()
+    assert journal.queue_stats().get("queued", 0) <= 1
+    with pytest.raises(ValueError):
+        ResearchScheduler(
+            network, memory, None, journal, max_agenda_questions=0)

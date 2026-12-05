@@ -422,7 +422,9 @@ uporabljajo referenčne resnice; shema, enote, meje in izvor so eksplicitni.
   metapodatkovno preambulo, komentarje in oznake manjkajočih vrednosti (npr.
   `-999`), ki jih oddajajo resnični znanstveni API-ji.
   `nasa_power_daily_source` zgradi dnevni vir NASA POWER z objavljenimi
-  enotami in mejami.
+  enotami in mejami. Privzete produkcijske meritve ne vključujejo zamudnih
+  CERES solarnih produktov; vrstice z oznako `-999` se zavržejo in preštejejo
+  v `Dataset.metadata`, ne pa tiho interpretirajo.
 - **Podatkovni krog** (`pipeline.py`): observe → validate → split → discover
   → select → falsify → calibrate → evaluate. Ker ni referenčne resnice,
   poroča samo razpoložljive člene (napoved, negotovost, kompleksnost,
@@ -447,8 +449,9 @@ polno statistiko), nato pa:
    falsifikacija na holdoutu) in mehanizem vstavi le, če falsifikacija uspe;
    sicer zabeleži `observation_gap`, ki ga `SelfModel` prikaže kot
    `unexplained_observation`;
-4. vrne konkretna `ResearchQuestion` (popravek, dokaz, izpeljava napovedi), ki
-   jih continuous tok vstavi v čakalno vrsto.
+4. vrne konkretna `ResearchQuestion` (popravek, dokaz, izpeljava napovedi);
+   continuous tok jih zabeleži, čakalno vrsto pa polni agenda, ki je edini
+   vir razporejenih nalog.
 
 Vgrajeni viri in manifesti ostajajo edini vhod; ni brskalnika, crawlerja ali
 branja proze. `ObservationBatch` izolira napako enega vira, da ostali naprej
@@ -655,7 +658,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 370 testov, vključno s Hypothesis
+python -m pytest -q                  # 372 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

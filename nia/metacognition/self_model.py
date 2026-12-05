@@ -53,6 +53,13 @@ class SelfModel:
                     "kind": "no_predictions",
                     "target": mechanism.id,
                     "reason": "mechanism has no falsifiable predictions"})
+            if mechanism.counter_evidence:
+                conflicts.append({
+                    "kind": "counter_evidence",
+                    "target": mechanism.id,
+                    "reason": (
+                        f"{len(mechanism.counter_evidence)} counter-evidence "
+                        "item(s) contradict the mechanism")})
             refuted = [prediction for prediction in mechanism.predictions
                        if prediction.status == "refuted"]
             if refuted:

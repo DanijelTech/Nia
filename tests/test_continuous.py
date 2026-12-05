@@ -160,5 +160,5 @@ def test_continuous_researcher_runs_observation_and_enqueues_questions():
     assert "observation/contradicts" in text
     assert "question/observation" in text
     assert result.observation_findings == 2
-    assert scheduler.journal.queue_stats().get("queued", 0) >= 1
+    assert scheduler.journal.queue_stats().get("queued", 0) == 0
     scheduler.journal.close()

@@ -304,24 +304,7 @@ class ContinuousResearcher:
                     "observation", finding.kind,
                     finding.mechanism_id or report.source.name,
                     finding.summary, finding=finding.to_dict())
-        journal = getattr(self.scheduler, "journal", None)
-        agenda = getattr(self.scheduler, "agenda", None)
-        agenda_pairs: set[tuple[str, str]] = set()
-        if agenda is not None:
-            try:
-                agenda_pairs = {(question.kind, question.target)
-                                for question in agenda.questions()}
-            except Exception:
-                agenda_pairs = set()
         for question in batch.questions:
-            if (question.kind, question.target) in agenda_pairs:
-                self.verbose.record(
-                    "question", "observation_deferred", question.target,
-                    "the agenda already covers this question",
-                    question=question.to_dict())
-                continue
-            if journal is not None:
-                journal.enqueue(question)
             self.verbose.record(
                 "question", "observation", question.target,
                 question.rationale, question=question.to_dict())

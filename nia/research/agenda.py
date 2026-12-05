@@ -137,6 +137,12 @@ class ResearchAgenda:
                         f"evidence for {mechanism.id!r} is older than "
                         f"{self.evidence_max_age_seconds:g} seconds.{suffix}",
                         {"stale_bucket": bucket}))
+            if mechanism.counter_evidence:
+                questions.append(ResearchQuestion(
+                    "repair", mechanism.id, 1.0,
+                    f"mechanism {mechanism.id!r} has counter-evidence and "
+                    "must be repaired or restricted",
+                    {"counter_evidence": True}))
             refuted = [p.statement for p in mechanism.predictions if p.status == "refuted"]
             if refuted:
                 questions.append(ResearchQuestion(
