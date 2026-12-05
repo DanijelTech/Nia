@@ -855,6 +855,30 @@ A prose reader may be added only as a non-core sensor that returns claims for
 falsification.  It must not become the reasoning core, and web text must never
 be executed or treated as instructions.
 
+### 3.31 Persistent domain research
+
+`nia/domain/` connects open-web observation to mechanism construction.
+`DomainSession` records the domain name, mode (`domain_only` or `general`),
+seed URLs, mechanisms, open questions, gaps and cross-domain links;
+`DomainStore` persists it as a `domain_session` item in tier 2.
+
+`ClaimTableBuilder` extracts numeric HTML tables, preserves headers/units and
+requires at least two numeric columns and enough rows.  `MechanismInducer`
+fits multiple competing parametric laws per table, adds validity ranges and
+predictions, and marks every result as a web-derived candidate.  A table that
+cannot produce a valid, falsifiable mechanism is skipped.
+
+`ExperimentProposer` proposes validity probes, mental/counterfactual
+questions, structural discrimination points and measurements.  `PrincipleBuilder`
+looks for shared structure and exact expression alignment across sessions and
+records cross-domain links.  `OpenDomainSession` runs bounded scheduler cycles,
+appends proposals, audits the hierarchy and saves the session.
+
+Web-only mechanisms are not promoted to core without an independent source or
+measurement; `promote_supported` requires understanding support and the
+induced mechanisms carry an explicit limitation.  The CLI exposes
+`--enter-domain`, `--resume-domain` and `--domain-status`.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

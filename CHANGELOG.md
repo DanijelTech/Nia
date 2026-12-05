@@ -69,6 +69,10 @@ Fixed / Security / Verification"; različice so označene z datumom.
   prepovedani.
 - Web observer cache (`cache_seconds`, privzeto 300), da 7-dnevni tok ne
   ponavlja istih prevzemov vsak cikel.
+- **Faza 17 — domenske seje.** `nia/domain/` z `DomainSession`/`DomainStore`,
+  `ClaimTableBuilder`/`MechanismInducer`, `ExperimentProposer`,
+  `PrincipleBuilder` in `OpenDomainSession`; CLI `--enter-domain`,
+  `--resume-domain`, `--domain-status`. Web-only mehanizmi ostanejo kandidati.
 
 ### Fixed
 

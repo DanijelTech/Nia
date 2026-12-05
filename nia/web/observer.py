@@ -105,7 +105,7 @@ class WebObserver:
             for header in table.headers:
                 if not header:
                     continue
-                quantity_id = f"quantity:{page.url}:{header}"
+                quantity_id = f"quantity:{page.url}:{index}:{header}"
                 graph.add_node(Concept(
                     quantity_id, header, "quantity", source=page.url,
                     metadata={"table_index": index,

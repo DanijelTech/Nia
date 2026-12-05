@@ -69,6 +69,11 @@ python -m nia --continuous --verbose --journal nia_journal.sqlite
 python -m nia --status --memory nia_memory.sqlite --journal nia_journal.sqlite
 python -m nia --explain P --memory nia_memory.sqlite --at T=300 --at V=1
 python -m nia.web --seed https://example.org/ --max-pages 5 --max-depth 1
+python -m nia --enter-domain "phase transitions" \
+  --seed https://en.wikipedia.org/wiki/Phase_transition \
+  --mode domain-only --continuous
+python -m nia --resume-domain phase_transitions_2026-12-05 --continuous
+python -m nia --domain-status phase_transitions_2026-12-05
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -353,7 +358,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 475 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 481 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -734,6 +739,18 @@ harder dataset where the simple grammar honestly fails the tolerance.
   when the best candidate beats the seed on a plain evaluation.
 - `falsify_aggressively` and `aggressively_falsify` are aliases for the same
   executor handler; keep both accepted so older journals and new callers work.
+- `MechanismInducer` must produce validity conditions and predictions; a
+  table with fewer than two numeric columns is not a mechanism.  Web-derived
+  mechanisms stay candidates until an independent source or measurement
+  supports them.
+- `DomainSession` is persisted as `domain_session` in tier 2.  Do not store
+  raw web tables or HTML in the session; only mechanisms, questions, gaps and
+  links.
+- `--enter-domain` requires `--seed` URLs; `--resume-domain` loads the saved
+  session.  `--mode general` permits cross-domain links; `domain-only` keeps
+  the session scoped.
+- `PrincipleBuilder` requires shared structure and exact expression alignment;
+  surface similarity is not a principle.
 - NIA* weights are understanding-dominant (prediction 0.4, causal/intervention/
   inconsistency 1.8, transfer 1.5, depth 1.5, discount 0.6).  The baseline was
   regenerated; do not compare against the old baseline.
@@ -874,6 +891,20 @@ a non-core sensor, never as the reasoning core.  Continuous mode accepts
 `--web-seed`, `--web-observe-every`, `--web-max-pages`, `--web-depth`,
 `--web-cross-site` and `--web-request-delay`.
 
+## Domain research workflow
+
+`nia/domain/` turns open-web observation into persistent domain research.
+`DomainSession` stores name, mode, seeds, mechanisms, questions, gaps and
+cross-domain links; `DomainStore` persists it in `MemoryStore`.
+`ClaimTableBuilder` extracts numeric web tables with units;
+`MechanismInducer` fits multiple competing mechanisms, adds validity ranges and
+predictions, and marks them as web-derived candidates.
+`ExperimentProposer` proposes validity probes, mental experiments, structural
+discriminations and measurements.  `PrincipleBuilder` finds shared principles
+across sessions.  `OpenDomainSession` runs bounded domain cycles and saves
+state.  Web-only mechanisms are not promoted to core without independent
+measurement/support.
+
 ## Continuous observability and gap closure
 
 `ContinuousResearcher` logs the cycle plan (top question and rationale), every
@@ -982,6 +1013,7 @@ ODE fitting path stays wired and testable.
 | understanding benchmark | `tests/test_understanding_bench.py` |
 | CLI status/explain | `tests/test_cli.py` |
 | open-world web observer | `tests/test_web.py` |
+| domain sessions/induction | `tests/test_domain.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |

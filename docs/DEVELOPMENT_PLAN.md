@@ -787,6 +787,32 @@ opazovati odprti svet in svoje trditve preverjati.
 
 **Odvisnosti:** Faza 12, Faza 15.
 
+### Faza 17 — Domenske seje in indukcija iz sveta (prvi increment izveden)
+
+**Status:** prvi increment izveden. `nia/domain/` vsebuje trajne seje,
+indukcijo iz web tabel, predlaganje poskusov, principe in CLI.
+
+**Cilj:** iz odprtega sveta zgraditi domensko razumevanje, ki se ohrani med
+zagoni in se poveže z drugimi domenami.
+
+**Dobavnine:**
+- `DomainSession`/`DomainStore` s shranjevanjem, nalaganjem in resume.
+- `ClaimTableBuilder` in `MechanismInducer` z validacijo, napovedmi in
+  omejitvijo “web-derived candidate”.
+- `ExperimentProposer` za mejne probe, miselne eksperimente, diskriminacijo
+  in meritve.
+- `PrincipleBuilder` za meddomenske principe in povezave.
+- `OpenDomainSession` z omejenim ciklom, hierarchy auditom in shranjevanjem.
+- CLI `--enter-domain`, `--resume-domain`, `--domain-status`.
+
+**Izhodni pogoj:**
+- seja se shrani in nadaljuje;
+- vsak induciran mehanizem ima pogoje veljavnosti in napovedi;
+- web-only mehanizem se ne promovira brez neodvisne podpore;
+- meddomenski princip zahteva skupno strukturo in poravnavo.
+
+**Odvisnosti:** Faza 13, Faza 16.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

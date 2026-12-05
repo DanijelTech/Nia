@@ -255,6 +255,10 @@ def main(argv: list[str] | None = None) -> int:
     if "--explain" in argv:
         index = argv.index("--explain")
         return _explain_main(argv[index + 1:])
+    if any(flag in argv for flag in
+           ("--enter-domain", "--resume-domain", "--domain-status")):
+        from .domain.cli import main as domain_main
+        return domain_main(argv)
     parser = argparse.ArgumentParser(prog="nia", description="Run the NIA closed research loop.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--domain", choices=["ideal_gas", "electrical", "pendulum"],

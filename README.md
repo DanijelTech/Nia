@@ -743,6 +743,41 @@ python -m nia --continuous --allow-external --web-seed https://example.org/ \
 To je prvi realni stik s svetom: NIA vidi več, a mora vse ovreči in povezati.
 Sintetični benchmarki ostajajo le unit testi.
 
+### Domenske seje: od odprtega sveta do mehanizmov
+
+Faza 17 doda `nia/domain/` — trajne raziskovalne seje po domenah:
+
+```bash
+python -m nia --enter-domain "phase transitions" \
+  --seed https://en.wikipedia.org/wiki/Phase_transition \
+  --mode domain-only --continuous
+
+python -m nia --enter-domain "fluid dynamics" \
+  --seed https://en.wikipedia.org/wiki/Fluid_dynamics \
+  --mode general --continuous
+
+python -m nia --resume-domain phase_transitions_2026-12-05 --continuous
+python -m nia --domain-status phase_transitions_2026-12-05
+```
+
+- `DomainSession` — ime, način (`domain-only`/`general`), seed URL-ji,
+  mehanizmi, odprta vprašanja, vrzeli in meddomenske povezave.
+- `DomainStore` — shranjevanje v `MemoryStore`, nalaganje in nadaljevanje.
+- `ClaimTableBuilder` — iz HTML/JSON-LD tabel zgradi numerične tabele z
+  enotami iz glav.
+- `MechanismInducer` — iz vsake tabele inducira **več konkurenčnih
+  mehanizmov** z validacijskimi mejami, napovedmi in omejitvijo
+  “web-derived candidate”.
+- `ExperimentProposer` — predlaga mejne probe, miselne eksperimente,
+  strukturne diskriminacije in meritve.
+- `PrincipleBuilder` — išče skupne principe med domenami in zabeleži
+  meddomenske povezave.
+- `OpenDomainSession` — požene omejen domenski krog, zabeleži predloge in
+  shrani stanje.
+
+Web-only mehanizem se **ne promovira** v core brez neodvisnega vira ali
+meritve. To je vgrajeno v `promote_supported` in preverjeno s testom.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -947,7 +982,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 475 testov, vključno s Hypothesis
+python -m pytest -q                  # 481 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
