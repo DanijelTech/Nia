@@ -65,11 +65,11 @@ exploit details before users can upgrade.
 
 ## Licence status
 
-The repository currently has **no licence file**.  In the absence of a licence,
-default copyright applies and no permission to redistribute is granted.  The
-owner must choose and add a licence before a formal distribution.  The options
-and recommendation are recorded in
-`docs/adr/ADR-0007-license-and-governance.md` (status: proposed).
+The project is licensed under **GPL-3.0-only**.  The full text is in `LICENSE`,
+the copyright and GPL notice are in `NOTICE`, and the decision is recorded in
+`docs/adr/ADR-0007-license-and-governance.md` (status: accepted).  GPL-3.0 is a
+distribution copyleft; it does not include the AGPL network-use clause.  A
+different licence requires a new ADR and owner approval.
 
 ## Conduct and conflict of interest
 

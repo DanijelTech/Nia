@@ -1,15 +1,14 @@
 # ADR-0007: Licence and governance for NIA 1.0
 
-**Status:** proposed - owner decision required
+**Status:** accepted
 **Date:** 2026-12-05
 **Deciders:** repository owner
 
 ## Context
 
-NIA is a public repository with no licence file.  In the absence of a licence,
-default copyright applies: the code is visible, but no permission is granted to
-use, modify or redistribute it.  Phase 8 requires an explicit licence and a
-governance model before a formal distribution.
+NIA is a public repository.  Phase 8 requires an explicit licence and a
+governance model before a formal distribution.  The owner chose a copyleft
+licence to keep derivative versions of the mechanism engine open.
 
 The project depends only on NumPy and SciPy at runtime (PyArrow is optional).
 It is intended as a scientific reasoning engine, not as a hosted service, and
@@ -29,31 +28,38 @@ the vision and to governance, not to the licence text.
 4. **Proprietary or dual licence** - owner-controlled terms, potentially with a
    commercial licence.  Maximum control, minimum external contribution.
 
-## Recommendation
+## Recommendation (historical)
 
-Apache-2.0 is recommended because it is permissive for scientific and
-commercial use and includes an explicit patent grant.  The governance rules in
-`GOVERNANCE.md` already protect the vision independently of the licence.
+Apache-2.0 was recommended for permissive scientific and commercial use with an
+explicit patent grant.  The owner chose GPL-3.0 instead to require reciprocity
+for derivative distributions.  The recommendation is kept here for history; it
+does not override the decision.
 
 ## Decision
 
-No licence is chosen by this ADR.  The decision belongs to the repository
-owner, who must:
+The project is licensed under **GNU General Public License, version 3 only**
+(`GPL-3.0-only`).
 
-1. choose one of the options above (or another OSI-approved licence),
-2. add the full `LICENSE` text,
-3. add the licence to `pyproject.toml`,
-4. update this ADR to `accepted` with the chosen option.
+- The full license text is in `LICENSE` (official GPL-3.0 text, 29 June 2007).
+- The project copyright and GPL notice are in `NOTICE`.
+- `pyproject.toml` declares `license = { text = "GPL-3.0-only" }` and the GPLv3
+  classifier.
+- The SPDX identifier is `GPL-3.0-only`.
 
-Until then, a `v1.0.0` tag may identify a code snapshot for testing and review,
-but it is **not** a grant of distribution rights.
+GPL-3.0 is a distribution copyleft: if you distribute a modified version, you
+must provide the corresponding source under GPL-3.0.  It does **not** contain
+the AGPL network-use clause; running an unmodified or modified copy as a
+network service is not by itself distribution under GPL-3.0.  If network-use
+reciprocity is required later, that is a new ADR (AGPL-3.0).
 
 ## Consequences
 
-- Positive: no accidental licensing is made on the owner's behalf; the release
-  can proceed technically while the legal decision stays explicit.
-- Negative: without a licence, external contribution and redistribution are
-  legally restricted; the release checklist keeps this as a blocking owner
-  decision for formal distribution.
+- Positive: derivative distributions stay open; the mechanism engine cannot be
+  turned into a closed memorisation or prediction-only product without
+  releasing the corresponding source.
+- Negative: GPL-3.0 is incompatible with closed proprietary embedding; some
+  commercial adopters will require a separate licence from the owner.
 - Neutral: the governance model in `GOVERNANCE.md` is independent of the
-  licence choice and can be adopted immediately.
+  licence and remains in force.
+- The copyright holder is written as "NIA contributors" in `NOTICE`; the owner
+  may replace it with a legal name without changing the licence.

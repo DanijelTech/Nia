@@ -56,10 +56,10 @@ python -m benchmarks.reproduce --check
 - `docs/RELEASE_CHECKLIST.md` je človeški izdajni checklist, vključno z
   oznako `v1.0.0`.
 
-**Licenca:** repozitorij še nima izbrane licence; glej `GOVERNANCE.md` in
-`docs/adr/ADR-0007-license-and-governance.md`.  Do lastnikove odločitve
-`v1.0.0` označuje kodo za pregled in testiranje, ne podeljuje pravice do
-redistribucije.
+**Licenca:** **GPL-3.0-only**.  Polno besedilo je v `LICENSE`, obvestilo o
+avtorskih pravicah in GPL pogojih pa v `NOTICE`.  Odločitev je zapisana v
+`docs/adr/ADR-0007-license-and-governance.md` (sprejeto).  GPL-3.0 je
+distribucijski copyleft; ne vsebuje AGPL klavzule o omrežni uporabi.
 
 ## Namestitev
 
@@ -719,6 +719,20 @@ poročilo deterministično ter JSON-varno. Faza 2 je pokrita s
 
 Razvojni plan je v `docs/DEVELOPMENT_PLAN.md`: faze 0–8, delovni tokovi,
 merljivi izhodni pogoji, backlog s prioritetami, tveganja in prvi sprint.
+
+## Licenca
+
+NIA je izdan pod **GNU General Public License, različica 3 only**
+(`GPL-3.0-only`).
+
+- `LICENSE` — uradno besedilo GPL-3.0 (29. junij 2007).
+- `NOTICE` — avtorske pravice in GPL obvestilo.
+- `pyproject.toml` — `license = { text = "GPL-3.0-only" }` in GPLv3 klasifikator.
+- SPDX: `GPL-3.0-only`.
+
+Če distribuiraš spremenjeno različico, moraš zagotoviti ustrezen izvajalni
+kod pod GPL-3.0.  GPL-3.0 ne vsebuje AGPL klavzule o omrežni uporabi; če bi
+lastnik želel tudi to, bi bil potreben nov ADR za AGPL-3.0.
 
 ## Znane omejitve
 

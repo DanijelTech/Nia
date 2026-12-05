@@ -38,6 +38,7 @@ opazovanje in reproducibilna izdajna vrata.
   probe, naslednje vprašanje z razlogom, omejen dnevnik.
 - **Viri.** `BranchLimit` za raziskovalne veje, dejanski čas koraka, queue
   hygiene in omejeno polnjenje agende.
+- **Licenca.** `GPL-3.0-only` v `LICENSE` in `NOTICE`; ADR-0007 sprejet.
 - **Izdajna infrastruktura.** `SECURITY.md`, `GOVERNANCE.md`,
   `docs/REPRODUCIBILITY.md`, `docs/RELEASE_CHECKLIST.md`,
   `docs/RELEASE_NOTES_v1.0.md`, ADR-0007, ADR-0008,
@@ -86,8 +87,8 @@ opazovanje in reproducibilna izdajna vrata.
 
 ### Known limitations
 
-- Licence še ni izbrana; glej ADR-0007.  Brez licence ni dovoljenja za
-  redistribucijo.
+- GPL-3.0 je distribucijski copyleft; zaprta proprietary vgradnja ni dovoljena
+  brez ločene lastnikove licence.
 - Simbolična gramatika, PC/ICP in linearni SCM ostajajo omejeni, kot je
   opisano v `README.md`.
 - Observation layer ne brska po spletu in ne hrani surovih podatkov.

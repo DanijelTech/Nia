@@ -3,6 +3,7 @@ message: "If you use NIA, cite this repository."
 title: "NIA - Native Intelligence Architecture"
 version: 1.0.0
 date-released: 2026-12-05
+license: GPL-3.0-only
 repository-code: "https://github.com/DanijelTech/Nia"
 url: "https://github.com/DanijelTech/Nia"
 authors:

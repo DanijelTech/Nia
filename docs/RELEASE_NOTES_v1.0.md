@@ -2,6 +2,7 @@
 
 **Datum:** 2026-12-05
 **Verzija:** 1.0.0
+**Licenca:** GPL-3.0-only
 **Vrh:** `main` (glej `benchmarks/reproducibility.json` za commit)
 
 NIA 1.0.0 je prva izdaja celotne arhitekture: mehanizmi so izvršljivi,
@@ -72,8 +73,10 @@ python -m benchmarks.release_check --full
 
 ## Znane omejitve
 
-- **Licenca ni izbrana.** Glej ADR-0007.  Brez licence ni dovoljenja za
-  redistribucijo; `v1.0.0` je za zdaj lahko oznaka za pregled in testiranje.
+- **Licenca je GPL-3.0-only.** Polno besedilo je v `LICENSE`, obvestilo v
+  `NOTICE`, odločitev v ADR-0007.  Distribucija spremenjenih različic zahteva
+  izvajalni kod pod GPL-3.0; zaprta proprietary vgradnja ni dovoljena brez
+  ločene lastnikove licence.
 - Simbolična gramatika, PC/ICP in linearni SCM ostajajo omejeni, kot opisuje
   `README.md`.
 - Sedemdnevni produkcijski zagon na resničnem okolju še ni v celoti validiran;

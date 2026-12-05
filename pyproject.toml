@@ -7,11 +7,13 @@ name = "nia"
 version = "1.0.0"
 description = "NIA - Native Intelligence Architecture: a mechanism-based, causal, self-verifying reasoning engine"
 readme = "README.md"
+license = { text = "GPL-3.0-only" }
 requires-python = ">=3.11"
 keywords = ["mechanisms", "causality", "counterfactuals", "falsification", "scientific-discovery"]
 dependencies = ["numpy>=1.26", "scipy>=1.11"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -38,6 +40,9 @@ test = [
     "pyarrow>=15",
 ]
 data = ["pyarrow>=15"]
+
+[tool.setuptools]
+license-files = ["LICENSE", "NOTICE"]
 
 [tool.setuptools.packages.find]
 include = ["nia*"]

@@ -644,6 +644,8 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `benchmarks/release_check.py` is the release contract.  Do not tag a release
   while any gate fails, while `pyproject.toml` and `nia.__version__` disagree,
   or while a required release document is missing.
+- The licence is GPL-3.0-only.  Keep `LICENSE`, `NOTICE`, `pyproject.toml` and
+  ADR-0007 consistent; a licence change requires a new ADR and owner approval.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -698,14 +700,17 @@ harder dataset where the simple grammar honestly fails the tolerance.
    `release gates passed` and write `release_report.json`.
 4. Run `python -m benchmarks.reproduce --output benchmarks/reproducibility.json`
    from the release commit and commit the manifest.
-5. Complete `docs/RELEASE_CHECKLIST.md`, including the owner licence decision.
+5. Complete `docs/RELEASE_CHECKLIST.md`; the owner chose GPL-3.0-only in
+   ADR-0007, so the licence items are already recorded.
 6. Create and push an annotated tag (`v1.0.0`); CI runs the full release job on
    `v*` tags and uploads the report.
 7. Install from the tag in a fresh environment and run `python -m nia --domain
    ideal_gas`.
 
-The licence is an owner decision (ADR-0007).  Do not add a licence, change the
-project to proprietary, or claim redistribution rights without the owner.
+The project is licensed under GPL-3.0-only (ADR-0007).  `LICENSE` contains the
+official GPL-3.0 text and `NOTICE` the project notice.  Do not relicense,
+change to proprietary, or add an AGPL network clause without a new ADR and
+owner approval.
 
 ## How to extend
 

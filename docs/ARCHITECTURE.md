@@ -643,8 +643,8 @@ release contract: version consistency, no placeholders, required documents,
 baseline/performance, NIA-Bench, law bench, causal bench, reproducibility and
 (with `--full`) pytest, pyflakes and `mypy --strict`.  A `v*` tag triggers the
 full release job in CI and uploads the report.  `GOVERNANCE.md` and ADR-0007
-record the owner licence decision, which remains blocking for formal
-distribution.
+record the owner licence decision: GPL-3.0-only, with the full text in
+`LICENSE` and the project notice in `NOTICE`.
 
 ## 4. Quality gates
 
