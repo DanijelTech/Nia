@@ -778,6 +778,46 @@ python -m nia --domain-status phase_transitions_2026-12-05
 Web-only mehanizem se **ne promovira** v core brez neodvisnega vira ali
 meritve. To je vgrajeno v `promote_supported` in preverjeno s testom.
 
+### Lokalni brskalnik: Selenium + Chrome/Firefox
+
+Faza 18 doda `nia/browser/` za avtonomno iskanje v **tvojem lokalnem
+Chrome/Firefox**:
+
+```bash
+pip install -e ".[browser]"
+
+python -m nia --enter-domain "phase transitions" \
+  --browser chrome --mode domain-only \
+  --max-pages 20 --max-depth 1 \
+  --memory /tmp/nia_domain.sqlite \
+  --journal /tmp/nia_domain_journal.sqlite --json
+```
+
+- `--browser chrome|firefox`
+- `--browser-binary /pot/do/brskalnika`
+- `--browser-profile /pot/do/profila`
+- `--use-existing-profile` — eksplicitni opt-in za tvoj profil; brez tega se
+  uporabi ločen profil
+- `--headed` — vidiš brskalnik
+- `--no-sandbox --disable-dev-shm` — za container/CI okolja; na lokalnem
+  namizju tega ne potrebuješ
+- `--search-engine duckduckgo|bing|google` (privzeto Bing; DuckDuckGo v
+  headless okolju pogosto vrne prazno stran)
+- `--search-query "..."` — lastne poizvedbe; brez `--seed` jih NIA sestavi iz
+  imena domene
+
+Tok: domena → iskalne poizvedbe → lokalni brskalnik → rezultati → strani →
+tabele/JSON-LD/claimi → mehanizmi → predlogi.
+
+**Preverjeno:** headless Chromium + Bing je resnično vrnil rezultate in odprl
+3 strani (32 claimov); domenski zagon je odprl 8 strani (82 claimov). Brez
+numeričnih tabel indukcija pošteno vrne `no_mechanisms`, ne ponarejenega
+mehanizma.
+
+**Varnost:** tvoj osebni profil vsebuje piškotke in seje. Uporabi ga le z
+`--use-existing-profile`; privzeto je ločen profil. Brskalnik je senzor, ne
+jedro; proza še vedno zahteva reader.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -982,7 +1022,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 481 testov, vključno s Hypothesis
+python -m pytest -q                  # 485 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

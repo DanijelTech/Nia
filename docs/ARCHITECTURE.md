@@ -879,6 +879,26 @@ measurement; `promote_supported` requires understanding support and the
 induced mechanisms carry an explicit limitation.  The CLI exposes
 `--enter-domain`, `--resume-domain` and `--domain-status`.
 
+### 3.32 Local browser automation with Selenium
+
+`nia/browser/` is the local rendered-web sensor.  `BrowserPolicy` selects
+Chrome or Firefox, headless/headed, optional binary path, page/depth budgets
+and a dedicated profile by default.  An existing personal profile is used only
+when both `--browser-profile` and `--use-existing-profile` are supplied; the
+browser is never attached silently to the owner's cookies and sessions.
+
+`SeleniumBrowser` launches the local browser, opens URLs, returns rendered
+HTML/title/final URL and parses search-result pages for Bing (tested default),
+DuckDuckGo or Google; redirect URLs are decoded to the target.  Containers use
+explicit `--no-sandbox --disable-dev-shm`.  `BrowserObserver` turns search results into a frontier, opens pages,
+feeds rendered HTML through the existing `WebPage`/claim/concept extraction,
+follows links within depth/breadth and stores only bounded claims/concepts.
+`--enter-domain` without `--seed` generates queries from the domain name.
+
+Selenium is an optional extra (`.[browser]`).  When it is missing,
+`SeleniumBrowser.start()` raises `BrowserUnavailable`; no fake browser is
+returned.  Browser output is untrusted and never executed as instructions.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

@@ -813,6 +813,28 @@ zagoni in se poveže z drugimi domenami.
 
 **Odvisnosti:** Faza 13, Faza 16.
 
+### Faza 18 — Lokalni brskalnik Selenium (prvi increment izveden)
+
+**Status:** izveden adapter in avtonomno iskanje; resnični zagon zahteva
+lokalni Chrome/Firefox in Selenium.
+
+**Dobavnine:**
+- `BrowserPolicy` (Chrome/Firefox, headless/headed, ločen profil privzeto).
+- `SeleniumBrowser` (lokalni brskalnik, rendered HTML, iskalni rezultati).
+- `BrowserObserver` (search → open → extract → follow, brez ročnih seedov).
+- CLI `--browser`, `--browser-profile`, `--use-existing-profile`, `--headed`,
+  `--search-engine`, `--search-query`.
+- `--enter-domain` brez `--seed` generira poizvedbe iz imena domene.
+- ADR-0011.
+
+**Izhodni pogoj:**
+- brez Selenium se javi `BrowserUnavailable`, ne tiho;
+- osebni profil le z eksplicitnim opt-inom;
+- brskalnik vrne samo rendered HTML; NIA ga obdela in ovrže;
+- iskalni rezultati napolnijo frontier brez ročnih seedov.
+
+**Odvisnosti:** Faza 16, Faza 17.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

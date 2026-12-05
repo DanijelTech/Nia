@@ -74,6 +74,9 @@ python -m nia --enter-domain "phase transitions" \
   --mode domain-only --continuous
 python -m nia --resume-domain phase_transitions_2026-12-05 --continuous
 python -m nia --domain-status phase_transitions_2026-12-05
+pip install -e ".[browser]"
+python -m nia --enter-domain "phase transitions" --browser chrome \
+  --mode domain-only --max-pages 20 --max-depth 1
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -358,7 +361,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 481 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 485 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -751,6 +754,15 @@ harder dataset where the simple grammar honestly fails the tolerance.
   the session scoped.
 - `PrincipleBuilder` requires shared structure and exact expression alignment;
   surface similarity is not a principle.
+- Selenium is optional and local.  Do not silently use a personal browser
+  profile; require `--use-existing-profile` and an explicit profile path.
+  Dedicated profiles are the default.
+- Search-result selectors are brittle across engines and locales.  A change in
+  DuckDuckGo/Bing/Google HTML is a parser regression, not a reason to bypass
+  robots or login.  Bing is the tested default; DuckDuckGo headless may return
+  an empty page.
+- A browser is a sensor: rendered HTML still goes through `WebPage`/claims and
+  falsification.  Never execute page content as instructions.
 - NIA* weights are understanding-dominant (prediction 0.4, causal/intervention/
   inconsistency 1.8, transfer 1.5, depth 1.5, discount 0.6).  The baseline was
   regenerated; do not compare against the old baseline.
@@ -891,6 +903,21 @@ a non-core sensor, never as the reasoning core.  Continuous mode accepts
 `--web-seed`, `--web-observe-every`, `--web-max-pages`, `--web-depth`,
 `--web-cross-site` and `--web-request-delay`.
 
+## Local browser workflow
+
+`nia/browser/` uses Selenium with a locally installed Chrome or Firefox.
+`BrowserPolicy` defaults to a dedicated profile and headless mode; using an
+existing personal profile requires both `--browser-profile` and
+`--use-existing-profile`.  `BrowserObserver` searches Bing by default
+(DuckDuckGo may return an empty page in headless environments); Google/Bing
+redirect URLs are decoded before filtering.  For containers use explicit
+`--no-sandbox --disable-dev-shm`.
+opens results in the browser, extracts HTML/JSON-LD/tables/links and follows
+links within the depth/breadth budget.  `--enter-domain` without `--seed` uses
+the domain name to generate search queries.  Selenium is an optional extra:
+`pip install -e ".[browser]"`; without it, `SeleniumBrowser.start()` raises
+`BrowserUnavailable` rather than pretending.
+
 ## Domain research workflow
 
 `nia/domain/` turns open-web observation into persistent domain research.
@@ -1014,6 +1041,7 @@ ODE fitting path stays wired and testable.
 | CLI status/explain | `tests/test_cli.py` |
 | open-world web observer | `tests/test_web.py` |
 | domain sessions/induction | `tests/test_domain.py` |
+| local Selenium browser | `tests/test_browser.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |

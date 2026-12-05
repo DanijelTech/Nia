@@ -48,11 +48,15 @@ class WebObserver:
         *,
         memory: Any | None = None,
         fetcher: WebFetcher | None = None,
+        max_graph_nodes: int = 10000,
+        max_graph_edges: int = 50000,
     ) -> None:
         self.policy = policy or WebPolicy()
         self.memory = memory
         self.fetcher = fetcher or WebFetcher(self.policy)
         self._cache: dict[str, tuple[float, WebPage, list[Claim]]] = {}
+        self.max_graph_nodes = max_graph_nodes
+        self.max_graph_edges = max_graph_edges
 
     @staticmethod
     def _normalize(url: str) -> str:
@@ -60,60 +64,7 @@ class WebObserver:
 
     def _add_concepts(self, page: WebPage,
                       graph: ConceptGraph) -> None:
-        source_id = f"web:{page.url}"
-        graph.add_node(Concept(
-            source_id, page.url, "source", source=page.url,
-            description=page.title or "web page",
-            metadata={"sha256": page.sha256,
-                      "content_type": page.content_type,
-                      "final_url": page.final_url,
-                      "license": "unknown"}))
-        for link in page.links:
-            target_id = f"web:{link}"
-            graph.add_node(Concept(
-                target_id, link, "source", source=link,
-                description="linked web page"))
-            graph.add_edge(ConceptEdge(
-                source_id, target_id, "links_to",
-                provenance=f"web:{page.url}"))
-        entity_count = 0
-        for payload in page.json_ld:
-            stack = [payload]
-            while stack and entity_count < 50:
-                value = stack.pop()
-                if isinstance(value, list):
-                    stack.extend(value)
-                    continue
-                if not isinstance(value, dict):
-                    continue
-                entity_type = value.get("@type")
-                name = value.get("name") or value.get("@id")
-                if entity_type and name:
-                    entity_id = f"entity:{entity_type}:{name}"
-                    graph.add_node(Concept(
-                        entity_id, str(name), "entity",
-                        source=page.url,
-                        metadata={"type": str(entity_type),
-                                  "sha256": page.sha256}))
-                    graph.add_edge(ConceptEdge(
-                        source_id, entity_id, "mentions",
-                        confidence=0.7,
-                        provenance=f"web:{page.url}"))
-                    entity_count += 1
-                stack.extend(value.values())
-        for index, table in enumerate(page.tables):
-            for header in table.headers:
-                if not header:
-                    continue
-                quantity_id = f"quantity:{page.url}:{index}:{header}"
-                graph.add_node(Concept(
-                    quantity_id, header, "quantity", source=page.url,
-                    metadata={"table_index": index,
-                              "sha256": page.sha256}))
-                graph.add_edge(ConceptEdge(
-                    source_id, quantity_id, "contains_table_column",
-                    confidence=0.7,
-                    provenance=f"web:{page.url}"))
+        add_page_concepts(page, graph)
 
     def observe(self, seeds: Iterable[str]) -> WebObservationReport:
         normalized = []
@@ -127,7 +78,10 @@ class WebObserver:
             urllib.parse.urlsplit(seed).hostname for seed in normalized}
         queue: deque[tuple[str, int]] = deque((seed, 0) for seed in normalized)
         seen: set[str] = set()
-        report = WebObservationReport(seeds=normalized)
+        report = WebObservationReport(
+            seeds=normalized,
+            concept_graph=ConceptGraph(self.max_graph_nodes,
+                                       self.max_graph_edges))
         while queue and len(report.pages) < self.policy.max_pages:
             url, depth = queue.popleft()
             if url in seen:
@@ -172,3 +126,55 @@ class WebObserver:
                     continue
                 queue.append((link, depth + 1))
         return report
+
+
+def add_page_concepts(page: WebPage, graph: ConceptGraph) -> None:
+
+    source_id = f"web:{page.url}"
+    graph.add_node(Concept(
+        source_id, page.url, "source", source=page.url))
+    for link in page.links:
+        if link == page.url:
+            continue
+        target_id = f"web:{link}"
+        graph.add_node(Concept(
+            target_id, link, "source", source=link))
+        graph.add_edge(ConceptEdge(
+            source_id, target_id, "links_to",
+            provenance=f"web:{page.url}"))
+    entity_count = 0
+    for payload in page.json_ld:
+        stack = [payload]
+        while stack and entity_count < 50:
+            value = stack.pop()
+            if isinstance(value, list):
+                stack.extend(value)
+                continue
+            if not isinstance(value, dict):
+                continue
+            entity_type = value.get("@type")
+            name = value.get("name") or value.get("@id")
+            if entity_type and name:
+                entity_id = f"entity:{entity_type}:{name}"
+                graph.add_node(Concept(
+                    entity_id, str(name), "entity",
+                    metadata={"type": str(entity_type)}))
+                graph.add_edge(ConceptEdge(
+                    source_id, entity_id, "mentions",
+                    confidence=0.7,
+                    provenance=f"web:{page.url}"))
+                entity_count += 1
+            stack.extend(value.values())
+    for index, table in enumerate(page.tables):
+        for header in table.headers:
+            if not header:
+                continue
+            quantity_id = f"quantity:{page.url}:{index}:{header}"
+            graph.add_node(Concept(
+                quantity_id, header, "quantity", source=page.url,
+                metadata={"table_index": index,
+                          "sha256": page.sha256}))
+            graph.add_edge(ConceptEdge(
+                source_id, quantity_id, "contains_table_column",
+                confidence=0.7,
+                provenance=f"web:{page.url}"))

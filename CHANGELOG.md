@@ -73,6 +73,11 @@ Fixed / Security / Verification"; različice so označene z datumom.
   `ClaimTableBuilder`/`MechanismInducer`, `ExperimentProposer`,
   `PrincipleBuilder` in `OpenDomainSession`; CLI `--enter-domain`,
   `--resume-domain`, `--domain-status`. Web-only mehanizmi ostanejo kandidati.
+- **Faza 18 — lokalni brskalnik.** `nia/browser/` s Selenium Chrome/Firefox,
+  avtonomnim iskanjem, `BrowserObserver` in CLI `--browser`; ločen profil
+  privzeto, osebni le z eksplicitnim opt-inom. ADR-0011. Bing je privzeti in
+  testirani iskalnik; headless Chromium je resnično odprl strani in vrnil
+  claimе; containerji uporabijo `--no-sandbox --disable-dev-shm`.
 
 ### Fixed
 

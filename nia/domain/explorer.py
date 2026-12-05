@@ -29,16 +29,28 @@ class DomainExplorer:
     def explore(self, session: DomainSession, *,
                 max_pages: int | None = None,
                 max_depth: int | None = None,
-                cross_site: bool = False) -> DomainSession:
-        policy = WebPolicy(
-            max_pages=max_pages or self.policy.max_pages,
-            max_depth=max_depth if max_depth is not None
-            else self.policy.max_depth,
-            same_site_only=not cross_site,
-            request_delay_seconds=self.policy.request_delay_seconds,
-            cache_seconds=self.policy.cache_seconds)
-        observer = WebObserver(policy, memory=self.store.memory)
-        report = observer.observe(session.seed_urls)
+                cross_site: bool = False,
+                browser_observer: Any | None = None,
+                queries: list[str] | None = None) -> DomainSession:
+        if browser_observer is not None:
+            if session.seed_urls:
+                report = browser_observer.observe(
+                    session.seed_urls, max_pages=max_pages,
+                    max_depth=max_depth)
+            else:
+                report = browser_observer.observe_domain(
+                    session.name, queries)
+        else:
+            policy = WebPolicy(
+                max_pages=max_pages or self.policy.max_pages,
+                max_depth=max_depth if max_depth is not None
+                else self.policy.max_depth,
+                same_site_only=not cross_site,
+                max_bytes=self.policy.max_bytes,
+                request_delay_seconds=self.policy.request_delay_seconds,
+                cache_seconds=self.policy.cache_seconds)
+            observer = WebObserver(policy, memory=self.store.memory)
+            report = observer.observe(session.seed_urls)
         mechanisms = self.inducer.induce_pages(report.pages, session.name)
         for mechanism in mechanisms:
             session.add_mechanism(mechanism)
@@ -55,7 +67,10 @@ class DomainExplorer:
             proposal.to_dict() for proposal in proposals)
         session.metadata["web_pages"] = len(report.pages)
         session.metadata["web_claims"] = len(report.claims)
-        session.metadata["web_skipped_cached"] = report.skipped_cached
+        session.metadata["web_skipped_cached"] = int(
+            getattr(report, "skipped_cached", 0))
+        session.metadata["web_queries"] = list(
+            getattr(report, "queries", []))
         self.store.save(session)
         return session
 

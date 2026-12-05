@@ -9,6 +9,7 @@ from typing import Any
 from ..logging import VerboseJournal
 from ..memory import MemoryStore
 from ..research import ResearchJournal
+from ..browser import BrowserObserver, BrowserPolicy, BrowserUnavailable, SeleniumBrowser
 from ..web import WebPolicy
 from .explorer import DomainExplorer, OpenDomainSession
 from .session import DomainStore
@@ -49,7 +50,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-seconds", type=float, default=60.0)
     parser.add_argument("--max-pages", type=int, default=10)
     parser.add_argument("--max-depth", type=int, default=1)
+    parser.add_argument("--max-bytes", type=int, default=2 * 1024 * 1024)
+    parser.add_argument("--request-delay", type=float, default=0.5)
     parser.add_argument("--cross-site", action="store_true")
+    parser.add_argument("--browser", choices=["chrome", "firefox"],
+                        default=None, help="use a local browser via Selenium")
+    parser.add_argument("--browser-binary", default=None)
+    parser.add_argument("--browser-profile", type=Path, default=None)
+    parser.add_argument("--use-existing-profile", action="store_true",
+                        help="explicitly use the existing browser profile")
+    parser.add_argument("--headed", action="store_true",
+                        help="show the browser window")
+    parser.add_argument("--no-sandbox", action="store_true",
+                        help="disable the browser sandbox (containers only)")
+    parser.add_argument("--disable-dev-shm", action="store_true")
+    parser.add_argument("--search-engine",
+                        choices=["duckduckgo", "bing", "google"],
+                        default="bing")
+    parser.add_argument("--search-query", action="append", default=None)
     parser.add_argument("--memory", type=Path, default=Path("nia_memory.sqlite"))
     parser.add_argument("--journal", type=Path, default=Path("nia_journal.sqlite"))
     parser.add_argument("--verbose", action="store_true")
@@ -68,16 +86,46 @@ def main(argv: list[str] | None = None) -> int:
             session = store.load(args.domain_status)
             payload = _status(session)
         elif args.enter_domain is not None:
-            if not args.seed:
-                print("--enter-domain requires at least one --seed URL")
+            if not args.seed and args.browser is None:
+                print("--enter-domain requires --seed URLs or --browser")
                 return 2
             mode = "domain_only" if args.mode == "domain-only" else "general"
             explorer = DomainExplorer(
-                store, WebPolicy(request_delay_seconds=0.5))
-            session = explorer.create(args.enter_domain, args.seed, mode)
-            explorer.explore(session, max_pages=args.max_pages,
-                             max_depth=args.max_depth,
-                             cross_site=args.cross_site)
+                store, WebPolicy(
+                    max_bytes=args.max_bytes,
+                    request_delay_seconds=args.request_delay))
+            session = explorer.create(args.enter_domain, args.seed or [], mode)
+            browser_observer = None
+            browser = None
+            if args.browser is not None:
+                try:
+                    policy = BrowserPolicy(
+                        engine=args.browser,
+                        headless=not args.headed,
+                        binary_location=args.browser_binary,
+                        profile_dir=args.browser_profile,
+                        use_existing_profile=args.use_existing_profile,
+                        max_pages=args.max_pages,
+                        max_depth=args.max_depth,
+                        search_engine=args.search_engine,
+                        same_site_only=not args.cross_site,
+                        no_sandbox=args.no_sandbox,
+                        disable_dev_shm=args.disable_dev_shm)
+                    browser = SeleniumBrowser(policy)
+                    browser_observer = BrowserObserver(
+                        policy, browser=browser, memory=memory)
+                except (BrowserUnavailable, ValueError) as exc:
+                    print(f"browser unavailable: {exc}")
+                    return 2
+            try:
+                explorer.explore(
+                    session, max_pages=args.max_pages,
+                    max_depth=args.max_depth, cross_site=args.cross_site,
+                    browser_observer=browser_observer,
+                    queries=args.search_query)
+            finally:
+                if browser is not None:
+                    browser.close()
             payload = _status(session)
             if args.continuous:
                 payload["run"] = OpenDomainSession(
