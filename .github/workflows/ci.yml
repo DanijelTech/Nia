@@ -43,6 +43,9 @@ jobs:
       - name: Evolution bench
         run: python -m benchmarks.evolution_bench --output /tmp/nia_evolution_bench.json
 
+      - name: Experiment bench
+        run: python -m benchmarks.experiment_bench --output /tmp/nia_experiment_bench.json
+
       - name: Baseline and performance check
         run: python -m benchmarks.run --check --check-performance
 

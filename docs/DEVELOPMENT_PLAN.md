@@ -603,6 +603,31 @@ pokritost veljavnosti, ne le napovedi.
 
 **Odvisnosti:** Faza 4, Faza 7.5, Faza 8.
 
+### Faza 10 — Strukturno načrtovanje poskusov (prvi increment izveden)
+
+**Status:** prvi increment izveden. `nia/experiment/` vsebuje strukturni EIG,
+sekvenčno diskriminacijo mehanizmov in aktivno iskanje mej veljavnosti.
+`benchmarks/experiment_bench.py` pokaže, da strukturni dizajn potrebuje en
+poskus, kjer fiksna naključna sekvenca potrebuje tri.
+
+**Cilj:** poskus naj razlikuje **mehanizme**, ne le oceni parametrov.
+
+**Dobavnine:**
+- `predictive_samples()`, `predictive_moments()` in `structural_information_gain()`.
+- `design_discrimination()` z ranked design points in standardiziranim razhajanjem.
+- `discriminate()` s sekvenčnim posteriorjem in proračunom poskusov.
+- `search_validity_boundary()` z empiričnim preverjanjem deklariranega območja.
+- Agenda `discriminate_mechanisms` in izvajalec z dokazom, podporo zmagovalcu
+  ter proti-dokazom poražencu.
+
+**Izhodni pogoj:**
+- EIG je nad hipotezami, ne le nad parametri;
+- točka, kjer se mehanizma ujemata, je neinformativna;
+- brez adapterja ali bližnje opazitve se rezultat ne izmisli;
+- zmagovalec in poraženec ostaneta revizijsko sledljiva.
+
+**Odvisnosti:** Faza 9, Faza 8.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

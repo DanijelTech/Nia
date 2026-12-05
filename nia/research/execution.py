@@ -18,6 +18,7 @@ from ..core.mechanism import (
     Entity, FalsifyingPlan, Law, Mechanism, Prediction, ValidityCondition,
 )
 from ..core.network import MechanismNetwork
+from ..experiment import discriminate, shared_input_bounds
 from ..memory.store import MemoryStore
 from ..metacognition.coverage import novelty_coverage
 from .agenda import ResearchQuestion
@@ -105,6 +106,7 @@ class ResearchExecutor:
             "cross_domain_unification": self._cross_domain_unification,
             "metacognitive_gap": self._metacognitive_gap,
             "quantify_mechanism": self._quantify_mechanism,
+            "discriminate_mechanisms": self._discriminate_mechanisms,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -1153,6 +1155,99 @@ class ResearchExecutor:
             {"target": target, "expression": str(model.expr),
              "hypotheses": hypotheses, "rejected": rejected,
              "invalidated_dependents": affected})
+
+    def _discriminate_mechanisms(
+            self, question: ResearchQuestion) -> ResearchOutcome:
+        parts = question.target.split("|")
+        if len(parts) != 2:
+            return ResearchOutcome(
+                question, "blocked",
+                "discrimination target must be 'a|b'")
+        first_id, second_id = parts
+        if first_id not in self.network or second_id not in self.network:
+            return ResearchOutcome(
+                question, "blocked", "both mechanisms must be in the network")
+        first = self.network.get(first_id)
+        second = self.network.get(second_id)
+        common_outputs = first.algebraic_outputs() & second.algebraic_outputs()
+        if not common_outputs:
+            return ResearchOutcome(
+                question, "blocked",
+                "mechanisms do not share an algebraic output")
+        output = str(question.details.get("output")
+                     or sorted(common_outputs)[0])
+        if output not in common_outputs:
+            return ResearchOutcome(
+                question, "blocked",
+                f"output {output!r} is not produced by both mechanisms")
+        if set(first.external_inputs()) != set(second.external_inputs()):
+            return ResearchOutcome(
+                question, "blocked",
+                "mechanisms require different external inputs")
+        bounds = shared_input_bounds(
+            [first, second], sorted(first.external_inputs()))
+        if bounds is None:
+            return ResearchOutcome(
+                question, "blocked",
+                "no shared explicit range validity box for the inputs")
+        if self.adapter is None:
+            return ResearchOutcome(
+                question, "blocked",
+                "discrimination requires an observation source")
+        result = discriminate(
+            [first, second], self.adapter, bounds, output,
+            max_experiments=6, target_posterior=0.95, rng=self.rng)
+        if not result.experiments:
+            return ResearchOutcome(
+                question, "blocked",
+                f"no discriminating observation was available "
+                f"({result.stopped_because})", details=result.to_dict())
+        evidence_id = self._next_evidence_id(
+            f"{first.id}_{second.id}_discrimination")
+        inputs = sorted(first.external_inputs())
+        data: dict[str, np.ndarray] = {
+            name: np.asarray([experiment.point[name]
+                              for experiment in result.experiments], dtype=float)
+            for name in inputs
+        }
+        data[output] = np.asarray(
+            [experiment.observed for experiment in result.experiments], dtype=float)
+        winner = self.network.get(result.winner_id) if result.winner_id else None
+        loser = self.network.get(
+            second.id if winner is not None and winner.id == first.id else first.id)
+        evidence = Evidence.summarized(
+            evidence_id=evidence_id, source="research_executor",
+            description=f"structural discrimination between {first.id} and {second.id}",
+            data=data,
+            context={"source": "discrimination",
+                     "output": output,
+                     "winner_id": result.winner_id,
+                     "posterior": result.posterior,
+                     "stopped_because": result.stopped_because,
+                     "result": result.to_dict()})
+        self.memory.put_evidence(evidence)
+        if winner is not None:
+            if evidence_id not in winner.evidence_ids:
+                winner.evidence_ids.append(evidence_id)
+            winner.limitations.append(
+                f"discriminated against {loser.id}: posterior "
+                f"{result.posterior.get(winner.id, 0.0):.3g}")
+            self._persist_mechanism(winner)
+        if evidence_id not in loser.counter_evidence:
+            loser.counter_evidence.append(evidence_id)
+        loser.limitations.append(
+            f"discriminated against by {winner.id if winner else 'experiment'}: "
+            f"posterior {result.posterior.get(loser.id, 0.0):.3g}")
+        self._persist_mechanism(loser)
+        status = ("completed" if result.stopped_because == "posterior_reached"
+                  else "inconclusive")
+        summary = (
+            f"discrimination posterior reached; winner {result.winner_id}"
+            if status == "completed" else
+            f"discrimination ended at {result.stopped_because}; "
+            f"posterior {result.posterior}")
+        return ResearchOutcome(
+            question, status, summary, evidence_id, result.to_dict())
 
     def _investigate_shared_structure(self, question: ResearchQuestion) -> ResearchOutcome:
         parts = question.target.split("|")

@@ -676,6 +676,30 @@ declare a condition on an internal quantity and have it enforced.
 abstracts them into a single law.  This is a first evolutionary increment, not
 open-ended self-modification.
 
+### 3.24 Structural experiment design
+
+`nia/experiment/` distinguishes mechanisms, not only parameters.
+`predictive_samples()` samples a mechanism's parameter distributions through
+its laws; `structural_information_gain()` computes the expected reduction in
+entropy over the discrete hypothesis set.  A point where two mechanisms agree
+has near-zero structural EIG even when it is optimal for estimating a shared
+constant.  `design_discrimination()` ranks candidate points by EIG and reports
+standardized disagreement.
+
+`discriminate()` performs sequential discrimination: it designs a point,
+obtains an observation through an interventional or historical adapter,
+updates the posterior over mechanisms and stops at a target posterior or an
+experiment budget.  An observational adapter that cannot supply a nearby row
+yields no update; the result never invents an observation.
+
+`search_validity_boundary()` probes a declared validity box empirically,
+including points outside it.  Points outside the declared box are reported as
+refused, never counted as valid.  The agenda asks `discriminate_mechanisms`
+for competing mechanisms with the same output and inputs, and the executor
+records the evidence, supports the winner and adds counter-evidence and a
+limitation to the loser.  `benchmarks/experiment_bench.py` shows a structural
+design needing one experiment where a fixed random sequence needs three.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

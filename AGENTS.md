@@ -60,6 +60,7 @@ python -m benchmarks.reproduce --check   # functional reproducibility
 python -m benchmarks.release_check --full  # all release gates
 python -m benchmarks.release_check --static-only
 python -m benchmarks.evolution_bench       # two-level mechanism evolution
+python -m benchmarks.experiment_bench      # structural vs random design
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -86,6 +87,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `pc_algorithm`.
 - `nia/evolution/` — mechanism genome, variation operators, bounded
   quality-diversity archive, selection, lineage and the evolution engine.
+- `nia/experiment/` — structural EIG over mechanism hypotheses, sequential
+  discrimination and active validity-boundary search.
 - `nia/discovery/` — `invariant_causal_prediction`, `symbolic_regression`,
   `refit_symbolic_model`, `classify_form`, multi-parameter `parametric.py`,
   qualitative sign induction `qualitative.py`, dimensional analysis `units.py`
@@ -342,7 +345,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 405 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 415 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -661,6 +664,17 @@ harder dataset where the simple grammar honestly fails the tolerance.
   a two-member tournament could repeatedly pick the same weak genome.
 - `benchmarks.evolution_bench` is a controlled task (`z = sin(x²)` from
   `u = x²` and `z = sin(u)`); passing it does not prove open-ended evolution.
+- `structural_information_gain()` is EIG over mechanisms, not parameters.  A
+  point where two mechanisms agree must remain uninformative even if it is
+  optimal for estimating a shared constant.
+- `discriminate()` must never invent an observation.  An observational adapter
+  with no row within two standard deviations yields no update; the result is
+  `inconclusive`/`blocked`, not a fabricated winner.
+- `search_validity_boundary()` reports points outside the declared box as
+  refused.  Do not treat them as valid data points.
+- `discriminate_mechanisms` requires the two mechanisms to share the exact
+  external input set and an explicit range validity box.  Otherwise the
+  executor blocks instead of extrapolating a box.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -725,6 +739,20 @@ It never generates or executes Python code.  A child is accepted only when
   validity coverage, not prediction alone.
 - `benchmarks/evolution_bench.py` is the controlled two-level test; it is not a
   claim of open-ended discovery.
+
+## Structural experiment workflow
+
+`nia/experiment/` designs experiments that distinguish mechanisms, not only
+parameters.  `structural_information_gain()` computes the expected reduction in
+entropy over the discrete hypothesis set; `design_discrimination()` ranks
+candidate points; `discriminate()` runs a sequential posterior update through
+an adapter.  `search_validity_boundary()` probes the declared validity box
+empirically and reports refused points, never silent validity.
+
+The agenda asks `discriminate_mechanisms` for active mechanisms with the same
+algebraic output and external inputs.  The executor records the evidence,
+supports the winner and adds counter-evidence plus a limitation to the loser.
+It does not invalidate the loser automatically.
 
 ## Release workflow
 
@@ -813,6 +841,7 @@ ODE fitting path stays wired and testable.
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |
+| structural experiments | `tests/test_experiment.py` |
 | release gates | `tests/test_release.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |

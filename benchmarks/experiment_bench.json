@@ -1,0 +1,30 @@
+{
+  "experiments_saved": 2,
+  "passed": true,
+  "random": {
+    "experiments": 3,
+    "passed": true,
+    "posterior": {
+      "linear": 0.0,
+      "quadratic": 1.0
+    },
+    "winner_id": "quadratic"
+  },
+  "seed": 0,
+  "structural": {
+    "experiments": 1,
+    "points": [
+      {
+        "x": 0.3596434443505281
+      }
+    ],
+    "posterior": {
+      "linear": 0.0,
+      "quadratic": 1.0
+    },
+    "stopped_because": "posterior_reached",
+    "winner_id": "quadratic"
+  },
+  "task": "structural_vs_random_discrimination",
+  "true_mechanism": "quadratic"
+}

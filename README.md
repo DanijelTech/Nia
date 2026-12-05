@@ -38,6 +38,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.9 Opazovanje sveta | `nia/observation/` (omejeni dokazi, indukcija in ovržba, vprašanja) |
 | 4.10 Kvalitativni mehanizmi | `QualitativeRelation`, `nia/discovery/qualitative.py`, `quantify_mechanism` |
 | 4.11 Evolucija mehanizmov | `nia/evolution/`, `benchmarks/evolution_bench.py` |
+| 4.12 Strukturni poskusi | `nia/experiment/`, `benchmarks/experiment_bench.py` |
 
 ## Izdaja 1.0.0
 
@@ -140,6 +141,7 @@ nia/
   research/            falsifikacija, zaprti raziskovalni krog, agenda,
                        izvrševalnik, varna avtonomija in trajni razporejevalnik
   evolution/           genom mehanizma, variacija, selekcija, arhiv in rodovnik
+  experiment/          strukturni EIG, diskriminacija mehanizmov in meje veljavnosti
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
   data/                resnični podatki: shema/enote, CSV/Parquet/Arrow, registry,
                        leakage, adapterji in podatkovni raziskovalni krog
@@ -518,6 +520,35 @@ To je prvi increment evolucije, ne odprto samo-raziskovanje: evolucija
 mehanizmov je varna, ker so mehanizmi podatki; evolucija kode ali operatorjev
 bi zahtevala sandbox, ADR in ločeno varnostno obravnavo.
 
+### Strukturno načrtovanje poskusov
+
+Faza 10 uvaja `nia/experiment/`: poskus ne služi več samo oceni parametra,
+ampak **razlikovanju mehanizmov**.
+
+- `structural_information_gain()` izračuna pričakovano zmanjšanje entropije
+  nad diskretno množico hipotez. Točka, kjer se zakona ujemata, je
+  neinformativna, tudi če je optimalna za parameter.
+- `design_discrimination()` rangira kandidate po strukturnem EIG in poroča
+  standardizirano razhajanje med napovedmi.
+- `discriminate()` izvaja sekvenčno diskriminacijo: izbere točko, pridobi
+  opazovanje prek adapterja, posodobi posterior in se ustavi ob doseženi
+  gotovosti ali porabljenem proračunu.
+- `search_validity_boundary()` aktivno išče meje veljavnosti zunaj in znotraj
+  deklariranega območja; točke zunaj območja se zavrnejo, ne pa tiho štejejo
+  kot veljavne.
+- Agenda dobi `discriminate_mechanisms`, izvajalec pa zanjo zabeleži dokaz,
+  zmagovalcu doda podporo, poražencu proti-dokaz in omejitev.
+
+Kontrolirani benchmark:
+
+```bash
+python -m benchmarks.experiment_bench
+```
+
+Dva mehanizma delita `y` in `x`: `y = 2x` in `y = x²`; resnica je kvadratna.
+Strukturni dizajn potrebuje **1 poskus**, fiksna naključna sekvenca pa **3**.
+To je merljiv dokaz, da strukturni EIG ni le parameter EIG.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -719,7 +750,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 405 testov, vključno s Hypothesis
+python -m pytest -q                  # 415 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

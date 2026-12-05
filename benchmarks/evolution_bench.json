@@ -4,7 +4,7 @@
     "seed_sine.parameter.1__seed_square"
   ],
   "best_falsification_passed": true,
-  "best_genome": "seed_sine.parameter.1.compose.4.crossover.5.validity.30.abstract.37",
+  "best_genome": "seed_sine.parameter.1.compose.4.crossover.5.abstract.30",
   "best_laws": 1,
   "best_prediction": 0.014117140008217724,
   "best_total": 0.08073514200246532,

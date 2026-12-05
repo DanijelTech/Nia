@@ -41,7 +41,7 @@ class ResearchQuestion:
         "investigate_shared_structure", "falsify_aggressively",
         "deepen_mechanism", "seek_deeper_principle",
         "cross_domain_unification", "metacognitive_gap",
-        "quantify_mechanism",
+        "quantify_mechanism", "discriminate_mechanisms",
     })
 
     def __post_init__(self) -> None:
@@ -233,6 +233,18 @@ class ResearchAgenda:
         active = [m for m in self.network.all() if m.status == "active"]
         for i, first in enumerate(active):
             for second in active[i + 1:]:
+                common_outputs = first.algebraic_outputs() & second.algebraic_outputs()
+                if (common_outputs
+                        and set(first.external_inputs()) == set(second.external_inputs())
+                        and _mechanism_signature(first) != _mechanism_signature(second)):
+                    output = sorted(common_outputs)[0]
+                    questions.append(ResearchQuestion(
+                        "discriminate_mechanisms", f"{first.id}|{second.id}",
+                        0.82,
+                        f"mechanisms {first.id!r} and {second.id!r} compete for "
+                        f"output {output!r}; design an experiment to distinguish them",
+                        {"output": output,
+                         "shared_inputs": sorted(first.external_inputs())}))
                 if first.domain == second.domain:
                     continue
                 shared = self.network.find_shared_structure(first.id, second.id)
@@ -314,3 +326,11 @@ class ResearchAgenda:
 
     def to_dict(self) -> dict[str, Any]:
         return {"questions": [question.to_dict() for question in self.questions()]}
+
+
+def _mechanism_signature(mechanism: Any) -> set[tuple[str, str]]:
+    return {
+        (law.form, str(expression))
+        for law in mechanism.laws
+        for expression in law.expressions.values()
+    }

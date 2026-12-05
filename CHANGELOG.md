@@ -17,6 +17,11 @@ Fixed / Security / Verification"; različice so označene z datumom.
 - **Selekcija, ki ni samo napoved.** 30 % napoved, 15 % kompleksnost, 25 %
   falsifikacijsko preživetje, 15 % razlagalna globina, 10 % pokritost
   veljavnosti, 5 % novost.
+- **Faza 10 — strukturni poskusi.** `nia/experiment/` s strukturnim EIG nad
+  množico mehanizmov, sekvenčno diskriminacijo, posteriorjem in aktivnim
+  iskanjem mej veljavnosti. Agenda dobi `discriminate_mechanisms`.
+- **Experiment benchmark.** `benchmarks/experiment_bench.py` pokaže, da
+  strukturni dizajn potrebuje 1 poskus, fiksna naključna sekvenca pa 3.
 
 ### Fixed
 
