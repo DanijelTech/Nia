@@ -82,7 +82,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `pc_algorithm`.
 - `nia/discovery/` — `invariant_causal_prediction`, `symbolic_regression`,
   `refit_symbolic_model`, `classify_form`, multi-parameter `parametric.py`,
-  dimensional analysis `units.py` and SINDy `sindy.py`.
+  qualitative sign induction `qualitative.py`, dimensional analysis `units.py`
+  and SINDy `sindy.py`.
 - `nia/models/` — `BayesianLinearRegression`, `ODEModel`.
 - `nia/exploration/` — `HypothesisSet`, expected information gain, design.
 - `nia/metacognition/` — calibration, conformal prediction, novelty, conflict,
@@ -315,8 +316,12 @@ registry; novelty coverage from `UnknownDetector`; explanatory depth in NIA*
 with a prediction discount; understanding-aware promotion and
 `summarize_and_forget()`; per-branch `BranchLimit`; and `ContinuousResearcher`
 as the production continuous path with per-step metacognition, next-question
-logging and bounded journals.  The suite has 356 tests.  Phase 7.5 adds
-`nia/observation/`: allowlisted observations are reduced to bounded evidence,
+logging and bounded journals.  Phase 7.5 adds qualitative mechanisms and
+downward specialization: `QualitativeRelation` signs with falsifying probes,
+qualitative induction and holdout sign tests, `quantify_mechanism` to refit a
+quantitative law, and `MechanismNetwork.specialize` to install a target-domain
+mechanism from a shared principle.  The suite has 370 tests.  The
+observation layer adds `nia/observation/`: allowlisted observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
 and reported by `SelfModel`.  Raw data is never archived as knowledge.
@@ -632,6 +637,20 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `ObservationBatch` must isolate a failing source and continue with the rest.
   `ContinuousResearcher` logs every finding and enqueues the returned
   questions; `--observe-every 0` disables observation.
+- `QualitativeRelation` signs are marginal monotone associations, not
+  identified causal effects. A non-`?` sign must have a matching causal edge;
+  `validate()` rejects duplicates and missing edges. Do not present a
+  qualitative mechanism as a quantitative law.
+- `induce_qualitative_mechanism()` produces a law-less mechanism; the agenda
+  must ask `quantify_mechanism`, never `derive_predictions`, for it.
+  `_quantify_mechanism` refits a parametric law from fresh observations and
+  retains only signs still supported by that law. If the adapter is missing it
+  returns `blocked`.
+- `MechanismNetwork.specialize()` installs a target-domain mechanism only when
+  `SharedPrinciple.transfer` beats the constant baseline and stays within
+  tolerance. Constants carry the Jacobian-derived `parameter_sd`; do not
+  fabricate a covariance. The specialized mechanism points `derived_from` at
+  the principle source and sits one level above it.
 
 ## How to extend
 
@@ -697,6 +716,7 @@ ODE fitting path stays wired and testable.
 | understanding growth snapshot | `tests/test_growth.py` |
 | cross-source transfer | `tests/test_crosscheck.py` |
 | bounded observation | `tests/test_observation.py` |
+| qualitative mechanisms | `tests/test_qualitative.py` |
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |

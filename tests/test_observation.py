@@ -113,7 +113,7 @@ def test_observation_induces_and_installs_a_new_mechanism():
         assert evidence.n_observations <= 8
 
 
-def test_observation_records_unexplained_airfoil_as_a_metacognitive_gap():
+def test_observation_induces_qualitative_mechanism_when_quantitative_fails():
     dataset = load_dataset("airfoil")
     source = ObservationSource.from_dataset(
         dataset, name="airfoil", license="CC0", citation="bundled airfoil")
@@ -121,9 +121,44 @@ def test_observation_records_unexplained_airfoil_as_a_metacognitive_gap():
     memory = MemoryStore()
     pipeline = ObservationPipeline(network, memory, max_rows=8, min_rows=20)
     report = pipeline.observe_dataset(dataset, source)
+    qualitative = [finding for finding in report.findings
+                   if finding.kind == "new_mechanism"
+                   and finding.details.get("qualitative")]
+    assert qualitative
+    mechanism = network.get(qualitative[0].mechanism_id)
+    assert mechanism.laws == []
+    assert mechanism.qualitative_relations
+    assert qualitative[0].question is not None
+    assert qualitative[0].question.kind == "quantify_mechanism"
+    for evidence_id in report.evidence_ids:
+        evidence = memory.get_evidence(evidence_id)
+        assert evidence.n_observations <= 8
+
+
+def test_observation_records_unexplained_noise_as_a_metacognitive_gap():
+    rng = np.random.default_rng(0)
+    rows = 40
+    dataset = Dataset(
+        name="noise",
+        schema=DatasetSchema(
+            name="noise",
+            columns=[ColumnSpec("x1", "m", role="input"),
+                     ColumnSpec("x2", "m", role="input"),
+                     ColumnSpec("y", "m", role="target")],
+            target="y", source="noise", license="CC0",
+            citation="synthetic noise for the unexplained path"),
+        data={"x1": rng.normal(size=rows), "x2": rng.normal(size=rows),
+              "y": rng.normal(size=rows)},
+        provenance="synthetic:noise")
+    source = ObservationSource.from_dataset(
+        dataset, name="noise", license="CC0", citation="synthetic noise")
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    pipeline = ObservationPipeline(network, memory, max_rows=8, min_rows=20)
+    report = pipeline.observe_dataset(dataset, source)
     assert any(finding.kind == "unexplained" for finding in report.findings)
     assert len(network) == 0
-    gap = memory.get("observation_gap:airfoil")
+    gap = memory.get("observation_gap:noise")
     assert gap.kind == "observation_gap"
     model = SelfModel()
     model.update(network, memory)

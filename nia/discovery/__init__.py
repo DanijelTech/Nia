@@ -5,6 +5,11 @@ from .parametric import (
     fit_parametric_model, parametric_regression, permutation_pvalue,
     select_parametric, templates,
 )
+from .qualitative import (
+    QualitativeFalsificationReport, QualitativeViolation,
+    falsify_qualitative_against_data, induce_qualitative_mechanism,
+    induce_qualitative_relations, monotonic_sign,
+)
 from .selection import ModelClassCandidate, select_model_class
 from .sindy import SINDyModel, polynomial_library, sindy, sindy_from_segments
 from .symbolic import (
@@ -28,4 +33,7 @@ __all__ = [
     "infer_unit", "law_dimensionless_groups", "law_dimensionless_signature",
     "law_unit_consistent", "parse_unit",
     "ModelClassCandidate", "select_model_class",
+    "QualitativeFalsificationReport", "QualitativeViolation",
+    "falsify_qualitative_against_data", "induce_qualitative_mechanism",
+    "induce_qualitative_relations", "monotonic_sign",
 ]

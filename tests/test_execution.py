@@ -365,6 +365,12 @@ def test_cross_domain_unification_registers_principle_and_transfers():
     assert network.has_principle(gas.id, ohm.id)
     assert outcome.details["transfer"]["transferred"]
     assert outcome.details["source"] == "transfer"
+    assert outcome.details["specialization"]["installed"]
+    specialized = network.get("gt_ohm_specialized")
+    assert specialized.laws
+    assert specialized.derived_from == ["gt_ideal_gas"]
+    assert specialized.predict({"V": 2.0, "R": 4.0}).values["I"] == pytest.approx(
+        0.5, rel=0.02)
     assert any("principle" in limitation for limitation in gas.limitations)
 
 
@@ -423,3 +429,49 @@ def test_gather_evidence_measures_novelty_coverage():
     assert coverage["unknown_fraction"] > 0.5
     assert any("validity region" in limitation
                for limitation in mechanism.limitations)
+
+
+def test_quantify_mechanism_turns_qualitative_structure_into_a_law():
+    from nia.core.mechanism import QualitativeRelation
+
+    mechanism = Mechanism(
+        id="qualitative", name="qualitative", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[],
+        causal_edges=[("x", "y")],
+        qualitative_relations=[QualitativeRelation("x", "y", "+", 0.9)],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    executor = ResearchExecutor(network, memory, _StepAdapter())
+    outcome = executor.execute(ResearchQuestion(
+        "quantify_mechanism", "qualitative", 0.9, ""))
+    assert outcome.status == "completed"
+    quantified = network.get("qualitative")
+    assert quantified.laws
+    assert quantified.predict({"x": 3.0}).values["y"] == pytest.approx(6.0)
+    assert quantified.revision == 2
+    assert quantified.qualitative_relations
+    assert outcome.details["expression"]
+
+
+def test_deepen_mechanism_blocks_a_lawless_qualitative_mechanism():
+    from nia.core.mechanism import QualitativeRelation
+
+    mechanism = Mechanism(
+        id="qualitative", name="qualitative", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[],
+        causal_edges=[("x", "y")],
+        qualitative_relations=[QualitativeRelation("x", "y", "+", 0.9)],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory)
+    outcome = executor.execute(ResearchQuestion(
+        "deepen_mechanism", "qualitative", 0.5, ""))
+    assert outcome.status == "blocked"
+    assert "quantify it first" in outcome.summary

@@ -10,15 +10,18 @@ from __future__ import annotations
 
 import math
 from collections import Counter
+
+import numpy as np
 from dataclasses import dataclass, field, replace as dataclass_replace
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
 from ..expression import Binary, Const, Expr, Param, Unary, Var, substitute
 from ..serialization import dist_to_dict
-from ..uncertainty import Distribution
+from ..uncertainty import Distribution, Gaussian
 from .mechanism import (
-    DeeperExplanation, Entity, Law, Mechanism, Relation, ValidityCondition,
+    DeeperExplanation, Entity, Law, Mechanism, QualitativeRelation,
+    Relation, ValidityCondition,
 )
 
 if TYPE_CHECKING:
@@ -399,6 +402,8 @@ class MechanismNetwork:
         relations: list[Relation] = []
         laws = []
         edges: list[tuple[str, str]] = []
+        qualitative_relations: list[QualitativeRelation] = []
+        qualitative_signs: dict[tuple[str, str], str] = {}
         conditions: list[ValidityCondition] = []
         evidence: list[str] = []
         limitations: list[str] = []
@@ -437,6 +442,17 @@ class MechanismNetwork:
             for e in part.causal_edges:
                 if e not in edges:
                     edges.append(e)
+            for relation in part.qualitative_relations:
+                pair = (relation.source, relation.target)
+                if pair in qualitative_signs:
+                    if qualitative_signs[pair] != relation.sign:
+                        raise ValueError(
+                            f"conflicting qualitative signs for {pair[0]!r} -> "
+                            f"{pair[1]!r}: {qualitative_signs[pair]!r} vs "
+                            f"{relation.sign!r}")
+                    continue
+                qualitative_signs[pair] = relation.sign
+                qualitative_relations.append(relation)
             for condition in part.validity_conditions:
                 if condition not in conditions:
                     conditions.append(condition)
@@ -467,6 +483,7 @@ class MechanismNetwork:
             relations=relations,
             laws=laws,
             causal_edges=edges,
+            qualitative_relations=qualitative_relations,
             math_description=" ; ".join(math_parts),
             initial_conditions=initial_conditions,
             boundary_conditions=boundary_conditions,
@@ -1014,6 +1031,8 @@ class MechanismNetwork:
                     if name in used_symbols}
         predictions = [prediction for prediction in source.predictions
                        if set(prediction.inputs) <= set(external)]
+        abstract_edges = [(name, output) for output in desired
+                          for name in sorted(resolved[output].variables() & set(external))]
         abstracted = Mechanism(
             id=identifier,
             name=new_name or f"Abstracted {source.name}",
@@ -1021,8 +1040,10 @@ class MechanismNetwork:
             description=f"Abstracted from {source.id}: inputs {external}, outputs {desired}",
             entities=[Entity(name) for name in dict.fromkeys(external + desired)],
             laws=laws,
-            causal_edges=[(name, output) for output in desired
-                          for name in sorted(resolved[output].variables() & set(external))],
+            causal_edges=abstract_edges,
+            qualitative_relations=[
+                relation for relation in source.qualitative_relations
+                if (relation.source, relation.target) in abstract_edges],
             initial_conditions={name: value for name, value in source.initial_conditions.items()
                                 if name in used_symbols},
             boundary_conditions={name: value for name, value in source.boundary_conditions.items()
@@ -1153,6 +1174,92 @@ class MechanismNetwork:
             if shared.score >= threshold:
                 links.append((ia, ib, shared))
         return links
+
+    def specialize(self, principle: "SharedPrinciple",
+                   train: dict[str, np.ndarray],
+                   holdout: dict[str, np.ndarray] | None = None,
+                   tolerance: float = 0.05,
+                   transfer_result: Any | None = None,
+                   mechanism_id: str | None = None,
+                   evidence_ids: list[str] | None = None) -> Any:
+        """Derive and install a target-domain mechanism from a shared principle.
+
+        The principle supplies the expression with roles; the target data
+        supplies the names and refit constants.  Installation happens only when
+        the transfer beats the constant baseline and stays within tolerance.
+        """
+        from .unification import SpecializationResult
+
+        transfer = (transfer_result if transfer_result is not None
+                    else principle.transfer(train, holdout, tolerance))
+        if not transfer.transferred:
+            return SpecializationResult(
+                principle.id, None, transfer, False,
+                "principle did not transfer to the target data")
+        output = principle.target_name(principle.output_role)
+        inputs = [principle.target_name(role)
+                  for role in principle.input_roles]
+        parameter_names = [principle.target_name(role)
+                           for role in principle.parameter_roles]
+        expression = principle.target_expression()
+        params: dict[str, Distribution] = {}
+        for name in parameter_names:
+            value = float(transfer.fitted_parameters[name])
+            sd = float(transfer.parameter_sd.get(name, 0.0))
+            params[name] = Gaussian([value], [[max(sd * sd, 1e-12)]])
+        law = Law(
+            f"{principle.id}_specialized", inputs, [output],
+            {output: expression}, params, form=principle.form,
+            description=f"specialized from {principle.id}: {expression}")
+        validity: list[ValidityCondition] = []
+        for name in inputs:
+            if name not in train:
+                continue
+            values = np.asarray(train[name], dtype=float)
+            low = float(np.min(values))
+            high = float(np.max(values))
+            if high > low:
+                validity.append(ValidityCondition.in_range(name, low, high))
+        source = self.get(principle.source_id)
+        target = self._mechanisms.get(principle.target_id)
+        identifier = mechanism_id or f"{principle.target_id}_specialized"
+        mechanism = Mechanism(
+            id=identifier,
+            name=f"Specialized {output} law",
+            domain=target.domain if target is not None else f"principle:{principle.id}",
+            description=(
+                f"Specialized from shared principle {principle.id} "
+                f"({principle.source_id} -> {principle.target_id})"),
+            entities=[Entity(name) for name in dict.fromkeys([*inputs, output])],
+            laws=[law],
+            causal_edges=[(name, output) for name in inputs],
+            validity_conditions=validity,
+            evidence_ids=list(evidence_ids or []),
+            limitations=[
+                f"specialized from shared principle {principle.id}; constants "
+                "refit on target data",
+                "transfer is measured against a constant baseline; it is not "
+                "an independent causal identification",
+            ],
+            abstraction_level=source.abstraction_level + 1,
+            derived_from=[principle.source_id],
+        )
+        problems = mechanism.validate()
+        if problems:
+            return SpecializationResult(
+                principle.id, None, transfer, False,
+                f"specialized mechanism is malformed: {problems}")
+        try:
+            self.get(identifier)
+        except KeyError:
+            self.add(mechanism)
+        else:
+            self.replace(identifier, mechanism,
+                         reason="specialized from shared principle")
+        installed = self.get(identifier)
+        return SpecializationResult(
+            principle.id, installed, transfer, True,
+            f"installed specialized mechanism {identifier}")
 
     def unify(self, id_a: str, id_b: str,
               min_score: float = 0.5) -> "SharedPrinciple | None":

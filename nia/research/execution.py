@@ -104,6 +104,7 @@ class ResearchExecutor:
             "seek_deeper_principle": self._seek_deeper_principle,
             "cross_domain_unification": self._cross_domain_unification,
             "metacognitive_gap": self._metacognitive_gap,
+            "quantify_mechanism": self._quantify_mechanism,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -179,7 +180,8 @@ class ResearchExecutor:
                       if outcome.falsified
                       and outcome.condition.kind in {"inactive_causal_edge",
                                                      "outside_validity",
-                                                     "boundary"}]
+                                                     "boundary",
+                                                     "qualitative_violation"}]
         unstable = [outcome for outcome in outcomes
                     if outcome.falsified
                     and outcome.condition.kind == "parameter_instability"]
@@ -390,6 +392,26 @@ class ResearchExecutor:
                 question, "blocked", "only an active mechanism can be deepened")
         from ..core.compression import design_points
 
+        if not mechanism.algebraic_outputs():
+            plan, outcomes, structural, unstable = self._structural_audit(mechanism)
+            audit = {
+                "source": "structural_falsification",
+                "plan": plan.to_dict(),
+                "outcomes": [outcome.to_dict() for outcome in outcomes],
+            }
+            evidence_id = self._record_context_evidence(
+                mechanism, "deepening audit of a qualitative mechanism", audit,
+                suffix="qualitative")
+            mechanism.limitations.append(
+                "deepening found no algebraic law; the mechanism must be "
+                "quantified before a deeper derivation is possible")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "blocked",
+                "qualitative mechanism has no algebraic law to deepen; "
+                "quantify it first",
+                evidence_id, audit)
+
         plan, outcomes, structural, unstable = self._structural_audit(mechanism)
         audit = {
             "source": "structural_falsification",
@@ -548,11 +570,26 @@ class ResearchExecutor:
             except Exception as exc:
                 batch = {}
                 context["transfer_note"] = f"observation failed: {exc}"
-            transfer = self._transfer_principle(principle, batch)
-            if transfer is not None:
-                context["transfer"] = transfer.to_dict()
-                if transfer.transferred:
+            train, holdout = self._transfer_data(principle, batch)
+            specialized_id: str | None = None
+            if train is not None and holdout is not None:
+                transfer = self._transfer_principle(principle, train, holdout)
+                context["transfer"] = (transfer.to_dict()
+                                       if hasattr(transfer, "to_dict")
+                                       else dict(transfer))
+                if getattr(transfer, "transferred", False):
                     context["source"] = "transfer"
+                    try:
+                        specialization = self.network.specialize(
+                            principle, train, holdout, tolerance=0.05,
+                            transfer_result=transfer)
+                    except (ValueError, KeyError, TypeError) as exc:
+                        context["specialization_note"] = (
+                            f"specialization failed: {exc}")
+                    else:
+                        context["specialization"] = specialization.to_dict()
+                        if specialization.installed and specialization.mechanism:
+                            specialized_id = specialization.mechanism.id
         evidence_id = self._next_evidence_id(f"{first}_{second}_unification")
         evidence = Evidence(
             id=evidence_id, source="research_executor",
@@ -565,29 +602,44 @@ class ResearchExecutor:
             member.limitations.append(
                 f"unified with the other domain under principle {principle.id}")
             self._persist_mechanism(member)
+        if specialized_id is not None:
+            specialized = self.network.get(specialized_id)
+            if evidence_id not in specialized.evidence_ids:
+                specialized.evidence_ids.append(evidence_id)
+            specialized.limitations.append(
+                f"specialized from shared principle {principle.id}")
+            self._persist_mechanism(specialized)
         transfer = context.get("transfer")
         summary = f"registered shared principle {principle.id}"
         if isinstance(transfer, dict) and transfer.get("transferred"):
             summary += " and the principle transferred"
+        if specialized_id is not None:
+            summary += f"; installed specialized mechanism {specialized_id}"
         return ResearchOutcome(
             question, "completed", summary, evidence_id, context)
 
-    def _transfer_principle(self, principle: Any,
-                            batch: Mapping[str, np.ndarray]) -> Any:
+    def _transfer_data(
+        self, principle: Any, batch: Mapping[str, np.ndarray],
+    ) -> tuple[dict[str, np.ndarray] | None, dict[str, np.ndarray] | None]:
         required = {principle.target_name(role)
                     for role in [principle.output_role,
                                  *principle.input_roles]}
         if not required <= set(batch):
-            return None
+            return None, None
         lengths = {len(np.asarray(batch[name])) for name in required}
         if len(lengths) != 1 or lengths.pop() < 20:
-            return None
+            return None, None
         n = len(np.asarray(batch[principle.target_name(principle.output_role)]))
         split = max(10, n // 2)
         train = {name: np.asarray(batch[name], dtype=float)[:split]
                  for name in required}
         holdout = {name: np.asarray(batch[name], dtype=float)[split:]
                    for name in required}
+        return train, holdout
+
+    def _transfer_principle(self, principle: Any,
+                            train: dict[str, np.ndarray],
+                            holdout: dict[str, np.ndarray]) -> Any:
         try:
             return principle.transfer(train, holdout, tolerance=0.05)
         except (KeyError, ValueError, RuntimeError) as exc:
@@ -918,6 +970,9 @@ class ResearchExecutor:
             relations=relations,
             laws=laws,
             causal_edges=causal_edges,
+            qualitative_relations=[
+                relation for relation in mechanism.qualitative_relations
+                if relation.source in entity_names and relation.target in entity_names],
             math_description="; ".join(law.description for law in laws),
             initial_conditions=initial_conditions,
             boundary_conditions=boundary_conditions,
@@ -964,6 +1019,140 @@ class ResearchExecutor:
              "parameters": parameters, "compression": compression.to_dict(),
              "invalidated_dependents": affected,
              "hypotheses": hypotheses, "rejected": rejected})
+
+    def _quantify_mechanism(self,
+                            question: ResearchQuestion) -> ResearchOutcome:
+        """Turn a qualitative mechanism into a quantitative law from fresh data."""
+        mechanism = self.network.get(question.target)
+        if not mechanism.qualitative_relations:
+            return ResearchOutcome(
+                question, "blocked",
+                "mechanism has no qualitative relations to quantify")
+        if mechanism.algebraic_outputs():
+            return ResearchOutcome(
+                question, "blocked",
+                "mechanism already has an algebraic law")
+        if self.adapter is None:
+            return ResearchOutcome(
+                question, "blocked",
+                "quantification requires an observation source")
+        targets = sorted({relation.target
+                          for relation in mechanism.qualitative_relations})
+        if len(targets) != 1:
+            return ResearchOutcome(
+                question, "blocked",
+                f"qualitative mechanism has multiple targets {targets}; "
+                "quantify them one at a time")
+        target = targets[0]
+        inputs = sorted({relation.source
+                         for relation in mechanism.qualitative_relations})
+        observed = self.adapter.observe(300, self.rng)
+        if not observed:
+            return ResearchOutcome(
+                question, "blocked", "adapter returned no observations")
+        missing = [name for name in [*inputs, target] if name not in observed]
+        if missing:
+            return ResearchOutcome(
+                question, "blocked",
+                f"observations lack {missing}")
+        from ..discovery.parametric import parametric_regression
+        from ..discovery.symbolic import classify_form
+
+        variables = {name: np.asarray(observed[name], dtype=float)
+                     for name in inputs}
+        target_values = np.asarray(observed[target], dtype=float)
+        try:
+            ranked = parametric_regression(variables, target_values, max_params=3)
+        except Exception as exc:
+            return ResearchOutcome(
+                question, "blocked",
+                f"quantification could not fit {target!r}: {exc}")
+        if not ranked:
+            return ResearchOutcome(
+                question, "blocked",
+                f"quantification found no parametric model for {target!r}")
+        model = ranked[0]
+        if model.r2 < 0.5:
+            return ResearchOutcome(
+                question, "blocked",
+                f"quantification fit is too weak (R2={model.r2:.3g}); "
+                "a qualitative hypothesis is not a law")
+        used = [name for name in inputs if name in model.expr.variables()]
+        if not used:
+            return ResearchOutcome(
+                question, "blocked",
+                "quantification found only a constant model")
+        law = model.to_law(
+            f"{mechanism.id}_{target}_quantified", used, target,
+            form=classify_form(model.expr))
+        validity: list[ValidityCondition] = []
+        for name in used:
+            values = variables[name]
+            low = float(np.min(values))
+            high = float(np.max(values))
+            if high > low:
+                validity.append(ValidityCondition.in_range(name, low, high))
+        retained_relations = [
+            relation for relation in mechanism.qualitative_relations
+            if relation.source in used and relation.target == target]
+        hypotheses = [
+            {"expression": str(candidate.expr), "r2": candidate.r2,
+             "bic": candidate.bic, "selected": index == 0}
+            for index, candidate in enumerate(ranked[:5])]
+        rejected = [
+            {**entry, "reason": f"BIC {entry['bic']:.6g} is not better than "
+                                f"the selected BIC {model.bic:.6g}"}
+            for entry in hypotheses[1:]]
+        quantified = Mechanism(
+            id=mechanism.id,
+            name=mechanism.name,
+            domain=mechanism.domain,
+            description=f"Quantified qualitative mechanism: {model.expr}",
+            entities=[Entity(name) for name in dict.fromkeys([*used, target])],
+            laws=[law],
+            causal_edges=[(name, target) for name in used],
+            qualitative_relations=retained_relations,
+            validity_conditions=validity,
+            predictions=[],
+            evidence_ids=list(mechanism.evidence_ids),
+            limitations=list(mechanism.limitations) + [
+                f"quantified from {len(target_values)} fresh observations with "
+                f"R2={model.r2:.3f}; independent falsification is still required",
+                "qualitative signs were retained only where the quantitative "
+                "law still supports them"],
+            counter_evidence=list(mechanism.counter_evidence),
+            unit_map={name: unit for name, unit in mechanism.unit_map.items()
+                      if name in set(used) | {target}},
+            abstraction_level=mechanism.abstraction_level,
+            derived_from=list(mechanism.derived_from),
+        )
+        problems = quantified.validate()
+        if problems:
+            return ResearchOutcome(
+                question, "blocked",
+                f"quantified mechanism is malformed: {problems}")
+        evidence_id = self._next_evidence_id(mechanism.id)
+        evidence = Evidence.summarized(
+            evidence_id=evidence_id, source="research_executor",
+            description=f"quantification evidence for {mechanism.id}",
+            data={name: np.asarray(values, dtype=float)
+                  for name, values in observed.items()},
+            context={"mechanism": mechanism.id, "rows": 300,
+                     "target": target, "hypotheses": hypotheses,
+                     "rejected": rejected})
+        self.memory.put_evidence(evidence)
+        quantified.evidence_ids.append(evidence_id)
+        affected = self.network.replace(
+            mechanism.id, quantified,
+            reason="quantified from fresh observations")
+        self._persist_mechanism(quantified)
+        return ResearchOutcome(
+            question, "completed",
+            f"quantified {mechanism.id} to {model.expr}",
+            evidence_id,
+            {"target": target, "expression": str(model.expr),
+             "hypotheses": hypotheses, "rejected": rejected,
+             "invalidated_dependents": affected})
 
     def _investigate_shared_structure(self, question: ResearchQuestion) -> ResearchOutcome:
         parts = question.target.split("|")

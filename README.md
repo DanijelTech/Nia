@@ -36,6 +36,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.7 Medpodročno povezovanje | `nia/core/network.py` (`cross_domain_links`, `unify`, `build_hierarchy`), `nia/domains/` |
 | 4.8 Večnivojsko razumevanje | `Mechanism.abstraction_level`, `derived_from`, `explain_from_deeper_principles`, `detect_inconsistencies_across_levels` |
 | 4.9 Opazovanje sveta | `nia/observation/` (omejeni dokazi, indukcija in ovržba, vprašanja) |
+| 4.10 Kvalitativni mehanizmi | `QualitativeRelation`, `nia/discovery/qualitative.py`, `quantify_mechanism` |
 
 ## Namestitev
 
@@ -152,6 +153,11 @@ docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003, AD
   napovedi in sprejemno območje ne spremenijo;
 - `register_principle()` shrani `SharedPrinciple`, `principle_for()` in
   `has_principle()` pa preprečita ponovno unifikacijo istega para;
+- `specialize(principle, train, holdout)` iz skupnega principa zgradi in
+  vstavi ciljni mehanizem: vloge preslika v ciljna imena, konstante ponovno
+  fitira z negotovostjo iz Jacobiana in mehanizem vstavi le, če prenos premaga
+  konstantni baseline in ostane v toleranci. Tako nastane izpeljava navzdol iz
+  splošnega principa v specializiran zakon;
 - `abstract()` simbolično eliminira notranje spremenljivke in ustvari
   eksplicitni vmesnik (npr. `x -> y -> z` v eno zakonito zvezo `z = f(x)`);
 - `ResearchExecutor` izvede naslednje vprašanje: testira napoved, zbere dokaze,
@@ -617,7 +623,12 @@ python -m benchmarks.causal_bench
 
 Faza 2 presega eno multiplikativno konstanto:
 
-- `nia/discovery/parametric.py` — omejena knjižnica interpretabilnih šablonov
+- `nia/discovery/qualitative.py` — indukcija kvalitativnih mehanizmov iz
+monotonih znakov (`+`, `-`, `0`, `?`) z eksplicitno konsistenco;
+`falsify_qualitative_against_data()` preveri vsak deklarirani znak na novih
+podatkih. Znaki so marginalne monotone asociacije, ne identificirani vzročni
+učinki; zato so tako tudi označeni.
+`nia/discovery/parametric.py` — omejena knjižnica interpretabilnih šablonov
   (potenčni zakon, produkt potenc, eksponentna rast/razpad, sinusoida,
   afina/kvadratna oblika, razmerje) z nelinearnim najmanjšimi kvadrati,
   polno kovarianco parametrov, BIC in permutacijskim testom lažnih odkritij.
@@ -644,7 +655,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 356 testov, vključno s Hypothesis
+python -m pytest -q                  # 370 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

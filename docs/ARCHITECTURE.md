@@ -376,8 +376,8 @@ understanding.  The implementation adds:
   network.
 - **Research agenda and execution.** `ResearchAgenda` ranks the next repair,
   evidence, prediction, uncertainty, conflict, shared-structure, deepening,
-  principle-seeking, cross-domain-unification or metacognitive-gap question from
-  the network.  Prediction-only mechanisms receive a deterministic score
+  principle-seeking, cross-domain-unification, metacognitive-gap or
+  quantification question from the network.  Prediction-only mechanisms receive a deterministic score
   penalty on prediction-centric questions and a boost for `deepen_mechanism`.  `ResearchExecutor` tests predictions, gathers evidence, derives
   new falsifiable predictions, checks shared structure, reduces uncertainty by
   refitting and repairs a mechanism by refitting it from fresh observations and
@@ -444,7 +444,10 @@ expressions.  It returns a `SharedPrinciple` only when:
    inputs and between parameters.
 
 The principle replaces concrete names with roles (`output`, `input_0`, ...,
-`parameter_0`, ...).  `SharedPrinciple.transfer(train, holdout)` maps roles to a
+`parameter_0`, ...).  `MechanismNetwork.specialize(principle, train, holdout)`
+instantiates the target-domain expression, refits constants with a Jacobian
+covariance, verifies the transfer against the constant baseline and installs a
+specialized mechanism with `derived_from` pointing at the principle source.  `SharedPrinciple.transfer(train, holdout)` maps roles to a
 target domain, refits only the free constants, and reports the holdout error,
 the constant-baseline error, the fitted parameters and whether the transfer is
 accepted.  A transfer that only reproduces the target mean is rejected.  The
@@ -592,6 +595,28 @@ reports as `unexplained_observation`.  A successful induction yields a
 `derive_predictions` question.  `ObservationBatch` isolates one failing source
 from the others, and the continuous researcher enqueues the returned questions
 and logs every finding.  There is no browser, crawler or HTML path.
+
+### 3.21 Qualitative mechanisms, quantification and downward specialization
+
+`Mechanism.qualitative_relations` stores `QualitativeRelation` entries with a
+sign (`+`, `-`, `0`, `?`), confidence and method.  A non-`?` sign must have a
+matching causal edge; duplicate or conflicting relations are rejected.
+`generate_falsifying_conditions()` adds a `qualitative_violation` probe for
+every directional relation, and the executor treats a violation as a structural
+defect.
+
+`nia/discovery/qualitative.py` induces signs from the monotone behaviour of the
+target along each input.  The sign is claimed only when one behaviour covers at
+least `min_consistency` of comparable pairs; it is explicitly a marginal
+monotone association, not an identified causal effect.
+`falsify_qualitative_against_data()` checks every sign on a holdout, and
+`induce_qualitative_mechanism()` builds a law-less mechanism with validity
+ranges and limitations.  The agenda asks `quantify_mechanism` for such a
+mechanism; the executor refits a parametric law from fresh observations,
+retains only signs still supported by the quantitative law, and installs a new
+revision.  The observation layer uses the qualitative path when quantitative
+induction fails, so an unexplained phenomenon becomes a falsifiable qualitative
+hypothesis instead of a silent archive entry.
 
 ## 4. Quality gates
 

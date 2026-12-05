@@ -247,6 +247,7 @@ def compress_mechanism(
         relations=list(mechanism.relations),
         laws=candidate_laws,
         causal_edges=list(mechanism.causal_edges),
+        qualitative_relations=list(mechanism.qualitative_relations),
         math_description=mechanism.math_description,
         initial_conditions=dict(mechanism.initial_conditions),
         boundary_conditions=dict(mechanism.boundary_conditions),

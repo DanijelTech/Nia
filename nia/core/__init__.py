@@ -6,7 +6,7 @@ from .evidence import Evidence
 from .mechanism import (
     DeeperExplanation, Entity, FalsifyingCondition, FalsifyingOutcome,
     FalsifyingPlan, Law, Mechanism, Prediction, PredictionResult, Property,
-    Relation, ValidityCondition,
+    QualitativeRelation, Relation, ValidityCondition,
 )
 from .network import (
     LevelConsistencyReport, LevelInconsistency, MechanismHierarchy,
@@ -15,7 +15,8 @@ from .network import (
     unused_entity_names,
 )
 from .unification import (
-    RoleBinding, SharedPrinciple, TransferResult, build_shared_principle,
+    RoleBinding, SharedPrinciple, SpecializationResult, TransferResult,
+    build_shared_principle,
 )
 
 __all__ = [
@@ -23,8 +24,10 @@ __all__ = [
     "Property", "Relation", "ValidityCondition", "MechanismNetwork", "SharedStructure",
     "CompressionResult", "compress_mechanism", "design_points", "prediction_error",
     "DeeperExplanation", "FalsifyingCondition", "FalsifyingOutcome", "FalsifyingPlan",
+    "QualitativeRelation",
     "MechanismHierarchy", "LevelInconsistency", "LevelConsistencyReport",
     "UnderstandingCompressionResult", "condition_implies",
     "qualitative_behaviors", "redundant_condition_indices", "unused_entity_names",
-    "RoleBinding", "SharedPrinciple", "TransferResult", "build_shared_principle",
+    "RoleBinding", "SharedPrinciple", "SpecializationResult",
+    "TransferResult", "build_shared_principle",
 ]

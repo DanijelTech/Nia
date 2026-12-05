@@ -21,6 +21,9 @@ from typing import Any, Sequence
 import numpy as np
 
 from ..core.mechanism import Mechanism
+from ..discovery.qualitative import (
+    falsify_qualitative_against_data, induce_qualitative_mechanism,
+)
 from ..core.network import MechanismNetwork
 from ..data.dataset import Dataset
 from ..data.pipeline import DataResearchPipeline
@@ -263,6 +266,20 @@ class ObservationPipeline:
                 matches.append((mechanism, output))
         return matches
 
+    def _matching_qualitative(self, dataset: Dataset) -> list[Mechanism]:
+        columns = set(dataset.data)
+        matches: list[Mechanism] = []
+        for mechanism in self.network.active():
+            if mechanism.algebraic_outputs() or not mechanism.qualitative_relations:
+                continue
+            sources = {relation.source
+                       for relation in mechanism.qualitative_relations}
+            targets = {relation.target
+                       for relation in mechanism.qualitative_relations}
+            if sources <= columns and targets <= columns:
+                matches.append(mechanism)
+        return matches
+
     def observe_source(self, registry: SourceRegistry, name: str,
                        transport: HttpTransport | None = None) -> ObservationReport:
         remote = registry.fetch(name, transport=transport)
@@ -307,8 +324,11 @@ class ObservationPipeline:
             source=source, rows_observed=dataset.n_rows,
             rows_archived=rows_archived, evidence_ids=[evidence_id])
         matches = self._matching_targets(dataset)
-        if matches:
+        qualitative = self._matching_qualitative(dataset)
+        if matches or qualitative:
             self._test_mechanisms(dataset, source, evidence_id, matches, report)
+            self._test_qualitative_mechanisms(
+                dataset, source, evidence_id, qualitative, report)
             return report
         if dataset.n_rows < self.min_rows:
             reason = (f"only {dataset.n_rows} row(s); induction needs at least "
@@ -321,6 +341,21 @@ class ObservationPipeline:
             return report
         self._induce(dataset, source, evidence_id, report)
         return report
+
+    @staticmethod
+    def _add_observation_limitation(mechanism: Mechanism, text: str,
+                                    max_items: int = 50) -> None:
+        marker = "[observation] "
+        entry = marker + text
+        if entry in mechanism.limitations:
+            return
+        mechanism.limitations.append(entry)
+        indices = [index for index, limitation
+                   in enumerate(mechanism.limitations)
+                   if limitation.startswith(marker)]
+        if len(indices) > max_items:
+            for index in reversed(indices[:len(indices) - max_items]):
+                del mechanism.limitations[index]
 
     def _test_mechanisms(
         self,
@@ -354,7 +389,8 @@ class ObservationPipeline:
             if falsification.passed:
                 if evidence_id not in mechanism.evidence_ids:
                     mechanism.evidence_ids.append(evidence_id)
-                mechanism.limitations.append(
+                self._add_observation_limitation(
+                    mechanism,
                     f"observed on {source.name} ({dataset.n_rows} rows); "
                     f"normalized max error {falsification.max_relative_error:.3g}")
                 self._persist_mechanism(mechanism)
@@ -368,7 +404,8 @@ class ObservationPipeline:
             else:
                 if evidence_id not in mechanism.counter_evidence:
                     mechanism.counter_evidence.append(evidence_id)
-                mechanism.limitations.append(
+                self._add_observation_limitation(
+                    mechanism,
                     f"observation on {source.name} contradicts {output!r}: "
                     f"normalized max error "
                     f"{falsification.max_relative_error:.3g}")
@@ -401,6 +438,60 @@ class ObservationPipeline:
                     evidence_id=evidence_id, question=question,
                     details={"coverage": coverage.to_dict()}))
 
+    def _test_qualitative_mechanisms(
+        self,
+        dataset: Dataset,
+        source: ObservationSource,
+        evidence_id: str,
+        mechanisms: list[Mechanism],
+        report: ObservationReport,
+    ) -> None:
+        for mechanism in mechanisms:
+            result = falsify_qualitative_against_data(
+                mechanism, dataset.data, threshold=0.8,
+                min_samples=min(5, dataset.n_rows))
+            details = {"qualitative": result.to_dict(),
+                       "rows": dataset.n_rows}
+            if not result.checked:
+                report.findings.append(ObservationFinding(
+                    source=source.name, kind="insufficient_rows",
+                    summary=result.explanation, mechanism_id=mechanism.id,
+                    evidence_id=evidence_id, details=details))
+                continue
+            question = ResearchQuestion(
+                "quantify_mechanism", mechanism.id, 0.9,
+                f"qualitative mechanism {mechanism.id!r} must be quantified "
+                f"from fresh observations after {source.name}",
+                {"source": source.name})
+            if result.passed:
+                if evidence_id not in mechanism.evidence_ids:
+                    mechanism.evidence_ids.append(evidence_id)
+                self._add_observation_limitation(
+                    mechanism,
+                    f"qualitative signs held on {source.name} "
+                    f"({dataset.n_rows} rows)")
+                self._persist_mechanism(mechanism)
+                report.findings.append(ObservationFinding(
+                    source=source.name, kind="supports",
+                    summary=(f"{mechanism.id} qualitative signs held on "
+                             f"{source.name}"),
+                    mechanism_id=mechanism.id, evidence_id=evidence_id,
+                    question=question, details=details))
+            else:
+                if evidence_id not in mechanism.counter_evidence:
+                    mechanism.counter_evidence.append(evidence_id)
+                self._add_observation_limitation(
+                    mechanism,
+                    f"qualitative sign contradiction on {source.name}: "
+                    f"{result.explanation}")
+                self._persist_mechanism(mechanism)
+                report.findings.append(ObservationFinding(
+                    source=source.name, kind="contradicts",
+                    summary=(f"{mechanism.id} qualitative signs failed on "
+                             f"{source.name}"),
+                    mechanism_id=mechanism.id, evidence_id=evidence_id,
+                    question=question, details=details))
+
     def _induce(self, dataset: Dataset, source: ObservationSource,
                 evidence_id: str, report: ObservationReport) -> None:
         stratify = dataset.schema.metadata.get("stratify_by")
@@ -411,67 +502,118 @@ class ObservationPipeline:
             falsification_threshold=self.tolerance,
             correlation_threshold=self.correlation_threshold,
             max_rows=self.max_rows)
+        reason = ""
         try:
             result = pipeline.run()
         except Exception as exc:
-            reason = f"induction failed: {type(exc).__name__}: {exc}"
-            self._store_gap(dataset, source, reason, report.rows_archived)
-            report.findings.append(ObservationFinding(
-                source=source.name, kind="unexplained", summary=reason,
-                evidence_id=evidence_id,
-                details={"rows": dataset.n_rows}))
-            return
-        mechanism = result.mechanism
-        if mechanism is None:
-            reason = "induction produced no mechanism"
-            self._store_gap(dataset, source, reason, report.rows_archived)
-            report.findings.append(ObservationFinding(
-                source=source.name, kind="unexplained", summary=reason,
-                evidence_id=evidence_id))
-            return
-        for induced_evidence in mechanism.evidence_ids:
-            if induced_evidence not in report.evidence_ids:
-                report.evidence_ids.append(induced_evidence)
+            reason = f"quantitative induction failed: {type(exc).__name__}: {exc}"
+            result = None
+        mechanism = None if result is None else result.mechanism
+        if mechanism is not None:
+            for induced_evidence in mechanism.evidence_ids:
+                if induced_evidence not in report.evidence_ids:
+                    report.evidence_ids.append(induced_evidence)
+                try:
+                    item = self.memory.get_evidence(induced_evidence)
+                except (KeyError, TypeError):
+                    continue
+                if item.n_observations > self.max_rows:
+                    raise RuntimeError(
+                        f"induction evidence {induced_evidence!r} exceeded max_rows")
+        if mechanism is not None and result is not None and result.falsification.get("passed", False):
             try:
-                item = self.memory.get_evidence(induced_evidence)
-            except (KeyError, TypeError):
-                continue
-            if item.n_observations > self.max_rows:
-                raise RuntimeError(
-                    f"induction evidence {induced_evidence!r} exceeded max_rows")
-        if not result.falsification.get("passed", False):
+                self._install(mechanism)
+            except (ValueError, KeyError, TypeError) as exc:
+                reason = f"induced mechanism could not be installed: {exc}"
+            else:
+                expression = (result.hypotheses[0]["expression"]
+                              if result.hypotheses else str(mechanism.laws[0].description))
+                question = ResearchQuestion(
+                    "derive_predictions", mechanism.id, 0.8,
+                    f"new mechanism {mechanism.id!r} was induced from {source.name} "
+                    "and needs falsifiable predictions",
+                    {"source": source.name})
+                report.findings.append(ObservationFinding(
+                    source=source.name, kind="new_mechanism",
+                    summary=f"induced {mechanism.id} from {source.name}: {expression}",
+                    mechanism_id=mechanism.id, evidence_id=evidence_id,
+                    question=question,
+                    details={"hypotheses": result.hypotheses,
+                             "falsification": result.falsification,
+                             "terms": result.terms}))
+                return
+        if mechanism is not None and result is not None and not reason:
             reason = (
-                "induced law failed holdout falsification: "
+                "quantitative induction failed holdout falsification: "
                 f"normalized max error "
                 f"{result.falsification.get('max_relative_error')}")
-            self._store_gap(dataset, source, reason, report.rows_archived)
-            report.findings.append(ObservationFinding(
-                source=source.name, kind="unexplained", summary=reason,
-                evidence_id=evidence_id,
-                details={"falsification": result.falsification,
-                         "hypotheses": result.hypotheses}))
-            return
-        try:
-            self._install(mechanism)
-        except (ValueError, KeyError, TypeError) as exc:
-            reason = f"induced mechanism could not be installed: {exc}"
-            self._store_gap(dataset, source, reason, report.rows_archived)
-            report.findings.append(ObservationFinding(
-                source=source.name, kind="unexplained", summary=reason,
-                evidence_id=evidence_id))
-            return
-        expression = (result.hypotheses[0]["expression"]
-                      if result.hypotheses else str(mechanism.laws[0].description))
-        question = ResearchQuestion(
-            "derive_predictions", mechanism.id, 0.8,
-            f"new mechanism {mechanism.id!r} was induced from {source.name} "
-            "and needs falsifiable predictions",
-            {"source": source.name})
+        qualitative, qualitative_reason = self._try_qualitative(
+            dataset, source)
+        if qualitative is not None:
+            if evidence_id not in qualitative.evidence_ids:
+                qualitative.evidence_ids.append(evidence_id)
+            try:
+                self._install(qualitative)
+            except (ValueError, KeyError, TypeError) as exc:
+                reason = f"qualitative mechanism could not be installed: {exc}"
+            else:
+                question = ResearchQuestion(
+                    "quantify_mechanism", qualitative.id, 0.9,
+                    f"qualitative mechanism {qualitative.id!r} was induced from "
+                    f"{source.name}; quantify it from fresh observations",
+                    {"source": source.name})
+                report.findings.append(ObservationFinding(
+                    source=source.name, kind="new_mechanism",
+                    summary=(f"induced qualitative mechanism {qualitative.id} "
+                             f"from {source.name}"),
+                    mechanism_id=qualitative.id, evidence_id=evidence_id,
+                    question=question,
+                    details={
+                        "qualitative": True,
+                        "relations": [relation.to_dict()
+                                      for relation in qualitative.qualitative_relations],
+                        "falsification": qualitative_reason,
+                    }))
+                return
+        combined = reason or "no quantitative or qualitative mechanism"
+        if qualitative_reason:
+            combined = f"{combined}; qualitative fallback: {qualitative_reason}"
+        self._store_gap(dataset, source, combined, report.rows_archived)
         report.findings.append(ObservationFinding(
-            source=source.name, kind="new_mechanism",
-            summary=f"induced {mechanism.id} from {source.name}: {expression}",
-            mechanism_id=mechanism.id, evidence_id=evidence_id,
-            question=question,
-            details={"hypotheses": result.hypotheses,
-                     "falsification": result.falsification,
-                     "terms": result.terms}))
+            source=source.name, kind="unexplained", summary=combined,
+            evidence_id=evidence_id,
+            details={"rows": dataset.n_rows,
+                     "qualitative_reason": qualitative_reason}))
+
+    def _try_qualitative(
+        self, dataset: Dataset, source: ObservationSource,
+    ) -> tuple[Mechanism | None, str]:
+        stratify = dataset.schema.metadata.get("stratify_by")
+        try:
+            if stratify is not None:
+                train_idx, validation_idx, test_idx = dataset.stratified_indices(
+                    str(stratify))
+            else:
+                train_idx, validation_idx, test_idx = dataset.split_indices(
+                    0.2, 0.2, self.rng)
+        except ValueError as exc:
+            return None, f"no qualitative holdout split: {exc}"
+        train_indices = np.concatenate([train_idx, validation_idx])
+        train_data = {name: values[train_indices]
+                      for name, values in dataset.data.items()}
+        test_data = {name: values[test_idx]
+                     for name, values in dataset.data.items()}
+        target = dataset.schema.target
+        mechanism = induce_qualitative_mechanism(
+            train_data, dataset.inputs(), target,
+            mechanism_id=f"qualitative_{dataset.name}",
+            domain=f"dataset:{dataset.name}",
+            min_samples=max(3, min(10, train_indices.size)))
+        if mechanism is None:
+            return None, "no stable monotone sign in the training rows"
+        report = falsify_qualitative_against_data(
+            mechanism, test_data, threshold=0.8,
+            min_samples=min(5, test_idx.size))
+        if not report.passed:
+            return None, report.explanation
+        return mechanism, report.explanation

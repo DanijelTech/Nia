@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
 
-from nia.core import Evidence, Mechanism, Entity, Law, Prediction
+from nia.core import (
+    Evidence, Mechanism, Entity, Law, Prediction, QualitativeRelation,
+)
 from nia.expression import Binary, Param, Var
 from nia.memory import ForgettingPolicy, MemoryStore
 from nia.uncertainty import Gaussian
@@ -199,3 +201,23 @@ def test_summarize_and_forget_enforces_a_global_evidence_cap():
     assert len(store.items_in_tier(4)) == 1
     assert len(report.removed) == 2
     assert report.bytes_after >= 0
+
+
+def test_summarize_and_forget_compacts_a_qualitative_mechanism():
+    store = MemoryStore()
+    mechanism = Mechanism(
+        id="qualitative", name="qualitative", domain="toy",
+        entities=[Entity("x"), Entity("y")], laws=[],
+        causal_edges=[("x", "y")],
+        qualitative_relations=[QualitativeRelation("x", "y", "+", 0.9)],
+        evidence_ids=["ev1", "ev2", "ev3"])
+    store.put_mechanism(mechanism, tier=3)
+    for evidence_id in ("ev1", "ev2", "ev3"):
+        _put_evidence(store, evidence_id)
+    report = store.summarize_and_forget(
+        ForgettingPolicy(keep_per_mechanism=1, vacuum=False))
+    assert report.compacted_mechanisms == ["qualitative"]
+    stored = store.get_mechanism("qualitative")
+    assert "summary_qualitative" in stored.evidence_ids
+    assert len(stored.evidence_ids) == 2
+    assert stored.qualitative_relations

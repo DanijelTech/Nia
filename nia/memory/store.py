@@ -463,8 +463,8 @@ class MemoryStore:
         """Replace redundant raw evidence with bounded summaries.
 
         A mechanism is compacted only when it is active, has at least the
-        required number of supported predictions, has no refuted prediction and
-        no counter-evidence.  Key evidence cited by a supported prediction and
+        required number of supported predictions (or a qualitative structure),
+        has no refuted prediction and no counter-evidence.  Key evidence cited by a supported prediction and
         the newest evidence are kept; the rest is replaced by one summary item
         that records the sources, row count and removed ids.  Provenance links
         are re-pointed to the summary, never silently deleted.
@@ -488,7 +488,9 @@ class MemoryStore:
             if any(prediction.get("status") == "refuted"
                    for prediction in predictions):
                 continue
-            if len(supported) < policy.min_supported_predictions:
+            qualitative_support = bool(payload.get("qualitative_relations"))
+            if (len(supported) < policy.min_supported_predictions
+                    and not qualitative_support):
                 continue
             evidence_ids = [str(evidence_id)
                             for evidence_id in payload.get("evidence_ids", [])]

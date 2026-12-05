@@ -1,7 +1,7 @@
 import numpy as np
 
 from nia.consistency import Conflict, ConsistencyReport
-from nia.core import Entity, Law, Mechanism, Prediction
+from nia.core import Entity, Law, Mechanism, Prediction, ValidityCondition
 from nia.core.network import MechanismNetwork
 from nia.expression import Binary, Param, Var
 from nia.research.agenda import ResearchAgenda
@@ -162,3 +162,21 @@ def test_agenda_seeks_principle_for_prediction_only_member_of_weak_pair():
                for question in questions)
     assert any(question.kind == "seek_deeper_principle"
                for question in questions)
+
+
+def test_agenda_requests_quantification_for_lawless_qualitative_mechanism():
+    from nia.core.mechanism import QualitativeRelation
+
+    mechanism = Mechanism(
+        id="qualitative", name="qualitative", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[],
+        causal_edges=[("x", "y")],
+        qualitative_relations=[QualitativeRelation("x", "y", "+", 0.9)],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    questions = ResearchAgenda(network).questions()
+    kinds = {question.kind for question in questions}
+    assert "quantify_mechanism" in kinds
+    assert "derive_predictions" not in kinds

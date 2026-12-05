@@ -496,6 +496,10 @@ zagon na resničnem okolju.
 
 ### Faza 7 — Medpodročna unifikacija in vrednotenje (5 tednov)
 
+**Status:** v teku; skupni principi, kvalitativni znaki, kvantifikacija
+kvalitativnih mehanizmov in izpeljava navzdol (`specialize`) so izvedeni.
+Ostaja obsežnejše vrednotenje na več domenah.
+
 **Cilj:** dokazati, da sistem ne gradi nepovezanih modelov, ampak mrežo
 razumevanja.
 
@@ -503,6 +507,10 @@ razumevanja.
 - Omrežje mehanizmov v velikem obsegu.
 - Medpodročna analogija in prenos znanja.
 - Iskanje skupnih principov z nadzorom površinskih podobnosti.
+- Kvalitativni mehanizmi z znaki in holdout preverjanjem; kvantifikacija
+  kvalitativnega mehanizma v zakon.
+- Izpeljava navzdol: `MechanismNetwork.specialize` iz skupnega principa ustvari
+  in vstavi specializiran ciljni mehanizem z negotovostjo parametrov.
 - NIA-Bench v1: napoved, vzročnost, intervencija, prenos, kalibracija,
   raziskovanje.
 - Poročilo o NIA* izboljšanju in stopnji konfliktov.

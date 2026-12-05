@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from nia.core import (
@@ -451,3 +452,57 @@ def test_shared_principle_registry_requires_both_mechanisms():
     assert net.principles() == [principle]
     with pytest.raises(KeyError):
         net.register_principle(replace(principle, target_id="missing"))
+
+
+def test_specialize_installs_target_law_with_parameter_uncertainty():
+    from nia.domains import IdealGasDomain, OhmDomain
+
+    net = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    net.add(gas)
+    net.add(ohm)
+    principle = net.unify(gas.id, ohm.id)
+    assert principle is not None
+    domain = OhmDomain()
+    rng = np.random.default_rng(0)
+    train = domain.sample(300, rng)
+    holdout = domain.sample(300, rng)
+    result = net.specialize(principle, train, holdout)
+    assert result.installed
+    mechanism = result.mechanism
+    assert mechanism is not None
+    assert mechanism.id == "gt_ohm_specialized"
+    assert mechanism.laws[0].form == "ratio_law"
+    assert mechanism.derived_from == ["gt_ideal_gas"]
+    assert mechanism.abstraction_level == 1
+    assert mechanism.validate() == []
+    assert float(mechanism.laws[0].params["a"].mean()[0]) == pytest.approx(
+        1.0, rel=0.02)
+    assert result.transfer.parameter_sd["a"] >= 0.0
+    assert mechanism.predict({"V": 2.0, "R": 4.0}).values["I"] == pytest.approx(
+        0.5, rel=0.02)
+    assert result.to_dict()["installed"]
+
+
+def test_specialize_rejects_data_that_does_not_transfer():
+    from nia.domains import IdealGasDomain, OhmDomain
+
+    net = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    net.add(gas)
+    net.add(ohm)
+    principle = net.unify(gas.id, ohm.id)
+    assert principle is not None
+    rng = np.random.default_rng(1)
+    train = {"V": rng.uniform(1.0, 10.0, 200),
+             "R": rng.uniform(1.0, 10.0, 200),
+             "I": rng.normal(size=200)}
+    holdout = {"V": rng.uniform(1.0, 10.0, 200),
+               "R": rng.uniform(1.0, 10.0, 200),
+               "I": rng.normal(size=200)}
+    result = net.specialize(principle, train, holdout)
+    assert not result.installed
+    assert result.mechanism is None
+    assert "did not transfer" in result.reason

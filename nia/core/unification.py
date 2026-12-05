@@ -52,6 +52,7 @@ class TransferResult:
     baseline_error: float
     train_error: float
     fitted_parameters: dict[str, float]
+    parameter_sd: dict[str, float]
     n_train: int
     n_holdout: int
     tolerance: float
@@ -68,11 +69,31 @@ class TransferResult:
             "baseline_error": self.baseline_error,
             "train_error": self.train_error,
             "fitted_parameters": dict(self.fitted_parameters),
+            "parameter_sd": dict(self.parameter_sd),
             "n_train": self.n_train,
             "n_holdout": self.n_holdout,
             "tolerance": self.tolerance,
             "transferred": self.transferred,
             "notes": list(self.notes),
+        }
+
+
+@dataclass
+class SpecializationResult:
+    principle_id: str
+    mechanism: Mechanism | None
+    transfer: TransferResult
+    installed: bool
+    reason: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "principle_id": self.principle_id,
+            "installed": self.installed,
+            "mechanism_id": None if self.mechanism is None else self.mechanism.id,
+            "mechanism": None if self.mechanism is None else self.mechanism.to_dict(),
+            "transfer": self.transfer.to_dict(),
+            "reason": self.reason,
         }
 
 
@@ -156,6 +177,7 @@ class SharedPrinciple:
                 predicted = np.full(n, float(predicted))
             return predicted
 
+        parameter_sd: dict[str, float] = {}
         if parameter_names:
             x0 = np.array([
                 float(self.source_parameter_means.get(role, 1.0))
@@ -173,6 +195,17 @@ class SharedPrinciple:
                 raise RuntimeError(
                     f"principle transfer fit did not converge: {fit.message}")
             theta = np.asarray(fit.x, dtype=float)
+            residual_dof = max(y_train.size - len(parameter_names), 1)
+            residual_variance = 2.0 * float(fit.cost) / residual_dof
+            try:
+                covariance = np.linalg.pinv(
+                    np.asarray(fit.jac, dtype=float).T
+                    @ np.asarray(fit.jac, dtype=float)) * residual_variance
+                for index, name in enumerate(parameter_names):
+                    variance = float(covariance[index, index])
+                    parameter_sd[name] = float(np.sqrt(max(variance, 0.0)))
+            except np.linalg.LinAlgError:
+                parameter_sd = {name: 0.0 for name in parameter_names}
         else:
             theta = np.array([], dtype=float)
 
@@ -199,12 +232,20 @@ class SharedPrinciple:
             train_error=train_error,
             fitted_parameters={name: float(theta[i])
                                for i, name in enumerate(parameter_names)},
+            parameter_sd=parameter_sd,
             n_train=int(y_train.size),
             n_holdout=int(y_holdout.size),
             tolerance=tolerance,
             transferred=bool(transferred),
             notes=notes,
         )
+
+    def target_expression(self) -> Expr:
+        """Return the canonical expression with target-domain names."""
+        names = {role: self.target_name(role)
+                 for role in [self.output_role, *self.input_roles,
+                              *self.parameter_roles]}
+        return _rename_roles(self.canonical_expression, names)
 
     def to_dict(self) -> dict[str, Any]:
         return {

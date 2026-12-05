@@ -44,6 +44,39 @@ class Relation:
     params: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class QualitativeRelation:
+    """A qualitative causal sign: source moves target up, down or not at all."""
+
+    source: str
+    target: str
+    sign: str  # "+" | "-" | "0" | "?"
+    confidence: float = 1.0
+    method: str = "marginal_monotonic"
+
+    VALID_SIGNS = frozenset({"+", "-", "0", "?"})
+
+    def __post_init__(self) -> None:
+        if self.sign not in self.VALID_SIGNS:
+            raise ValueError(f"unknown qualitative sign {self.sign!r}")
+        if not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("qualitative confidence must lie in [0, 1]")
+        if self.source == self.target:
+            raise ValueError("a qualitative relation cannot be self-referential")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"source": self.source, "target": self.target,
+                "sign": self.sign, "confidence": self.confidence,
+                "method": self.method}
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "QualitativeRelation":
+        return QualitativeRelation(
+            source=str(d["source"]), target=str(d["target"]),
+            sign=str(d["sign"]), confidence=float(d.get("confidence", 1.0)),
+            method=str(d.get("method", "marginal_monotonic")))
+
+
 @dataclass
 class ValidityCondition:
     """A machine-checkable precondition for a mechanism's validity."""
@@ -234,6 +267,7 @@ class FalsifyingCondition:
     output: str | None = None
     source: str | None = None
     target: str | None = None
+    sign: str | None = None
     delta: float = 0.0
     tolerance: float = 0.0
     expectation: str = ""
@@ -249,6 +283,7 @@ class FalsifyingCondition:
             "output": self.output,
             "source": self.source,
             "target": self.target,
+            "sign": self.sign,
             "delta": self.delta,
             "tolerance": self.tolerance,
             "expectation": self.expectation,
@@ -300,6 +335,41 @@ class FalsifyingCondition:
             detail = (f"relative change {error:.3g} "
                       f"{'exceeds' if falsified else 'stays within'} "
                       f"tolerance {self.tolerance:g}")
+            return FalsifyingOutcome(self, falsified, detail)
+        if self.kind == "qualitative_violation":
+            if self.source is None or self.target is None or self.sign is None:
+                raise ValueError(
+                    "qualitative_violation needs a source, target and sign")
+            point = dict(self.inputs)
+            point[self.source] = float(point.get(self.source, 0.0) + self.delta)
+            try:
+                base = mechanism.predict(self.inputs, self.context)
+                shifted_result = mechanism.predict(point, self.context)
+            except ValueError as exc:
+                return FalsifyingOutcome(
+                    self, False, f"probe could not be evaluated: {exc}")
+            if (self.target not in base.values
+                    or self.target not in shifted_result.values):
+                return FalsifyingOutcome(
+                    self, False,
+                    f"target {self.target!r} is not produced by an algebraic law")
+            nominal = float(base.values[self.target])
+            change = (float(shifted_result.values[self.target]) - nominal)
+            scale = max(abs(nominal), 1e-12)
+            relative = change / scale
+            if self.sign == "+":
+                falsified = relative <= self.tolerance
+            elif self.sign == "-":
+                falsified = relative >= -self.tolerance
+            elif self.sign == "0":
+                falsified = abs(relative) > self.tolerance
+            else:
+                return FalsifyingOutcome(
+                    self, False,
+                    f"sign {self.sign!r} is not a directional claim")
+            detail = (f"relative change {relative:.3g} "
+                      f"{'violates' if falsified else 'respects'} "
+                      f"sign {self.sign!r} at tolerance {self.tolerance:g}")
             return FalsifyingOutcome(self, falsified, detail)
         if self.kind == "inactive_causal_edge":
             if self.source is None or self.target is None:
@@ -362,6 +432,7 @@ class Mechanism:
     relations: list[Relation] = field(default_factory=list)
     laws: list[Law] = field(default_factory=list)
     causal_edges: list[tuple[str, str]] = field(default_factory=list)
+    qualitative_relations: list[QualitativeRelation] = field(default_factory=list)
     math_description: str = ""
     initial_conditions: dict[str, float] = field(default_factory=dict)
     boundary_conditions: dict[str, float] = field(default_factory=dict)
@@ -400,6 +471,24 @@ class Mechanism:
                 problems.append(f"causal edge source {a!r} is not an entity")
             if b not in names:
                 problems.append(f"causal edge target {b!r} is not an entity")
+        qualitative_pairs: set[tuple[str, str]] = set()
+        for relation in self.qualitative_relations:
+            if relation.source not in names:
+                problems.append(
+                    f"qualitative source {relation.source!r} is not an entity")
+            if relation.target not in names:
+                problems.append(
+                    f"qualitative target {relation.target!r} is not an entity")
+            pair = (relation.source, relation.target)
+            if pair in qualitative_pairs:
+                problems.append(
+                    f"duplicate qualitative relation {pair[0]!r} -> {pair[1]!r}")
+            qualitative_pairs.add(pair)
+            if (relation.sign in {"+", "-", "0"}
+                    and pair not in set(self.causal_edges)):
+                problems.append(
+                    f"qualitative relation {pair[0]!r} -> {pair[1]!r} has no "
+                    "matching causal edge")
         produced: set[str] = set()
         for law in self.laws:
             for out in law.outputs:
@@ -855,6 +944,42 @@ class Mechanism:
                         "a declared causal edge must change its target when "
                         "the source is perturbed"),
                 ))
+            for relation in self.qualitative_relations:
+                if relation.sign not in {"+", "-", "0"}:
+                    continue
+                if relation.source not in nominal:
+                    notes.append(
+                        f"qualitative relation {relation.source}->{relation.target} "
+                        "not probed: source is not an external input")
+                    continue
+                if relation.target not in produced:
+                    notes.append(
+                        f"qualitative relation {relation.source}->{relation.target} "
+                        "not probed: target is not produced by an algebraic law")
+                    continue
+                if relation.source in spans:
+                    low, high = spans[relation.source]
+                    delta = 0.1 * (high - low)
+                else:
+                    delta = max(0.1 * abs(nominal[relation.source]), 1e-6)
+                if delta == 0.0:
+                    continue
+                conditions.append(FalsifyingCondition(
+                    kind="qualitative_violation",
+                    description=(
+                        f"perturb {relation.source} by {delta:g} and check "
+                        f"sign {relation.sign!r} of {relation.target}"),
+                    inputs=dict(nominal),
+                    context=dict(context),
+                    source=relation.source,
+                    target=relation.target,
+                    sign=relation.sign,
+                    delta=float(delta),
+                    tolerance=edge_tolerance,
+                    expectation=(
+                        "a declared qualitative sign must hold when the source "
+                        "is perturbed"),
+                ))
 
         if not conditions:
             notes.append(
@@ -881,6 +1006,8 @@ class Mechanism:
                            "params": r.params} for r in self.relations],
             "laws": [law.to_dict() for law in self.laws],
             "causal_edges": [list(e) for e in self.causal_edges],
+            "qualitative_relations": [relation.to_dict()
+                                      for relation in self.qualitative_relations],
             "math_description": self.math_description,
             "initial_conditions": dict(self.initial_conditions),
             "boundary_conditions": dict(self.boundary_conditions),
@@ -912,6 +1039,9 @@ class Mechanism:
             relations=[Relation(**r) for r in d.get("relations", [])],
             laws=[Law.from_dict(l) for l in d.get("laws", [])],
             causal_edges=[tuple(e) for e in d.get("causal_edges", [])],
+            qualitative_relations=[
+                QualitativeRelation.from_dict(relation)
+                for relation in d.get("qualitative_relations", [])],
             math_description=d.get("math_description", ""),
             initial_conditions=dict(d.get("initial_conditions", {})),
             boundary_conditions=dict(d.get("boundary_conditions", {})),

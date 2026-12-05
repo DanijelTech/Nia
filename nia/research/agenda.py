@@ -41,6 +41,7 @@ class ResearchQuestion:
         "investigate_shared_structure", "falsify_aggressively",
         "deepen_mechanism", "seek_deeper_principle",
         "cross_domain_unification", "metacognitive_gap",
+        "quantify_mechanism",
     })
 
     def __post_init__(self) -> None:
@@ -149,11 +150,20 @@ class ResearchAgenda:
                     "test_prediction", mechanism.id, 0.75 * penalty,
                     f"mechanism {mechanism.id!r} has untested predictions.{suffix}",
                     {"predictions": untested}))
-            if not mechanism.predictions:
+            if not mechanism.predictions and mechanism.algebraic_outputs():
                 questions.append(ResearchQuestion(
                     "derive_predictions", mechanism.id, 0.95 * penalty,
                     f"mechanism {mechanism.id!r} has no falsifiable predictions.{suffix}",
                     {}))
+            elif not mechanism.predictions and mechanism.qualitative_relations:
+                questions.append(ResearchQuestion(
+                    "quantify_mechanism", mechanism.id, 0.9,
+                    f"qualitative mechanism {mechanism.id!r} has no quantitative "
+                    "law; quantify it from fresh observations",
+                    {"targets": sorted({relation.target
+                                        for relation in mechanism.qualitative_relations}),
+                     "sources": sorted({relation.source
+                                        for relation in mechanism.qualitative_relations})}))
             if (mechanism.predictions
                     and not any("aggressive falsification" in limitation
                                 for limitation in mechanism.limitations)):
