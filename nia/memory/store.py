@@ -13,20 +13,65 @@ import math
 import re
 import sqlite3
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..core.evidence import Evidence
+from ..core.evidence import Evidence, is_understanding_support_source
 from ..core.mechanism import Mechanism
 from ..resources import ResourceGovernor
 
 TIER_NAMES = {1: "core", 2: "specialized", 3: "working", 4: "evidence"}
 _TOKEN = re.compile(r"[a-zA-Z0-9_]+")
+UNDERSTANDING_SUPPORT_SOURCES = frozenset({
+    "intervention", "simulation", "transfer", "crosscheck",
+    "deeper_explanation", "principle", "cross_domain_unification",
+})
 
 
 def _tokens(text: str) -> list[str]:
     return [t.lower() for t in _TOKEN.findall(text)]
+
+
+@dataclass(frozen=True)
+class ForgettingPolicy:
+    """Bounded forgetting: keep key evidence, discard redundant raw records."""
+
+    keep_per_mechanism: int = 1
+    min_supported_predictions: int = 1
+    max_evidence_items: int | None = None
+    vacuum: bool = True
+
+    def __post_init__(self) -> None:
+        if self.keep_per_mechanism < 0:
+            raise ValueError("keep_per_mechanism must be non-negative")
+        if self.min_supported_predictions < 0:
+            raise ValueError("min_supported_predictions must be non-negative")
+        if self.max_evidence_items is not None and self.max_evidence_items < 0:
+            raise ValueError("max_evidence_items must be non-negative")
+
+
+@dataclass
+class ForgettingReport:
+    removed: list[str] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)
+    summaries: list[str] = field(default_factory=list)
+    compacted_mechanisms: list[str] = field(default_factory=list)
+    bytes_before: int = 0
+    bytes_after: int = 0
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "removed": list(self.removed),
+            "kept": list(self.kept),
+            "summaries": list(self.summaries),
+            "compacted_mechanisms": list(self.compacted_mechanisms),
+            "bytes_before": self.bytes_before,
+            "bytes_after": self.bytes_after,
+            "bytes_freed": max(0, self.bytes_before - self.bytes_after),
+            "notes": list(self.notes),
+        }
 
 
 @dataclass
@@ -271,11 +316,41 @@ class MemoryStore:
                 self.remove(row["id"])
         return ids
 
-    def promote_supported(self, min_evidence: int = 1) -> list[str]:
-        """Promote working mechanisms whose evidence count meets a threshold.
+    def _evidence_sources(self, evidence_ids: list[str]) -> set[str]:
+        sources: set[str] = set()
+        for evidence_id in evidence_ids:
+            try:
+                evidence = self.get_evidence(evidence_id)
+            except (KeyError, TypeError):
+                continue
+            sources.add(evidence.source)
+            source = evidence.context.get("source")
+            if isinstance(source, str):
+                sources.add(source)
+            aggregated = evidence.context.get("sources")
+            if isinstance(aggregated, (list, tuple, set, frozenset)):
+                sources.update(str(item) for item in aggregated)
+        return sources
 
-        Evidence alone is not support: a refuted prediction, counter-evidence
-        or a non-active status keeps the mechanism in working memory.
+    def _has_understanding_support(self, payload: dict[str, Any]) -> bool:
+        if "[compressed]" in str(payload.get("description", "")):
+            return True
+        sources = self._evidence_sources(list(payload.get("evidence_ids", [])))
+        return any(is_understanding_support_source(source)
+                   for source in sources)
+
+    def promote_supported(
+        self,
+        min_evidence: int = 1,
+        require_support: bool = True,
+    ) -> list[str]:
+        """Promote working mechanisms that are verified, not merely fitted.
+
+        A refuted prediction, counter-evidence or a non-active status keeps the
+        mechanism in working memory.  With ``require_support`` (the default) at
+        least one evidence source must be causal, interventional, transfer,
+        derivation or compression support; a prediction-only mechanism stays
+        in working memory.
         """
         promoted = []
         for item in self.items_in_tier(3):
@@ -289,12 +364,20 @@ class MemoryStore:
             if any(prediction.get("status") == "refuted"
                    for prediction in payload.get("predictions", [])):
                 continue
-            if len(payload.get("evidence_ids", [])) >= min_evidence:
-                self.promote(item.id, 2)
-                promoted.append(item.id)
+            if len(payload.get("evidence_ids", [])) < min_evidence:
+                continue
+            if require_support and not self._has_understanding_support(payload):
+                continue
+            self.promote(item.id, 2)
+            promoted.append(item.id)
         return promoted
 
-    def promote_to_core(self, item_id: str, min_salience: float = 2.0) -> MemoryItem:
+    def promote_to_core(
+        self,
+        item_id: str,
+        min_salience: float = 2.0,
+        require_support: bool = True,
+    ) -> MemoryItem:
         item = self.get(item_id)
         if item.kind != "mechanism":
             raise ValueError("only mechanisms can be promoted to core")
@@ -306,6 +389,14 @@ class MemoryStore:
             raise ValueError("core promotion requires recorded evidence")
         if item.payload.get("counter_evidence"):
             raise ValueError("core promotion requires no counter-evidence")
+        predictions = item.payload.get("predictions", [])
+        if not any(prediction.get("status") == "supported"
+                   for prediction in predictions):
+            raise ValueError("core promotion requires a supported prediction")
+        if require_support and not self._has_understanding_support(item.payload):
+            raise ValueError(
+                "core promotion requires causal, interventional, transfer, "
+                "derivation or compression support")
         return self.promote(item_id, 1)
 
     def deduplicate(self, tier: int | None = None) -> list[str]:
@@ -333,6 +424,171 @@ class MemoryStore:
         page_count = self._conn.execute("PRAGMA page_count").fetchone()[0]
         page_size = self._conn.execute("PRAGMA page_size").fetchone()[0]
         return int(page_count) * int(page_size)
+
+    def repoint_links(self, old_id: str, new_id: str) -> int:
+        """Move every link touching ``old_id`` to ``new_id`` and return the count."""
+        if old_id == new_id:
+            return 0
+        self.get(old_id)
+        self.get(new_id)
+        rows = list(self._conn.execute(
+            "SELECT src, dst, relation FROM links WHERE src = ? OR dst = ?",
+            (old_id, old_id)))
+        moved = 0
+        for row in rows:
+            src = new_id if row["src"] == old_id else row["src"]
+            dst = new_id if row["dst"] == old_id else row["dst"]
+            if src == dst:
+                continue
+            cursor = self._conn.execute(
+                "INSERT OR IGNORE INTO links (src, dst, relation) VALUES (?, ?, ?)",
+                (src, dst, row["relation"]))
+            moved += int(cursor.rowcount)
+        self._conn.execute("DELETE FROM links WHERE src = ? OR dst = ?",
+                           (old_id, old_id))
+        self._conn.commit()
+        return moved
+
+    def compact_storage(self) -> int:
+        """Reclaim free pages with VACUUM and return the resulting size."""
+        self._conn.commit()
+        self._conn.execute("VACUUM")
+        self._conn.commit()
+        return self.disk_bytes()
+
+    def summarize_and_forget(
+        self,
+        policy: ForgettingPolicy | None = None,
+    ) -> ForgettingReport:
+        """Replace redundant raw evidence with bounded summaries.
+
+        A mechanism is compacted only when it is active, has at least the
+        required number of supported predictions, has no refuted prediction and
+        no counter-evidence.  Key evidence cited by a supported prediction and
+        the newest evidence are kept; the rest is replaced by one summary item
+        that records the sources, row count and removed ids.  Provenance links
+        are re-pointed to the summary, never silently deleted.
+        """
+        policy = policy or ForgettingPolicy()
+        report = ForgettingReport(bytes_before=self.disk_bytes())
+        mechanism_items = [item for tier in (1, 2, 3)
+                           for item in self.items_in_tier(tier)
+                           if item.kind == "mechanism"]
+        for item in mechanism_items:
+            if item.kind != "mechanism":
+                continue
+            payload = item.payload
+            if payload.get("status", "active") != "active":
+                continue
+            if payload.get("counter_evidence"):
+                continue
+            predictions = payload.get("predictions", [])
+            supported = [prediction for prediction in predictions
+                         if prediction.get("status") == "supported"]
+            if any(prediction.get("status") == "refuted"
+                   for prediction in predictions):
+                continue
+            if len(supported) < policy.min_supported_predictions:
+                continue
+            evidence_ids = [str(evidence_id)
+                            for evidence_id in payload.get("evidence_ids", [])]
+            if len(evidence_ids) <= policy.keep_per_mechanism:
+                report.kept.extend(evidence_ids)
+                continue
+            cited: list[str] = []
+            for prediction in supported:
+                for evidence_id in prediction.get("supporting_evidence", []):
+                    if evidence_id in evidence_ids and evidence_id not in cited:
+                        cited.append(evidence_id)
+            existing = []
+            for evidence_id in evidence_ids:
+                try:
+                    existing.append(self.get(evidence_id))
+                except KeyError:
+                    continue
+            keep_ids: list[str] = []
+            for evidence_id in cited[:policy.keep_per_mechanism]:
+                keep_ids.append(evidence_id)
+            for evidence_item in sorted(existing, key=lambda entry: entry.created,
+                                        reverse=True):
+                if len(keep_ids) >= policy.keep_per_mechanism:
+                    break
+                if evidence_item.id not in keep_ids:
+                    keep_ids.append(evidence_item.id)
+            remove_ids = [evidence_id for evidence_id in evidence_ids
+                          if evidence_id not in keep_ids]
+            if not remove_ids:
+                report.kept.extend(keep_ids)
+                continue
+            sources: set[str] = set()
+            total_rows = 0
+            for evidence_item in existing:
+                if evidence_item.id not in remove_ids:
+                    continue
+                source = evidence_item.payload.get("context", {}).get("source")
+                if isinstance(source, str):
+                    sources.add(source)
+                aggregated = evidence_item.payload.get("context", {}).get("sources")
+                if isinstance(aggregated, (list, tuple, set, frozenset)):
+                    sources.update(str(value) for value in aggregated)
+                total_rows += int(evidence_item.payload.get("context", {}).get(
+                    "n_rows", len(next(iter(evidence_item.payload.get("data", {}).values()), []))))
+            summary_id = f"summary_{item.id}"
+            summary = Evidence(
+                id=summary_id, source="memory_compaction",
+                description=f"bounded summary of {len(remove_ids)} evidence item(s) "
+                            f"for {item.id}",
+                data={},
+                context={
+                    "mechanism": item.id,
+                    "sources": sorted(sources),
+                    "n_rows": total_rows,
+                    "removed": list(remove_ids),
+                    "kept": list(keep_ids),
+                })
+            self.put_evidence(summary)
+            for evidence_id in remove_ids:
+                self.repoint_links(evidence_id, summary_id)
+                self.remove(evidence_id, keep_links=True)
+                report.removed.append(evidence_id)
+            for prediction in predictions:
+                supporting = prediction.get("supporting_evidence", [])
+                prediction["supporting_evidence"] = [
+                    summary_id if evidence_id in remove_ids else evidence_id
+                    for evidence_id in supporting]
+            payload["evidence_ids"] = [*keep_ids, summary_id]
+            self.put(item.id, item.tier, item.kind, item.name, payload,
+                     item.salience, item.provenance)
+            report.summaries.append(summary_id)
+            report.kept.extend(keep_ids)
+            report.compacted_mechanisms.append(item.id)
+
+        if policy.max_evidence_items is not None:
+            evidence_items = self.items_in_tier(4)
+            if len(evidence_items) > policy.max_evidence_items:
+                referenced: set[str] = set()
+                for tier in (1, 2, 3):
+                    for item in self.items_in_tier(tier):
+                        if item.kind == "mechanism":
+                            referenced.update(
+                                str(value)
+                                for value in item.payload.get("evidence_ids", []))
+                candidates = [item for item in evidence_items
+                              if item.id not in referenced
+                              and not item.id.startswith("summary_")]
+                candidates.sort(key=lambda entry: entry.created)
+                overflow = len(evidence_items) - policy.max_evidence_items
+                for candidate in candidates[:overflow]:
+                    self.remove(candidate.id)
+                    report.removed.append(candidate.id)
+                if overflow > len(candidates):
+                    report.notes.append(
+                        "global evidence cap could not be reached without "
+                        "removing evidence referenced by a mechanism")
+
+        report.bytes_after = (self.compact_storage() if policy.vacuum
+                              else self.disk_bytes())
+        return report
 
     def enforce_budget(self, governor: ResourceGovernor) -> int:
         """Raise if the store exceeds the governor's disk budget."""

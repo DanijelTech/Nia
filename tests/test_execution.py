@@ -274,3 +274,152 @@ def test_repair_refits_and_replaces_revision():
     assert network.get("consumer").status == "invalidated"
     assert len(network.history(mechanism.id)) == 2
     assert outcome.evidence_id is not None
+
+
+def _linear_mechanism(mid: str, coefficient: float, level: int = 0,
+                      derived_from: list[str] | None = None) -> Mechanism:
+    law = Law("law", ["x"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([coefficient], [[0.01]])})
+    return Mechanism(
+        id=mid, name=mid, domain="d",
+        entities=[Entity("x"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)],
+        abstraction_level=level, derived_from=list(derived_from or []))
+
+
+def test_deepen_mechanism_installs_verified_deeper_parents():
+    network = MechanismNetwork()
+    micro = _linear_mechanism("micro", 2.0)
+    macro = _linear_mechanism("macro", 2.0, level=1)
+    network.add(micro)
+    network.add(macro)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory)
+    outcome = executor.execute(ResearchQuestion(
+        "deepen_mechanism", "macro", 0.88, ""))
+    assert outcome.status == "completed"
+    assert network.get("macro").derived_from == ["micro"]
+    assert outcome.evidence_id is not None
+    evidence = memory.get_evidence(outcome.evidence_id)
+    assert evidence.context["source"] == "deeper_explanation"
+    assert evidence.context["explanations"][0]["agreed"]
+
+
+def test_deepen_mechanism_refutes_an_inert_causal_edge():
+    law = Law("law", ["x", "z"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([2.0], [[0.01]])})
+    mechanism = Mechanism(
+        id="inert", name="inert", domain="d",
+        entities=[Entity("x"), Entity("z"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y"), ("z", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0),
+                             ValidityCondition.in_range("z", 0.0, 10.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory)
+    outcome = executor.execute(ResearchQuestion(
+        "deepen_mechanism", "inert", 0.65, ""))
+    assert outcome.status == "refuted"
+    assert mechanism.counter_evidence
+    assert any("structural defect" in limitation
+               for limitation in mechanism.limitations)
+
+
+def test_falsify_aggressively_runs_structural_audit_without_an_adapter():
+    law = Law("law", ["x", "z"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([2.0], [[0.01]])})
+    mechanism = Mechanism(
+        id="structural", name="structural", domain="d",
+        entities=[Entity("x"), Entity("z"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y"), ("z", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0),
+                             ValidityCondition.in_range("z", 0.0, 10.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory, adapter=None)
+    outcome = executor.execute(ResearchQuestion(
+        "falsify_aggressively", "structural", 0.72, ""))
+    assert outcome.status == "refuted"
+    assert mechanism.counter_evidence
+    assert outcome.details["source"] == "structural_falsification"
+
+
+def test_cross_domain_unification_registers_principle_and_transfers():
+    network = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    network.add(gas)
+    network.add(ohm)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory,
+                                SimulationAdapter(OhmDomain()))
+    outcome = executor.execute(ResearchQuestion(
+        "cross_domain_unification", f"{gas.id}|{ohm.id}", 0.95, ""))
+    assert outcome.status == "completed"
+    assert network.has_principle(gas.id, ohm.id)
+    assert outcome.details["transfer"]["transferred"]
+    assert outcome.details["source"] == "transfer"
+    assert any("principle" in limitation for limitation in gas.limitations)
+
+
+def test_seek_deeper_principle_registers_the_best_aligned_partner():
+    network = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    network.add(gas)
+    network.add(ohm)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory)
+    outcome = executor.execute(ResearchQuestion(
+        "seek_deeper_principle", gas.id, 0.7, ""))
+    assert outcome.status == "completed"
+    assert network.has_principle(gas.id, ohm.id)
+    assert outcome.evidence_id is not None
+
+
+def test_metacognitive_gap_derives_validity_ranges_from_observations():
+    law = Law("gas", ["T", "V"], ["P"],
+              {"P": Binary("mul", Param("k"), Binary("div", Var("T"), Var("V")))},
+              {"k": Gaussian([8.314], [[1e-6]])})
+    mechanism = Mechanism(
+        id="unbounded", name="unbounded", domain="thermodynamics",
+        entities=[Entity("T"), Entity("V"), Entity("P")], laws=[law],
+        causal_edges=[("T", "P"), ("V", "P")])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory,
+                                SimulationAdapter(IdealGasDomain()))
+    gap = {"kind": "no_validity", "target": mechanism.id,
+           "reason": "mechanism has no validity conditions"}
+    outcome = executor.execute(ResearchQuestion(
+        "metacognitive_gap", mechanism.id, 0.8, "", {"gap": gap}))
+    assert outcome.status == "completed"
+    assert {condition.variable for condition in mechanism.validity_conditions} == {
+        "T", "V"}
+    assert outcome.details["ranges"]
+    evidence = memory.get_evidence(outcome.evidence_id)
+    assert evidence.context["source"] == "validity_derivation"
+
+
+def test_gather_evidence_measures_novelty_coverage():
+    mechanism = IdealGasDomain().ground_truth_mechanism()
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    executor = ResearchExecutor(network, memory,
+                                SimulationAdapter(IdealGasDomain()))
+    outcome = executor.execute(ResearchQuestion(
+        "gather_evidence", mechanism.id, 0.8, ""))
+    assert outcome.status == "completed"
+    coverage = outcome.details["novelty_coverage"]
+    assert coverage["measured"]
+    assert coverage["unknown_fraction"] > 0.5
+    assert any("validity region" in limitation
+               for limitation in mechanism.limitations)

@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 
 from nia.core.evidence import Evidence
@@ -15,6 +16,7 @@ from nia.metacognition import (
     UnknownDetector,
     assess,
     assess_understanding,
+    explanatory_depth,
     conflicting_explanations,
     expected_calibration_error,
     gaussian_calibration_report,
@@ -166,3 +168,40 @@ def test_conflicting_explanations():
     hs = HypothesisSet([a, b])
     conflicts = conflicting_explanations(hs, np.array([[0.0]]), np.array([0.0]))
     assert len(conflicts) == 2
+
+
+def test_self_model_reports_prediction_only_and_depth_is_zero():
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    mechanism = _supported_mechanism("prediction_only")
+    mechanism.evidence_ids.append("obs")
+    network.add(mechanism)
+    memory.put_mechanism(mechanism, tier=3)
+    memory.put_evidence(Evidence(
+        "obs", "observation", "obs", {"x": np.array([1.0])}))
+    model = SelfModel()
+    model.update(network, memory)
+    assert any(gap["kind"] == "prediction_only" for gap in model.gaps())
+    assert explanatory_depth(mechanism, memory) == 0.0
+
+
+def test_explanatory_depth_counts_intervention_transfer_and_derivation():
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    mechanism = _supported_mechanism("deep")
+    mechanism.evidence_ids.extend(["intervention_ev", "transfer_ev"])
+    mechanism.derived_from = ["parent"]
+    mechanism.abstraction_level = 1
+    network.add(mechanism)
+    memory.put_mechanism(mechanism, tier=3)
+    memory.put_evidence(Evidence(
+        "intervention_ev", "intervention", "do",
+        {"x": np.array([1.0])}, context={"source": "intervention"}))
+    memory.put_evidence(Evidence(
+        "transfer_ev", "transfer", "transfer",
+        {"x": np.array([1.0])}, context={"source": "transfer"}))
+    assert explanatory_depth(mechanism, memory) == pytest.approx(0.90)
+    assessment = assess_understanding(network, memory)
+    assert assessment.with_interventional_support == 1
+    assert assessment.with_transfer_support == 1
+    assert assessment.prediction_only == 0

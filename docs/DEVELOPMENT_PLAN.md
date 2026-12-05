@@ -399,9 +399,13 @@ jedro razumevanja pred infrastrukturo.
 
 ### Faza 4 — Kompresija in konsolidacija razumevanja (5 tednov)
 
-**Status:** v teku; kompresija mehanizmov, medpodročni prenos role principa
-in politika minimalne dokazne sledi so izvedeni (NIA-Bench `compression` in
-`cross_domain_transfer`). Ostaja splošnejša abstrakcija/konsolidacija mehanizmov.
+**Status:** v teku; kompresija mehanizmov, medpodročni prenos role principa,
+politika minimalne dokazne sledi, večnivojska hierarhija
+(`build_hierarchy`, `detect_inconsistencies_across_levels`), razširjena
+kompresija (`compress_for_understanding`), kvalitativni signal v unifikaciji,
+razlagalna globina v NIA* in omejeno pozabljanje (`summarize_and_forget`) so
+izvedeni (NIA-Bench `compression` in `cross_domain_transfer`). Ostaja
+splošnejša konsolidacija in observation layer.
 
 **Cilj:** zmanjšati notranji model, ne povečati shrambe. NIA mora iste pojave
 pojasniti z manj entitetami, zakoni, parametri in dokazi, hkrati pa ohraniti
@@ -463,8 +467,11 @@ odpre šele ob tem triggerju.
 
 **Status:** v teku; dnevnik, checkpointing, idempotentni koraki,
 odobritvena vrata, kill switch, revizijska sled, trajni prioritetni
-razporejevalnik z obnovitvijo po padcu ter supervisor z meritvijo MTTR so
-izvedeni. Sledi validiran 7-dnevni neprekinjen zagon na resničnem okolju.
+razporejevalnik z obnovitvijo po padcu, supervisor z meritvijo MTTR,
+`ContinuousResearcher` v produkcijski poti, metakognitivni zapisi na cikel in
+korak, naslednje vprašanje z razlogom, omejeno pozabljanje in per-veja
+proračun (`BranchLimit`) so izvedeni. Sledi validiran 7-dnevni neprekinjen
+zagon na resničnem okolju.
 
 **Cilj:** sistem, ki teče neprekinjeno in varno, ne le en krog na zahtevo.
 
@@ -506,6 +513,27 @@ razumevanja.
 - NIA-Bench reproducibilen in dokumentiran.
 
 **Odvisnosti:** Faza 6, W9, W10.
+
+### Faza 7.5 — Observation layer (še ni začeta)
+
+**Status:** ni začeta. Ta sloj je namerno zadnji: zunanje vire sme uporabljati
+samo kot generator vprašanj o mehanizmih, ne kot zbiralnik podatkov.
+
+**Dobavnine:**
+- `nia/observation/` z eksplicitnim virom, licenco in citatom (brez
+  brskalnika, crawlerja ali HTML-ja);
+- vsak prevzem gre skozi `observation → hipoteza o mehanizmu → preverjanje /
+  ovržba`; surovi podatki se ne shranjujejo kot znanje;
+- najdbe se pretvorijo v konkretna `ResearchQuestion` (popravek, dokaz,
+  napoved, metakognitivna vrzel), ne v tiho shrambo;
+- testi z omejenim, varnim virom in dokaz, da se surovi podatki ne arhivirajo.
+
+**Izhodni pogoj:**
+- vsaka zunanja observacija ima izvor, licenco, citat in SHA-256;
+- nobena najdba ne ustvari mehanizma brez preverjanja;
+- arhiv dokazov ostane omejen.
+
+**Odvisnosti:** Faza 6, Faza 7, ADR-0006.
 
 ### Faza 8 — Utrjevanje in izdaja v1.0 (4 tedne)
 
@@ -572,9 +600,11 @@ Fazi 1. P1-01–P1-03 so zaključeni v Fazi 2. P1-04–P1-05 so zaključeni v
 Fazi 3. Faza 3.5 je zaključila uskladitev z vrhovno vizijo. **Faza 4 je
 kompresija in konsolidacija razumevanja, ne shramba.** P1-10, P1-11, P1-12 in
 P1-13 so zaključeni. Faza 6 je v teku: prvi increment avtonomije je
-izveden; P1-14 je delno zaključen (lokalni scheduler + recovery), naslednja
-naloga je P1-15 (7-dnevni supervisor, samodejna obnovitev, MTTR). P1-06 in
-P1-07 se odpreta šele ob izmerjenem triggerju (5 TB, sočasni dostop).
+izveden; P1-14 je zaključen (lokalni scheduler + recovery), P1-15 je izveden
+(7-dnevni supervisor, samodejna obnovitev, MTTR) in čaka validiran zagon.
+Naslednja faza je 7.5 (observation layer), ki se odpre šele po zaključku
+Faze 7. P1-06 in P1-07 se odpreta šele ob izmerjenem triggerju (5 TB,
+sočasni dostop).
 
 | ID | Naloga | Tok | Prioriteta | Sprejemljivost |
 | --- | --- | --- | --- | --- |

@@ -26,9 +26,8 @@ import numpy as np
 
 from .core.network import MechanismNetwork
 from .logging import VerboseJournal
-from .memory import MemoryStore
-from .metacognition.self_model import SelfModel
-from .metacognition.understanding_assessment import assess as assess_understanding
+from .memory import ForgettingPolicy, MemoryStore
+from .resources import BranchLimit, ResourceGovernor
 from .data import (
     RemoteSource,
     SourceRegistry,
@@ -45,8 +44,8 @@ from .research import (
     DenyExternalActions, FileStopSwitch, ResearchJournal, ResearchScheduler,
     load_network_from_memory,
 )
+from .research.continuous import ContinuousResearcher
 from .research.remote import RemoteSourceResolver
-from .research.supervisor import Supervisor
 
 logger = logging.getLogger("nia.supervise")
 
@@ -238,6 +237,16 @@ def main(argv: list[str] | None = None) -> int:
                         help="pause when the queue is empty")
     parser.add_argument("--max-steps", type=int, default=10)
     parser.add_argument("--max-seconds", type=float, default=300.0)
+    parser.add_argument("--branch-max-steps", type=int, default=100,
+                        help="per-mechanism step ceiling before effort is reallocated")
+    parser.add_argument("--branch-max-seconds", type=float, default=1800.0,
+                        help="per-mechanism time ceiling in seconds")
+    parser.add_argument("--forget-every", type=int, default=1,
+                        help="cycles between bounded-forgetting passes (0 disables)")
+    parser.add_argument("--max-evidence", type=int, default=None,
+                        help="optional global cap on archived evidence items")
+    parser.add_argument("--working-capacity", type=int, default=None,
+                        help="optional tier-3 capacity before eviction")
     parser.add_argument("--evidence-max-age", type=float, default=900.0)
     parser.add_argument("--max-nodes", type=int, default=5)
     parser.add_argument("--cap", type=int, default=800)
@@ -296,6 +305,21 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.max_nodes < 1 or args.cap < 1:
         logger.error("--max-nodes and --cap must be positive")
+        return 2
+    if args.branch_max_steps < 0:
+        logger.error("--branch-max-steps must be non-negative")
+        return 2
+    if args.branch_max_seconds <= 0.0:
+        logger.error("--branch-max-seconds must be positive")
+        return 2
+    if args.forget_every < 0:
+        logger.error("--forget-every must be non-negative")
+        return 2
+    if args.max_evidence is not None and args.max_evidence < 0:
+        logger.error("--max-evidence must be non-negative")
+        return 2
+    if args.working_capacity is not None and args.working_capacity < 0:
+        logger.error("--working-capacity must be non-negative")
         return 2
 
     manifest_sources: list[RemoteSource] = []
@@ -367,8 +391,12 @@ def main(argv: list[str] | None = None) -> int:
 
     crosscheck = _crosscheck(registry, results) if args.crosscheck else []
     resolver = RemoteSourceResolver(registry)
+    governor = ResourceGovernor(branch_limit=BranchLimit(
+        max_steps=args.branch_max_steps,
+        max_seconds=args.branch_max_seconds))
     scheduler = ResearchScheduler(
         network, memory, None, journal,
+        governor=governor,
         approval=DenyExternalActions(allow_external=True),
         resolver=resolver,
         max_steps=args.max_steps,
@@ -386,69 +414,33 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(signum, _handle_signal)
 
     stop_file = FileStopSwitch(args.stop_file)
-    verbose = VerboseJournal(args.verbose_log) if args.verbose else None
-    self_model = SelfModel()
-
-    def observer(event: str, payload: dict[str, Any]) -> None:
-        if verbose is None:
-            return
-        if event == "supervisor_start":
-            verbose.record("supervisor", "start", None, "started", **payload)
-        elif event == "cycle_start":
-            cycle = int(payload["cycle"])
-            verbose.start_cycle(cycle)
-            verbose.record("cycle", "start", None,
-                           f"cycle {cycle} started", **payload)
-            assessment = assess_understanding(
-                scheduler.network, scheduler.memory)
-            verbose.record(
-                "metacognition", "assessment", None,
-                f"understanding_score={assessment.understanding_score:.3f} "
-                f"prediction_only={assessment.prediction_only}",
-                assessment=assessment.to_dict())
-            self_model.update(
-                scheduler.network, scheduler.memory, journal,
-                scheduler.governor)
-            gaps = self_model.gaps()
-            if gaps:
-                verbose.record(
-                    "metacognition", "gap", None,
-                    f"{len(gaps)} known gap(s) before this cycle",
-                    gaps=gaps)
-        elif event == "step":
-            verbose.step(payload)
-        elif event == "understanding":
-            verbose.understanding(payload)
-        elif event == "cycle_end":
-            verbose.record("cycle", "end", None,
-                           f"cycle {payload.get('cycle')} "
-                           f"{payload.get('status')}", **payload)
-        elif event == "cycle_error":
-            verbose.record("cycle", "error", None,
-                           f"cycle {payload.get('cycle')} failed: "
-                           f"{payload.get('error')}", **payload)
-        elif event == "supervisor_stop":
-            verbose.record("supervisor", "stop", None,
-                           f"stopped: {payload.get('stopped_because')}",
-                           **payload)
-
-    logger.info("run duration: %.1f seconds", duration_seconds)
-    supervisor = Supervisor(
-        scheduler, journal, refresher=resolver.refresh_all,
+    verbose = (VerboseJournal(args.verbose_log) if args.verbose
+               else VerboseJournal(None))
+    researcher = ContinuousResearcher(
+        scheduler, journal, verbose,
+        governor=scheduler.governor,
         stop_requested=lambda: stop_event.is_set() or stop_file(),
+        refresher=resolver.refresh_all,
         cycle_seconds=args.cycle_seconds,
         idle_seconds=args.idle_seconds,
         max_seconds=duration_seconds,
-        observer=observer)
-    report = supervisor.run()
-    if verbose is not None:
-        verbose.close()
+        max_steps_per_cycle=args.max_steps,
+        max_seconds_per_cycle=args.max_seconds,
+        forget_every_cycles=args.forget_every,
+        forgetting_policy=ForgettingPolicy(
+            max_evidence_items=args.max_evidence),
+        working_capacity=args.working_capacity,
+    )
+    logger.info("run duration: %.1f seconds", duration_seconds)
+    report = researcher.run()
+    verbose.close()
 
     payload = {
         "duration_seconds": duration_seconds,
         "sources": registry.describe(),
         "crosscheck": crosscheck,
-        "supervisor": report.to_dict(),
+        "supervisor": report.supervisor,
+        "understanding": report.understanding,
     }
     if args.json:
         print(json.dumps(payload, indent=2, default=str))

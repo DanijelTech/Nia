@@ -1,11 +1,19 @@
 """Core knowledge representation: evidence, mechanisms and their network."""
-from .compression import CompressionResult, compress_mechanism
+from .compression import (
+    CompressionResult, compress_mechanism, design_points, prediction_error,
+)
 from .evidence import Evidence
 from .mechanism import (
-    Entity, Law, Mechanism, Prediction, PredictionResult, Property, Relation,
-    ValidityCondition,
+    DeeperExplanation, Entity, FalsifyingCondition, FalsifyingOutcome,
+    FalsifyingPlan, Law, Mechanism, Prediction, PredictionResult, Property,
+    Relation, ValidityCondition,
 )
-from .network import MechanismNetwork, SharedStructure
+from .network import (
+    LevelConsistencyReport, LevelInconsistency, MechanismHierarchy,
+    MechanismNetwork, SharedStructure, UnderstandingCompressionResult,
+    condition_implies, qualitative_behaviors, redundant_condition_indices,
+    unused_entity_names,
+)
 from .unification import (
     RoleBinding, SharedPrinciple, TransferResult, build_shared_principle,
 )
@@ -13,6 +21,10 @@ from .unification import (
 __all__ = [
     "Evidence", "Entity", "Law", "Mechanism", "Prediction", "PredictionResult",
     "Property", "Relation", "ValidityCondition", "MechanismNetwork", "SharedStructure",
-    "CompressionResult", "compress_mechanism",
+    "CompressionResult", "compress_mechanism", "design_points", "prediction_error",
+    "DeeperExplanation", "FalsifyingCondition", "FalsifyingOutcome", "FalsifyingPlan",
+    "MechanismHierarchy", "LevelInconsistency", "LevelConsistencyReport",
+    "UnderstandingCompressionResult", "condition_implies",
+    "qualitative_behaviors", "redundant_condition_indices", "unused_entity_names",
     "RoleBinding", "SharedPrinciple", "TransferResult", "build_shared_principle",
 ]

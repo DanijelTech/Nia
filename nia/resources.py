@@ -29,12 +29,33 @@ class ResourceBudget:
                 raise ValueError(f"{name} must be positive")
 
 
+@dataclass(frozen=True)
+class BranchLimit:
+    """Per-research-branch ceiling.
+
+    A branch is a mechanism or question target.  When its step or time budget
+    is exhausted, the scheduler stops funding it and the system reallocates
+    effort instead of looping on one branch forever.
+    """
+
+    max_steps: int | None = 100
+    max_seconds: float | None = 1800.0
+
+    def __post_init__(self) -> None:
+        if self.max_steps is not None and self.max_steps < 0:
+            raise ValueError("max_steps must be non-negative")
+        if self.max_seconds is not None and self.max_seconds <= 0.0:
+            raise ValueError("max_seconds must be positive")
+
+
 @dataclass
 class ResourceGovernor:
     budget: ResourceBudget = field(default_factory=ResourceBudget)
+    branch_limit: BranchLimit = field(default_factory=BranchLimit)
     _ram: int = 0
     _disk: int = 0
     _vram: int = 0
+    _branches: dict[str, dict[str, float]] = field(default_factory=dict)
 
     def _check(self, ram_bytes: int = 0, disk_bytes: int = 0,
                vram_bytes: int = 0) -> None:
@@ -76,3 +97,50 @@ class ResourceGovernor:
         size = Path(path).stat().st_size
         self.check(disk_bytes=size)
         return size
+
+    # -- research-branch budgets --------------------------------------------
+    def branch_usage(self, branch: str) -> dict[str, float]:
+        return dict(self._branches.get(
+            branch, {"steps": 0.0, "seconds": 0.0}))
+
+    def affordable(self, branch: str, steps: int = 1,
+                   seconds: float = 0.0) -> bool:
+        if steps < 0 or seconds < 0.0:
+            raise ValueError("branch charges must be non-negative")
+        usage = self.branch_usage(branch)
+        limit = self.branch_limit
+        if (limit.max_steps is not None
+                and usage["steps"] + steps > limit.max_steps):
+            return False
+        if (limit.max_seconds is not None
+                and usage["seconds"] + seconds > limit.max_seconds):
+            return False
+        return True
+
+    def charge_branch(self, branch: str, steps: int = 1,
+                      seconds: float = 0.0) -> dict[str, float]:
+        if not self.affordable(branch, steps, seconds):
+            raise ResourceError(
+                f"research branch {branch!r} exhausted its budget: "
+                f"{self.branch_usage(branch)} with limit "
+                f"{self.branch_limit}")
+        usage = self.branch_usage(branch)
+        usage["steps"] += float(steps)
+        usage["seconds"] += float(seconds)
+        self._branches[branch] = usage
+        return dict(usage)
+
+    def record_branch_cost(self, branch: str, seconds: float) -> bool:
+        """Record elapsed time after a step and report whether the branch is still affordable."""
+        if seconds < 0.0:
+            raise ValueError("branch cost must be non-negative")
+        usage = self.branch_usage(branch)
+        usage["seconds"] += float(seconds)
+        self._branches[branch] = usage
+        return self.affordable(branch, steps=0)
+
+    def release_branch(self, branch: str) -> dict[str, float]:
+        return self._branches.pop(branch, {})
+
+    def branch_usage_all(self) -> dict[str, dict[str, float]]:
+        return {branch: dict(usage) for branch, usage in self._branches.items()}

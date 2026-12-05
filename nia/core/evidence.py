@@ -9,6 +9,33 @@ from typing import Any
 import numpy as np
 
 
+UNDERSTANDING_SOURCE_CATEGORIES = frozenset({
+    "intervention", "simulation", "transfer", "deeper_explanation",
+    "principle", "cross_domain_unification",
+})
+
+
+def evidence_source_categories(source: str) -> frozenset[str]:
+    """Map a free-form evidence source name to explicit support categories."""
+    categories: set[str] = set()
+    if source == "intervention" or source.startswith("intervention:"):
+        categories.add("intervention")
+    if source == "simulation" or source.startswith("synthetic:"):
+        categories.add("simulation")
+    if (source in {"transfer", "crosscheck"}
+            or source.startswith("transfer:")):
+        categories.add("transfer")
+    if source in {"deeper_explanation", "principle",
+                  "cross_domain_unification"}:
+        categories.add(source)
+    return frozenset(categories)
+
+
+def is_understanding_support_source(source: str) -> bool:
+    return bool(evidence_source_categories(source)
+                & UNDERSTANDING_SOURCE_CATEGORIES)
+
+
 def summarize_data(
     data: Mapping[str, np.ndarray], max_rows: int = 32
 ) -> tuple[dict[str, np.ndarray], dict[str, Any]]:

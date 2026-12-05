@@ -326,6 +326,8 @@ def build_shared_principle(
         return None
     if not (shared.common_motif_kinds or shared.common_dimensionless_signatures):
         return None
+    if shared.qualitative_measured and not shared.common_qualitative_behaviors:
+        return None
     for source_law, target_law in _law_pairs(source, target):
         if len(source_law.outputs) != 1 or len(target_law.outputs) != 1:
             continue

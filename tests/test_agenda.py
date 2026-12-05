@@ -1,3 +1,5 @@
+import numpy as np
+
 from nia.consistency import Conflict, ConsistencyReport
 from nia.core import Entity, Law, Mechanism, Prediction
 from nia.core.network import MechanismNetwork
@@ -64,3 +66,99 @@ def test_agenda_investigates_possible_shared_structure():
     network.add(second)
     questions = ResearchAgenda(network).questions()
     assert any(question.kind == "investigate_shared_structure" for question in questions)
+
+
+def _prediction_only_mechanism(mid: str, domain: str = "d") -> Mechanism:
+    law = Law("law", ["x"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([2.0], [[0.01]])})
+    return Mechanism(
+        id=mid, name=mid, domain=domain,
+        entities=[Entity("x"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y")],
+        predictions=[Prediction("p", {"x": 1.0}, {"y": 2.0}, {"y": (1.5, 2.5)},
+                                status="supported")],
+        evidence_ids=["ev"])
+
+
+def test_agenda_emits_deepen_and_metacognitive_gap_for_prediction_only():
+    from nia.core.evidence import Evidence
+    from nia.memory import MemoryStore
+    from nia.metacognition import SelfModel
+
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    mechanism = _prediction_only_mechanism("m")
+    network.add(mechanism)
+    memory.put_mechanism(mechanism, tier=3)
+    memory.put_evidence(Evidence("ev", "observation", "obs",
+                                 {"x": np.array([1.0])}))
+    agenda = ResearchAgenda(network, memory=memory, self_model=SelfModel())
+    questions = agenda.questions()
+    kinds = {question.kind for question in questions}
+    assert "deepen_mechanism" in kinds
+    assert "metacognitive_gap" in kinds
+    falsify = [question for question in questions
+               if question.kind == "falsify_aggressively"]
+    assert falsify and falsify[0].score < 0.72
+    assert "Prediction-only" in falsify[0].rationale
+    deepen = [question for question in questions
+              if question.kind == "deepen_mechanism"][0]
+    assert deepen.score == 0.88
+
+
+def test_agenda_requests_cross_domain_unification_and_skips_registered_pairs():
+    from nia.domains import IdealGasDomain, OhmDomain
+
+    network = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    network.add(gas)
+    network.add(ohm)
+    agenda = ResearchAgenda(network)
+    kinds = {question.kind for question in agenda.questions()}
+    assert "cross_domain_unification" in kinds
+    principle = network.unify(gas.id, ohm.id)
+    assert principle is not None
+    network.register_principle(principle)
+    kinds = {question.kind for question in agenda.questions()}
+    assert "cross_domain_unification" not in kinds
+
+
+def test_agenda_seeks_principle_for_prediction_only_member_of_weak_pair():
+    from nia.core.evidence import Evidence
+    from nia.memory import MemoryStore
+    from nia.metacognition import SelfModel
+
+    def mechanism(mid: str, domain: str, expression, form: str) -> Mechanism:
+        law = Law("law", ["x", "z"], ["y"], {"y": expression},
+                  {"a": Gaussian([1.0], [[0.01]])}, form=form)
+        return Mechanism(
+            id=mid, name=mid, domain=domain,
+            entities=[Entity("x"), Entity("z"), Entity("y")], laws=[law],
+            causal_edges=[("x", "y"), ("z", "y")],
+            predictions=[Prediction("p", {"x": 1.0, "z": 1.0}, {"y": 1.0},
+                                    {"y": (0.5, 1.5)}, status="supported")],
+            evidence_ids=["ev"])
+
+    ratio = mechanism(
+        "ratio", "one",
+        Binary("mul", Param("a"), Binary("div", Var("x"), Var("z"))),
+        "ratio_law")
+    product = mechanism(
+        "product", "two",
+        Binary("mul", Param("a"), Binary("mul", Var("x"), Var("z"))),
+        "product_law")
+    network = MechanismNetwork()
+    memory = MemoryStore()
+    for member in (ratio, product):
+        network.add(member)
+        memory.put_mechanism(member, tier=3)
+    memory.put_evidence(Evidence("ev", "observation", "obs",
+                                 {"x": np.array([1.0])}))
+    agenda = ResearchAgenda(network, memory=memory, self_model=SelfModel())
+    questions = agenda.questions()
+    assert any(question.kind == "investigate_shared_structure"
+               for question in questions)
+    assert any(question.kind == "seek_deeper_principle"
+               for question in questions)

@@ -17,23 +17,38 @@ from ..causal.scm import LinearGaussianSCM
 from ..consistency.checker import ConsistencyReport
 from ..core.mechanism import Mechanism
 from ..metacognition.calibration import CalibrationReport
+from ..metacognition.understanding_assessment import (
+    explanatory_depth_from_sources,
+)
 
 
 @dataclass
 class ObjectiveWeights:
+    """Weights for the NIA* objective.
+
+    Understanding terms outweigh pure prediction.  ``prediction`` is further
+    discounted by ``prediction_understanding_discount`` times the mechanism's
+    explanatory depth, so a prediction-only model cannot win on fit alone.
+    """
+
     complexity: float = 1.0
-    prediction: float = 1.0
-    causal: float = 1.0
-    transfer: float = 1.0
-    intervention: float = 1.0
-    inconsistency: float = 1.0
+    prediction: float = 0.5
+    causal: float = 1.5
+    transfer: float = 1.2
+    intervention: float = 1.5
+    inconsistency: float = 1.5
     uncertainty: float = 1.0
     exploration: float = 1.0
+    explanatory_depth: float = 1.2
+    prediction_understanding_discount: float = 0.5
 
     def __post_init__(self) -> None:
         for name, value in vars(self).items():
             if value < 0:
                 raise ValueError(f"weight {name!r} must be non-negative")
+        if not 0.0 <= self.prediction_understanding_discount <= 1.0:
+            raise ValueError(
+                "prediction_understanding_discount must lie in [0, 1]")
 
 
 @dataclass
@@ -46,6 +61,7 @@ class ObjectiveTerms:
     inconsistency: float
     uncertainty: float
     exploration: float
+    explanatory_depth: float
 
     def as_dict(self) -> dict[str, float]:
         return vars(self)
@@ -116,15 +132,21 @@ class NIAObjective:
 
     def score(self, terms: ObjectiveTerms) -> ObjectiveResult:
         w = self.weights
+        depth = float(terms.explanatory_depth)
+        if not 0.0 <= depth <= 1.0:
+            raise ValueError("explanatory_depth must lie in [0, 1]")
+        prediction_weight = w.prediction * (
+            1.0 - w.prediction_understanding_discount * depth)
         contributions = {
             "complexity": w.complexity * terms.complexity,
-            "prediction": w.prediction * terms.prediction,
+            "prediction": prediction_weight * terms.prediction,
             "causal": w.causal * terms.causal,
             "transfer": w.transfer * terms.transfer,
             "intervention": w.intervention * terms.intervention,
             "inconsistency": w.inconsistency * terms.inconsistency,
             "uncertainty": w.uncertainty * terms.uncertainty,
             "exploration": w.exploration * terms.exploration,
+            "explanatory_depth": w.explanatory_depth * (1.0 - depth),
         }
         return ObjectiveResult(float(sum(contributions.values())), terms, contributions, w)
 
@@ -163,10 +185,16 @@ def evaluate_model(
     consistency: ConsistencyReport,
     calibration: CalibrationReport,
     exploration_error: float,
+    support_sources: set[str],
     complexity_reference: float = 50.0,
     weights: ObjectiveWeights | None = None,
 ) -> ObjectiveResult:
-    """Compute all eight objective terms from concrete evaluations."""
+    """Compute all objective terms from concrete evaluations.
+
+    ``support_sources`` names the evidence sources that actually support the
+    mechanism; it is required because explanatory depth is measured, not
+    assumed.
+    """
     if complexity_reference <= 0:
         raise ValueError("complexity_reference must be positive")
     if exploration_error < 0:
@@ -181,6 +209,8 @@ def evaluate_model(
         inconsistency=consistency.penalty(),
         uncertainty=calibration.ece,
         exploration=float(exploration_error),
+        explanatory_depth=explanatory_depth_from_sources(
+            mechanism, support_sources),
     )
     return NIAObjective(weights).score(terms)
 

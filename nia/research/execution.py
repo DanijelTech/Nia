@@ -8,15 +8,19 @@ resolution are returned as blocked with an explicit reason, never faked.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol
 
 import numpy as np
 
 from ..core.evidence import Evidence
-from ..core.mechanism import Entity, Law, Mechanism, Prediction
+from ..core.mechanism import (
+    Entity, FalsifyingPlan, Law, Mechanism, Prediction, ValidityCondition,
+)
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
+from ..metacognition.unknown_detector import UnknownDetector
 from .agenda import ResearchQuestion
 from .falsification import FalsificationSearch
 
@@ -97,6 +101,10 @@ class ResearchExecutor:
             "repair": self._repair,
             "reduce_uncertainty": self._reduce_uncertainty,
             "falsify_aggressively": self._falsify_aggressively,
+            "deepen_mechanism": self._deepen_mechanism,
+            "seek_deeper_principle": self._seek_deeper_principle,
+            "cross_domain_unification": self._cross_domain_unification,
+            "metacognitive_gap": self._metacognitive_gap,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -145,6 +153,84 @@ class ResearchExecutor:
         self.memory.put_evidence(evidence)
         mechanism.evidence_ids.append(evidence_id)
         return evidence_id
+
+    def _record_context_evidence(self, mechanism: Mechanism, description: str,
+                                 context: dict[str, Any],
+                                 suffix: str = "") -> str:
+        """Store an audit record that has no tabular sample of its own."""
+        evidence_id = self._next_evidence_id(
+            mechanism.id if not suffix else f"{mechanism.id}_{suffix}")
+        evidence = Evidence(
+            id=evidence_id, source="research_executor",
+            description=description, data={}, context=context)
+        self.memory.put_evidence(evidence)
+        mechanism.evidence_ids.append(evidence_id)
+        return evidence_id
+
+    def _novelty_coverage(self, mechanism: Mechanism,
+                          observed: Mapping[str, np.ndarray]) -> dict[str, Any]:
+        """Measure whether new evidence covers the mechanism's validity box.
+
+        The detector is fitted on the observed inputs and asked to classify a
+        design grid from the declared validity conditions.  A gap is reported,
+        not hidden: it says the evidence does not cover the mechanism's own
+        claims.
+        """
+        from ..core.compression import design_points
+
+        inputs = [name for name in mechanism.external_inputs() if name in observed]
+        if not inputs:
+            return {"measured": False,
+                    "reason": "no external input column is present in the evidence"}
+        rows = min(len(np.asarray(observed[name])) for name in inputs)
+        if rows < 10:
+            return {"measured": False,
+                    "reason": f"only {rows} observation(s) are available"}
+        points = design_points(mechanism)
+        if not points:
+            return {"measured": False,
+                    "reason": "no design point from the validity conditions"}
+        train = np.column_stack(
+            [np.asarray(observed[name], dtype=float) for name in inputs])
+        design = np.array([[float(point[name]) for name in inputs]
+                           for point in points], dtype=float)
+        try:
+            detector = UnknownDetector().fit(train)
+            regions = detector.detect(design)
+        except (ValueError, np.linalg.LinAlgError) as exc:
+            return {"measured": False, "reason": f"novelty fit failed: {exc}"}
+        counts = Counter(region.status for region in regions)
+        total = max(len(regions), 1)
+        return {
+            "measured": True,
+            "design_points": len(regions),
+            "status_counts": dict(counts),
+            "unknown_fraction": counts.get("unknown", 0) / total,
+            "uncertain_fraction": counts.get("uncertain", 0) / total,
+        }
+
+    def _structural_audit(self, mechanism: Mechanism) -> tuple[
+            FalsifyingPlan, list[Any], list[Any], list[Any]]:
+        plan = mechanism.generate_falsifying_conditions()
+        outcomes = plan.evaluate(mechanism)
+        structural = [outcome for outcome in outcomes
+                      if outcome.falsified
+                      and outcome.condition.kind in {"inactive_causal_edge",
+                                                     "outside_validity",
+                                                     "boundary"}]
+        unstable = [outcome for outcome in outcomes
+                    if outcome.falsified
+                    and outcome.condition.kind == "parameter_instability"]
+        return plan, outcomes, structural, unstable
+
+    def _install_deeper_parents(self, mechanism: Mechanism,
+                                source_ids: list[str]) -> int:
+        parents = sorted(set(source_ids))
+        levels = [self.network.get(parent).abstraction_level for parent in parents]
+        mechanism.derived_from = sorted(set(mechanism.derived_from) | set(parents))
+        mechanism.abstraction_level = max(
+            mechanism.abstraction_level, max(levels) + 1)
+        return mechanism.abstraction_level
 
     def _observational_observation(
             self, prediction: Prediction) -> tuple[dict[str, float] | None, str]:
@@ -252,23 +338,51 @@ class ResearchExecutor:
     def _falsify_aggressively(self,
                               question: ResearchQuestion) -> ResearchOutcome:
         mechanism = self.network.get(question.target)
+        marker = "aggressive falsification"
+        plan, outcomes, structural, unstable = self._structural_audit(mechanism)
+        audit_context = {
+            "source": "structural_falsification",
+            "plan": plan.to_dict(),
+            "outcomes": [outcome.to_dict() for outcome in outcomes],
+        }
+        if structural:
+            evidence_id = self._record_context_evidence(
+                mechanism, f"{marker}: structural defects found",
+                audit_context, suffix="structural")
+            mechanism.counter_evidence.append(evidence_id)
+            mechanism.limitations.append(
+                f"{marker} found {len(structural)} structural defect(s): "
+                + "; ".join(outcome.detail for outcome in structural))
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "refuted",
+                f"{marker} found {len(structural)} structural defect(s)",
+                evidence_id, audit_context)
+        if unstable:
+            mechanism.limitations.append(
+                f"{marker} found {len(unstable)} parameter-instability probe(s); "
+                "point predictions must widen their intervals")
+        audit_id = self._record_context_evidence(
+            mechanism, f"{marker}: structural audit", audit_context,
+            suffix="audit")
         if self.adapter is None:
             mechanism.limitations.append(
-                "aggressive falsification blocked: no observation source")
+                f"{marker} blocked: no observation source for an empirical probe")
             self._persist_mechanism(mechanism)
             return ResearchOutcome(
                 question, "blocked",
-                "aggressive falsification requires an observation source")
+                "structural audit completed but no observation source is available",
+                audit_id, audit_context)
         result = FalsificationSearch(rng=self.rng).search(
             mechanism, self.adapter)
-        marker = "aggressive falsification"
+        details = result.to_dict()
+        details["structural_audit"] = audit_context
         if result.best is None:
             mechanism.limitations.append(
                 f"{marker} inconclusive: {result.reason}")
             self._persist_mechanism(mechanism)
             return ResearchOutcome(
-                question, "inconclusive", result.reason, None,
-                result.to_dict())
+                question, "inconclusive", result.reason, audit_id, details)
         observed = ({result.output: result.observed}
                     if result.output is not None
                     and result.observed is not None else {})
@@ -276,7 +390,8 @@ class ResearchExecutor:
             mechanism, f"{marker} at {result.best}",
             {**result.best, **observed},
             {"source": "falsification_search",
-             "search": result.to_dict()})
+             "search": result.to_dict(),
+             "structural_audit": audit_context})
         if result.refuted:
             mechanism.counter_evidence.append(evidence_id)
             mechanism.limitations.append(
@@ -295,14 +410,309 @@ class ResearchExecutor:
             return ResearchOutcome(
                 question, "refuted",
                 f"{marker} found a counterexample at {result.best}",
-                evidence_id, result.to_dict())
+                evidence_id, details)
         mechanism.limitations.append(
             f"{marker} found no counterexample at {result.best}")
         self._persist_mechanism(mechanism)
         return ResearchOutcome(
             question, "inconclusive",
             f"{marker} found no counterexample in {result.tried} candidates",
-            evidence_id, result.to_dict())
+            evidence_id, details)
+
+    def _deepen_mechanism(self,
+                          question: ResearchQuestion) -> ResearchOutcome:
+        """Test structural claims and try to derive the law from deeper mechanisms."""
+        mechanism = self.network.get(question.target)
+        if mechanism.status != "active":
+            return ResearchOutcome(
+                question, "blocked", "only an active mechanism can be deepened")
+        from ..core.compression import design_points
+
+        plan, outcomes, structural, unstable = self._structural_audit(mechanism)
+        audit = {
+            "source": "structural_falsification",
+            "plan": plan.to_dict(),
+            "outcomes": [outcome.to_dict() for outcome in outcomes],
+        }
+        if structural:
+            evidence_id = self._record_context_evidence(
+                mechanism, "deepening found structural defects", audit,
+                suffix="structural")
+            mechanism.counter_evidence.append(evidence_id)
+            mechanism.limitations.append(
+                "deepening found structural defect(s): "
+                + "; ".join(outcome.detail for outcome in structural))
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "refuted",
+                f"structural audit found {len(structural)} defect(s)",
+                evidence_id, audit)
+        if unstable:
+            mechanism.limitations.append(
+                f"deepening found {len(unstable)} parameter-instability probe(s)")
+        points = design_points(mechanism)
+        if not points:
+            evidence_id = self._record_context_evidence(
+                mechanism, "deepening audit without a design grid", audit,
+                suffix="audit")
+            mechanism.limitations.append(
+                "deepening could not verify a deeper derivation: no design "
+                "point from the validity conditions")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "blocked",
+                "no design point could be derived from the validity conditions",
+                evidence_id, audit)
+        explanations = [self.network.explain_from_deeper_principles(
+            mechanism.id, point) for point in points]
+        agreeing = [explanation for explanation in explanations if explanation.agreed]
+        details = {
+            "structural_audit": audit,
+            "explanations": [explanation.to_dict() for explanation in explanations],
+        }
+        if agreeing:
+            details["source"] = "deeper_explanation"
+            source_ids = sorted({source for explanation in agreeing
+                                 for source in explanation.source_ids})
+            level = self._install_deeper_parents(mechanism, source_ids)
+            mechanism.limitations.append(
+                f"deepened to abstraction level {level} from {source_ids}")
+            evidence_id = self._record_context_evidence(
+                mechanism, f"deeper explanation from {source_ids}", details,
+                suffix="deeper")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "completed",
+                f"derived {mechanism.id} from deeper mechanisms {source_ids}",
+                evidence_id, details)
+        reasons = sorted({explanation.reason for explanation in explanations})
+        if all("no active mechanism below" in reason for reason in reasons):
+            details["source"] = "structural_audit"
+            evidence_id = self._record_context_evidence(
+                mechanism, "deepening audit: no deeper mechanism exists",
+                details, suffix="audit")
+            mechanism.limitations.append(
+                "deepening found no deeper mechanism; structural audit recorded")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "blocked",
+                "no active mechanism at a lower abstraction level produces "
+                "these outputs; structural audit recorded",
+                evidence_id, details)
+        details["source"] = "deeper_disagreement"
+        evidence_id = self._record_context_evidence(
+            mechanism, "deepening found level disagreement", details,
+            suffix="levels")
+        mechanism.counter_evidence.append(evidence_id)
+        mechanism.limitations.append(
+            "deeper mechanisms disagree with the child prediction: "
+            + "; ".join(reasons))
+        self._persist_mechanism(mechanism)
+        return ResearchOutcome(
+            question, "refuted",
+            "deeper mechanisms disagree with the child prediction",
+            evidence_id, details)
+
+    def _seek_deeper_principle(self,
+                               question: ResearchQuestion) -> ResearchOutcome:
+        """Search cross-domain partners for an exactly aligned role principle."""
+        mechanism = self.network.get(question.target)
+        partners: list[tuple[float, str]] = []
+        for other in self.network.active():
+            if other.id == mechanism.id or other.domain == mechanism.domain:
+                continue
+            shared = self.network.find_shared_structure(mechanism.id, other.id)
+            if shared.score >= 0.2:
+                partners.append((shared.score, other.id))
+        if not partners:
+            return ResearchOutcome(
+                question, "blocked",
+                "no cross-domain partner has shared structure above 0.2")
+        partners.sort(reverse=True)
+        for score, partner_id in partners:
+            principle = self.network.unify(mechanism.id, partner_id)
+            if principle is None:
+                continue
+            self.network.register_principle(principle)
+            context = {
+                "source": "principle",
+                "principle": principle.to_dict(),
+                "score": score,
+            }
+            evidence_id = self._next_evidence_id(
+                f"{mechanism.id}_{partner_id}_principle")
+            evidence = Evidence(
+                id=evidence_id, source="research_executor",
+                description=f"shared principle {principle.id}",
+                data={}, context=context)
+            self.memory.put_evidence(evidence)
+            for mechanism_id in (mechanism.id, partner_id):
+                member = self.network.get(mechanism_id)
+                member.evidence_ids.append(evidence_id)
+                member.limitations.append(
+                    f"participates in shared principle {principle.id}")
+                self._persist_mechanism(member)
+            return ResearchOutcome(
+                question, "completed",
+                f"registered shared principle {principle.id}",
+                evidence_id, context)
+        return ResearchOutcome(
+            question, "inconclusive",
+            f"no exact role alignment with {len(partners)} partner(s)",
+            details={"partners": [{"id": partner_id, "score": score}
+                                  for score, partner_id in partners[:5]]})
+
+    def _cross_domain_unification(self,
+                                  question: ResearchQuestion) -> ResearchOutcome:
+        parts = question.target.split("|")
+        if len(parts) != 2:
+            return ResearchOutcome(
+                question, "blocked",
+                "cross-domain target must be 'a|b'")
+        first, second = parts
+        principle = self.network.unify(first, second)
+        if principle is None:
+            return ResearchOutcome(
+                question, "inconclusive",
+                f"no exact role alignment between {first} and {second}")
+        self.network.register_principle(principle)
+        context: dict[str, Any] = {
+            "source": "cross_domain_unification",
+            "principle": principle.to_dict(),
+        }
+        if self.adapter is not None:
+            try:
+                batch = self.adapter.observe(400, self.rng)
+            except Exception as exc:
+                batch = {}
+                context["transfer_note"] = f"observation failed: {exc}"
+            transfer = self._transfer_principle(principle, batch)
+            if transfer is not None:
+                context["transfer"] = transfer.to_dict()
+                if transfer.transferred:
+                    context["source"] = "transfer"
+        evidence_id = self._next_evidence_id(f"{first}_{second}_unification")
+        evidence = Evidence(
+            id=evidence_id, source="research_executor",
+            description=f"cross-domain unification {principle.id}",
+            data={}, context=context)
+        self.memory.put_evidence(evidence)
+        for mechanism_id in (first, second):
+            member = self.network.get(mechanism_id)
+            member.evidence_ids.append(evidence_id)
+            member.limitations.append(
+                f"unified with the other domain under principle {principle.id}")
+            self._persist_mechanism(member)
+        transfer = context.get("transfer")
+        summary = f"registered shared principle {principle.id}"
+        if isinstance(transfer, dict) and transfer.get("transferred"):
+            summary += " and the principle transferred"
+        return ResearchOutcome(
+            question, "completed", summary, evidence_id, context)
+
+    def _transfer_principle(self, principle: Any,
+                            batch: Mapping[str, np.ndarray]) -> Any:
+        required = {principle.target_name(role)
+                    for role in [principle.output_role,
+                                 *principle.input_roles]}
+        if not required <= set(batch):
+            return None
+        lengths = {len(np.asarray(batch[name])) for name in required}
+        if len(lengths) != 1 or lengths.pop() < 20:
+            return None
+        n = len(np.asarray(batch[principle.target_name(principle.output_role)]))
+        split = max(10, n // 2)
+        train = {name: np.asarray(batch[name], dtype=float)[:split]
+                 for name in required}
+        holdout = {name: np.asarray(batch[name], dtype=float)[split:]
+                   for name in required}
+        try:
+            return principle.transfer(train, holdout, tolerance=0.05)
+        except (KeyError, ValueError, RuntimeError) as exc:
+            return {"transferred": False, "note": f"transfer failed: {exc}"}
+
+    def _metacognitive_gap(self,
+                           question: ResearchQuestion) -> ResearchOutcome:
+        gap = question.details.get("gap")
+        if not isinstance(gap, dict):
+            return ResearchOutcome(
+                question, "blocked", "metacognitive gap payload is missing")
+        kind = str(gap.get("kind", ""))
+        target = gap.get("target")
+        if not isinstance(target, str) or target not in self.network:
+            return ResearchOutcome(
+                question, "blocked",
+                f"gap target {target!r} is not an active mechanism")
+        if kind == "no_validity":
+            return self._fill_validity_ranges(question)
+        if kind == "prediction_only":
+            return self._deepen_mechanism(question)
+        if kind == "no_predictions":
+            return self._derive_predictions(question)
+        if kind == "no_evidence":
+            return self._gather_evidence(question)
+        if kind == "untested_mechanism":
+            return self._test_prediction(question)
+        if kind in {"refuted_prediction", "failed_prediction"}:
+            return self._repair(question)
+        return ResearchOutcome(
+            question, "blocked",
+            f"no automatic remedy exists for metacognitive gap {kind!r}")
+
+    def _fill_validity_ranges(self,
+                              question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        if self.adapter is None:
+            return ResearchOutcome(
+                question, "blocked",
+                "deriving validity ranges requires an observation source")
+        batch = self.adapter.observe(300, self.rng)
+        if not batch:
+            return ResearchOutcome(
+                question, "blocked", "adapter returned no observations")
+        inputs = mechanism.external_inputs()
+        missing = [name for name in inputs if name not in batch]
+        if missing:
+            return ResearchOutcome(
+                question, "blocked",
+                f"observations lack input columns {missing}")
+        added: list[dict[str, Any]] = []
+        for name in inputs:
+            if mechanism._input_condition(name) is not None:
+                continue
+            values = np.asarray(batch[name], dtype=float)
+            if values.size == 0:
+                continue
+            low = float(np.min(values))
+            high = float(np.max(values))
+            if high <= low:
+                continue
+            mechanism.validity_conditions.append(
+                ValidityCondition.in_range(
+                    name, low, high,
+                    f"{name} observed in [{low:g}, {high:g}]"))
+            added.append({"variable": name, "low": low, "high": high})
+        if not added:
+            return ResearchOutcome(
+                question, "inconclusive",
+                "no input needed a derived validity range")
+        evidence = Evidence.summarized(
+            evidence_id=self._next_evidence_id(mechanism.id),
+            source="research_executor",
+            description=f"validity ranges derived for {mechanism.id}",
+            data={name: np.asarray(batch[name], dtype=float) for name in inputs},
+            context={"mechanism": mechanism.id,
+                     "ranges": added,
+                     "source": "validity_derivation"})
+        self.memory.put_evidence(evidence)
+        mechanism.evidence_ids.append(evidence.id)
+        mechanism.limitations.append(
+            f"validity ranges derived from observation: {added}")
+        self._persist_mechanism(mechanism)
+        return ResearchOutcome(
+            question, "completed",
+            f"derived {len(added)} validity range(s) for {mechanism.id}",
+            evidence.id, {"ranges": added})
 
     def _gather_evidence(self, question: ResearchQuestion) -> ResearchOutcome:
         mechanism = self.network.get(question.target)
@@ -314,20 +724,27 @@ class ResearchExecutor:
             return ResearchOutcome(question, "blocked",
                                    "adapter returned no observations")
         evidence_id = self._next_evidence_id(mechanism.id)
+        coverage = self._novelty_coverage(mechanism, observed)
         evidence = Evidence.summarized(
             evidence_id=evidence_id, source="research_executor",
             description=f"evidence gathered for {mechanism.id}",
             data={name: np.asarray(values, dtype=float)
                   for name, values in observed.items()},
             context={"mechanism": mechanism.id,
-                     "rows": len(next(iter(observed.values())))})
+                     "rows": len(next(iter(observed.values()))),
+                     "novelty_coverage": coverage})
         self.memory.put_evidence(evidence)
         mechanism.evidence_ids.append(evidence_id)
+        if coverage.get("measured") and coverage.get("unknown_fraction", 0.0) > 0.5:
+            mechanism.limitations.append(
+                "new evidence covers less than half of the declared validity "
+                "region; most design points are out of distribution")
         self._persist_mechanism(mechanism)
         return ResearchOutcome(
             question, "completed",
             f"gathered {len(next(iter(observed.values())))} observations for {mechanism.id}",
-            evidence_id, {"rows": len(next(iter(observed.values())))})
+            evidence_id, {"rows": len(next(iter(observed.values()))),
+                          "novelty_coverage": coverage})
 
     def _derive_predictions(self, question: ResearchQuestion) -> ResearchOutcome:
         mechanism = self.network.get(question.target)
@@ -434,7 +851,7 @@ class ResearchExecutor:
             return ResearchOutcome(
                 question, "blocked",
                 f"repair observations lack {missing}")
-        from ..discovery.parametric import select_parametric
+        from ..discovery.parametric import parametric_regression
         from ..discovery.symbolic import classify_form
 
         laws_by_output: dict[str, Law] = {}
@@ -463,6 +880,8 @@ class ResearchExecutor:
         laws: list[Law] = []
         fitted: dict[str, float] = {}
         parameters: dict[str, Any] = {}
+        hypotheses: list[dict[str, Any]] = []
+        rejected: list[dict[str, Any]] = []
         for output in ordered_outputs:
             source_law = laws_by_output[output]
             predictors = list(dict.fromkeys(source_law.inputs))
@@ -475,11 +894,32 @@ class ResearchExecutor:
                          for name in predictors}
             target = np.asarray(observed[output], dtype=float)
             try:
-                model = select_parametric(variables, target, max_params=3)
+                ranked = parametric_regression(variables, target, max_params=3)
             except Exception as exc:
                 return ResearchOutcome(
                     question, "blocked",
                     f"repair could not fit {output!r}: {exc}")
+            if not ranked:
+                return ResearchOutcome(
+                    question, "blocked",
+                    f"repair found no parametric model for {output!r}")
+            model = ranked[0]
+            for index, candidate in enumerate(ranked[:5]):
+                entry = {
+                    "output": output,
+                    "expression": str(candidate.expr),
+                    "r2": candidate.r2,
+                    "bic": candidate.bic,
+                    "selected": index == 0,
+                }
+                hypotheses.append(entry)
+                if index > 0:
+                    rejected.append({
+                        **entry,
+                        "reason": (
+                            f"BIC {candidate.bic:.6g} is not better than the "
+                            f"selected BIC {model.bic:.6g}"),
+                    })
             used = [name for name in predictors if name in model.expr.variables()]
             law = model.to_law(
                 f"{mechanism.id}_{output}_repair", used, output,
@@ -526,6 +966,8 @@ class ResearchExecutor:
                 "repaired by refitting from fresh evidence; previous predictions retired"],
             counter_evidence=list(mechanism.counter_evidence),
             unit_map=unit_map,
+            abstraction_level=mechanism.abstraction_level,
+            derived_from=list(mechanism.derived_from),
         )
         problems = repaired.validate()
         if problems:
@@ -545,7 +987,8 @@ class ResearchExecutor:
             data={name: np.asarray(values, dtype=float)
                   for name, values in observed.items()},
             context={"mechanism": mechanism.id, "rows": 300,
-                     "fitted_r2": fitted, "parameters": parameters})
+                     "fitted_r2": fitted, "parameters": parameters,
+                     "hypotheses": hypotheses, "rejected": rejected})
         self.memory.put_evidence(evidence)
         repaired.evidence_ids.append(evidence_id)
         affected = self.network.replace(
@@ -557,7 +1000,8 @@ class ResearchExecutor:
             evidence_id,
             {"revision": repaired.revision, "fitted_r2": fitted,
              "parameters": parameters, "compression": compression.to_dict(),
-             "invalidated_dependents": affected})
+             "invalidated_dependents": affected,
+             "hypotheses": hypotheses, "rejected": rejected})
 
     def _investigate_shared_structure(self, question: ResearchQuestion) -> ResearchOutcome:
         parts = question.target.split("|")

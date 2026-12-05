@@ -35,6 +35,7 @@ from ..exploration.hypotheses import GaussianHypothesis, HypothesisSet
 from ..memory.store import MemoryStore
 from ..metacognition.calibration import CalibrationReport, gaussian_calibration_report
 from ..metacognition.novelty import NoveltyDetector
+from ..metacognition.understanding_assessment import explanatory_depth_from_sources
 from ..optimize.objective import (
     NIAObjective,
     ObjectiveResult,
@@ -567,6 +568,27 @@ class ResearchLoop:
         intervention_error = mechanism_intervention_error(
             self._gt, self._mechanism, self.domain, intervention, [out],
             n_samples=300, rng=self.rng)
+        intervention_evidence = Evidence(
+            id=f"ev_{self.domain.name}_intervention",
+            source="research_loop",
+            description="evaluated a simulated do-operation on the mechanism",
+            data={},
+            context={"source": "intervention", "intervention": intervention,
+                     "error": intervention_error, "query": [out]})
+        self.memory.put_evidence(intervention_evidence)
+        if intervention_evidence.id not in self._mechanism.evidence_ids:
+            self._mechanism.evidence_ids.append(intervention_evidence.id)
+        if self._cross_domain_transfer is not None:
+            transfer_evidence = Evidence(
+                id=f"ev_{self.domain.name}_transfer",
+                source="research_loop",
+                description="evaluated cross-domain transfer of the shared principle",
+                data={},
+                context={"source": "transfer",
+                         "transfer": dict(self._cross_domain_transfer)})
+            self.memory.put_evidence(transfer_evidence)
+            if transfer_evidence.id not in self._mechanism.evidence_ids:
+                self._mechanism.evidence_ids.append(transfer_evidence.id)
         inconsistency = self._consistency.penalty()
         best = self._final_model
         xh = self._matrix(holdout)
@@ -579,9 +601,14 @@ class ResearchLoop:
         entropy = float(-np.sum(p * np.log(p)))
         exploration_error = float(entropy / np.log(len(p))) if len(p) > 1 else 0.0
         complexity = self._mechanism.complexity() / 50.0
-        terms = ObjectiveTerms(complexity, prediction_error, causal_error, self._transfer_error,
-                               intervention_error, inconsistency, uncertainty_error,
-                               exploration_error)
+        support_sources = {"simulation", "intervention"}
+        if self._cross_domain_transfer is not None:
+            support_sources.add("transfer")
+        terms = ObjectiveTerms(
+            complexity, prediction_error, causal_error, self._transfer_error,
+            intervention_error, inconsistency, uncertainty_error,
+            exploration_error,
+            explanatory_depth_from_sources(self._mechanism, support_sources))
         result = NIAObjective(self.weights).score(terms)
         self._calibration = calibration
         self._metacognition = self._metacognition_summary(holdout, sd)

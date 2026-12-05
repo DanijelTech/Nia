@@ -88,6 +88,18 @@ A mechanism carries all twelve parts of vision §5:
 The twelve parts are therefore not a subset: every one has a concrete field,
 and `Mechanism.validate()` rejects structural inconsistencies.
 
+Mechanisms also carry their place in a multi-level explanation:
+`abstraction_level` (0 = directly induced, higher = more general) and
+`derived_from` (mechanism ids from which this one was generalised).
+`validate()` rejects self-reference, duplicates and a derived mechanism whose
+level was not raised.  `explain_from_deeper_principles()` tries to reproduce
+the mechanism's algebraic prediction from active mechanisms at a strictly lower
+level and returns `agreed=False` with the formal reason when none agrees.
+`generate_falsifying_conditions()` builds executable probes from the declared
+structure (validity boundaries, points outside the region, parameter values at
+the two-sigma edge and every causal edge); `FalsifyingCondition.evaluate()`
+runs a probe and reports whether the mechanism violated it.
+
 `MechanismNetwork.compose` merges all twelve parts rather than only laws,
 entities and edges.  Duplicate law outputs are rejected, identical entities
 are compared by their serialised value, and conflicting initial or boundary
@@ -177,7 +189,8 @@ input the domain exposes.
 ### 3.7 NIA* objective
 
 ```
-NIA* = argmin_M [ L(M) + αE_p + βE_c + γE_t + δE_i + εE_k + ζE_u + ηE_r ]
+NIA* = argmin_M [ L(M) + αE_p + βE_c + γE_t + δE_i + εE_k + ζE_u + ηE_r
+                  + θ(1 − D(M)) ]
 ```
 
 with:
@@ -190,8 +203,15 @@ with:
 - `E_k = ConsistencyReport.penalty()`
 - `E_u = CalibrationReport.ece`
 - `E_r = H(posterior) / log(K)` after verification
+- `D(M) = 0.30·causal + 0.25·interventional + 0.20·transfer + 0.15·derivation
+  + 0.10·compression`, each an explicit support indicator
 
 All terms are non-negative and computed from a concrete evaluation.
+`ObjectiveWeights` defaults give causal, interventional, transfer and
+consistency terms more weight than pure prediction; the prediction weight is
+further multiplied by `1 − prediction_understanding_discount · D(M)`, so a
+prediction-only model cannot win on fit alone.  `evaluate_model()` requires
+`support_sources` and computes `D(M)` from them; there is no silent default.
 
 ### 3.8 Calibration and conformal prediction
 
@@ -332,22 +352,33 @@ understanding.  The implementation adds:
   its dependents are invalidated.  `history()` exposes the archive.
 - **Queries, hierarchy and abstraction.** `producers_of()`, `explain()` and
   `hierarchy()` answer which mechanisms produce a quantity, what they depend on,
-  and which composites contain which parts.  `abstract()` substitutes the
-  producing laws to eliminate internal variables and expose an explicit
-  external interface.
+  and which composites contain which parts.  `build_hierarchy()` validates the
+  explicit multi-level graph from `derived_from` and composition edges and
+  raises on an unknown parent, a cycle or a child that is not strictly above
+  its parent.  `detect_inconsistencies_across_levels()` checks that parents
+  reproduce child predictions on a design grid and reports relative deviations.
+  `abstract()` substitutes the producing laws to eliminate internal variables
+  and expose an explicit external interface.
 - **Deeper analogy.** `find_shared_structure()` combines law forms, causal
-  motifs, canonical expression shapes (variable/parameter names abstracted) and
-  dimensionless signatures from `law_dimensionless_signature()`.  Surface form
-  alone is not enough; a ratio law and a product law are distinguished even
-  when both use the same number of symbols.
+  motifs, canonical expression shapes (variable/parameter names abstracted),
+  dimensionless signatures from `law_dimensionless_signature()` and measured
+  qualitative behaviour (increasing, decreasing, constant, non-monotone).
+  Qualitative behaviour is measured only when every input has an explicit
+  range or positive validity condition; otherwise it is marked unmeasured and
+  is never guessed.  Surface form alone is not enough; a ratio law and a
+  product law are distinguished even when both use the same number of symbols.
+  `register_principle()` stores a `SharedPrinciple` and `principle_for()` /
+  `has_principle()` prevent duplicate unification of the same pair.
 - **Unit-aware consistency.** `check_mechanism_units()` validates every law of a
   mechanism with a declared `unit_map`; missing or mismatched units are
   reported, not ignored.  `MechanismNetwork.add()` and `replace()` reject a
   mechanism that fails this check, so an inconsistent model cannot enter the
   network.
 - **Research agenda and execution.** `ResearchAgenda` ranks the next repair,
-  evidence, prediction, uncertainty, conflict or shared-structure question from
-  the network.  `ResearchExecutor` tests predictions, gathers evidence, derives
+  evidence, prediction, uncertainty, conflict, shared-structure, deepening,
+  principle-seeking, cross-domain-unification or metacognitive-gap question from
+  the network.  Prediction-only mechanisms receive a deterministic score
+  penalty on prediction-centric questions and a boost for `deepen_mechanism`.  `ResearchExecutor` tests predictions, gathers evidence, derives
   new falsifiable predictions, checks shared structure, reduces uncertainty by
   refitting and repairs a mechanism by refitting it from fresh observations and
   replacing its revision.  Repair and uncertainty reduction require an adapter
@@ -357,7 +388,10 @@ understanding.  The implementation adds:
   it with `run_next()` / `--execute-next`.
 - **Resource governor.** `ResourceGovernor` enforces the 32 GB RAM / 5 TB disk /
   4 GB VRAM envelope; `MemoryStore.enforce_budget()` checks its footprint and
-  the research loop uses the default governor.
+  the research loop uses the default governor.  `BranchLimit` adds a per-target
+  step/time/RAM ceiling; the scheduler charges a branch before execution and
+  marks it blocked when the branch is exhausted, so effort is reallocated
+  instead of looping on one mechanism.
 - **Storage is subordinate.** The evidence archive is an audit trail, not a
   data lake. Storage and performance migration are trigger-based; success is
   measured by explanatory compression and NIA*, not bytes or record counts.
@@ -387,6 +421,14 @@ predictions.  `MechanismNetwork.compress()` installs it as a new revision;
 a failed attempt leaves the network unchanged.  This is model compression for
 understanding, not data compression or storage scaling.
 
+`MechanismNetwork.compress_for_understanding()` adds two conservative steps:
+removing a validity condition implied by a stricter condition in the same list,
+and removing an entity that no law, edge, relation, condition or unit map
+references.  Each step must validate, reduce complexity and reproduce the
+predictions on the design grid; the accepted region may not grow.  The
+resulting mechanism is installed as a revision and carries the `[compressed]`
+marker.
+
 ### 3.15 Cross-domain unification and transfer
 
 `MechanismNetwork.unify(id_a, id_b)` combines the structural overlap from
@@ -395,8 +437,10 @@ expressions.  It returns a `SharedPrinciple` only when:
 
 1. the structural score is above the threshold,
 2. a common law form and a common expression shape exist,
-3. a common causal motif or dimensionless signature exists, and
-4. the expression trees align exactly, with a bijection between declared
+3. a common causal motif or dimensionless signature exists,
+4. if qualitative behaviour was measured for both mechanisms, they share at
+   least one qualitative signature, and
+5. the expression trees align exactly, with a bijection between declared
    inputs and between parameters.
 
 The principle replaces concrete names with roles (`output`, `input_0`, ...,
@@ -448,7 +492,40 @@ requeued because it is safe to retry, while an external task is moved to
 `resolve_review()` implement the human-in-the-loop decision.  Stale queued
 questions are cancelled when they no longer appear in the agenda.
 
-### 3.18 Multi-source remote research and the supervisor
+### 3.18 Multi-level understanding, forgetting and continuous mode
+
+`nia/metacognition/understanding_assessment.py` separates predictive success
+from understanding.  `SupportSignals` records causal, interventional, transfer,
+derivation, compression and prediction-only status;
+`explanatory_depth()` turns them into the `D(M)` used by NIA*.  Evidence
+sources are classified centrally (`core/evidence.py`) so `synthetic:*` counts
+as simulation, `intervention:*` as intervention and `transfer:*` as transfer.
+`SelfModel` maintains known unknowns, unresolved conflicts, refuted and
+untested mechanisms and prediction-only gaps.  `UnknownDetector` classifies
+points as known, uncertain or unknown from novelty and epistemic spread; the
+executor uses it to measure how much of a mechanism's validity region new
+evidence actually covers.
+
+`MemoryStore.summarize_and_forget()` implements bounded forgetting.  For an
+active mechanism with supported predictions and no refutation or
+counter-evidence, key evidence cited by a supported prediction and the newest
+evidence are kept; the rest is replaced by one `summary_<id>` item that records
+the source names, row count and removed ids.  Provenance links are re-pointed
+to the summary and predictions are rewritten to cite it.  A global
+`max_evidence_items` cap removes only unreferenced, non-summary evidence.  The
+default policy vacuums SQLite so the freed pages are actually reclaimed.
+Promotion to tier 2 or tier 1 requires understanding support, not just an
+evidence count.
+
+`ContinuousResearcher` is the production continuous path used by
+`nia.supervise`: it wraps `Supervisor` (no duplicated cycle, restart or MTTR
+logic), passes the remote `refresher`, logs a metacognitive assessment before
+each cycle and after each step, logs hypotheses, rejections and falsification
+probes, records the next agenda question with its rationale, and runs bounded
+forgetting on a configurable cadence.  `VerboseJournal` keeps at most
+`max_records` records in memory so a seven-day run does not grow without bound.
+
+### 3.19 Multi-source remote research and the supervisor
 
 The remote path is deliberately narrow:
 

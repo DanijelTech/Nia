@@ -1,9 +1,13 @@
 """Autonomous research agenda: choose the next question from the network.
 
 The agenda is deterministic and rule-based.  It inspects mechanism status,
-evidence, predictions, parameter uncertainty, cross-domain similarity and
-unresolved consistency conflicts, then ranks the next research actions.  No
-language model or opaque heuristic is involved.
+evidence, predictions, parameter uncertainty, cross-domain similarity,
+metacognitive gaps and unresolved consistency conflicts, then ranks the next
+research actions.  No language model or opaque heuristic is involved.
+
+Questions that only improve prediction are discounted for mechanisms that are
+prediction-only: a model that fits but has no causal, interventional, transfer,
+derivation or compression support must first be deepened, not merely refitted.
 """
 from __future__ import annotations
 
@@ -15,6 +19,12 @@ from typing import Any
 from ..consistency.checker import ConsistencyReport
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
+from ..metacognition.self_model import SelfModel
+from ..metacognition.understanding_assessment import (
+    SupportSignals,
+    evidence_sources,
+    support_signals_from_sources,
+)
 
 
 @dataclass
@@ -29,6 +39,8 @@ class ResearchQuestion:
         "repair", "gather_evidence", "test_prediction",
         "derive_predictions", "reduce_uncertainty", "resolve_conflict",
         "investigate_shared_structure", "falsify_aggressively",
+        "deepen_mechanism", "seek_deeper_principle",
+        "cross_domain_unification", "metacognitive_gap",
     })
 
     def __post_init__(self) -> None:
@@ -54,6 +66,8 @@ class ResearchAgenda:
                  missing_link_threshold: float = 0.5,
                  memory: MemoryStore | None = None,
                  evidence_max_age_seconds: float | None = None,
+                 self_model: SelfModel | None = None,
+                 prediction_only_penalty: float = 0.6,
                  clock: Callable[[], float] = time.time) -> None:
         if evidence_max_age_seconds is not None:
             if evidence_max_age_seconds <= 0.0:
@@ -61,17 +75,39 @@ class ResearchAgenda:
             if memory is None:
                 raise ValueError(
                     "evidence staleness needs a memory store")
+        if not 0.0 < prediction_only_penalty <= 1.0:
+            raise ValueError("prediction_only_penalty must lie in (0, 1]")
         self.network = network
         self.consistency = consistency or ConsistencyReport([], 0, 0)
         self.uncertainty_threshold = uncertainty_threshold
         self.missing_link_threshold = missing_link_threshold
         self.memory = memory
         self.evidence_max_age_seconds = evidence_max_age_seconds
+        self.self_model = self_model
+        self.prediction_only_penalty = prediction_only_penalty
         self.clock = clock
+
+    def _support_signals(self) -> dict[str, SupportSignals]:
+        signals: dict[str, SupportSignals] = {}
+        for mechanism in self.network.all():
+            sources = (evidence_sources(mechanism, self.memory)
+                       if self.memory is not None else set())
+            signals[mechanism.id] = support_signals_from_sources(
+                mechanism, sources)
+        return signals
 
     def questions(self) -> list[ResearchQuestion]:
         questions: list[ResearchQuestion] = []
+        signals = self._support_signals()
         for mechanism in self.network.all():
+            support = signals[mechanism.id]
+            penalty = (self.prediction_only_penalty
+                       if support.prediction_only else 1.0)
+            suffix = ""
+            if support.prediction_only:
+                suffix = (" Prediction-only mechanism: causal, interventional, "
+                          "transfer, derivation and compression support are all "
+                          "absent, so prediction questions are discounted.")
             if mechanism.status == "invalidated":
                 questions.append(ResearchQuestion(
                     "repair", mechanism.id, 1.0,
@@ -79,8 +115,8 @@ class ResearchAgenda:
                     {"invalidated_by": mechanism.invalidated_by}))
             if not mechanism.evidence_ids:
                 questions.append(ResearchQuestion(
-                    "gather_evidence", mechanism.id, 0.8,
-                    f"mechanism {mechanism.id!r} has no recorded evidence",
+                    "gather_evidence", mechanism.id, 0.8 * penalty,
+                    f"mechanism {mechanism.id!r} has no recorded evidence.{suffix}",
                     {"limitations": list(mechanism.limitations)}))
             elif (mechanism.predictions
                   and self.evidence_max_age_seconds is not None
@@ -96,9 +132,9 @@ class ResearchAgenda:
                     bucket = int(
                         self.clock() // self.evidence_max_age_seconds)
                     questions.append(ResearchQuestion(
-                        "gather_evidence", mechanism.id, 0.7,
+                        "gather_evidence", mechanism.id, 0.7 * penalty,
                         f"evidence for {mechanism.id!r} is older than "
-                        f"{self.evidence_max_age_seconds:g} seconds",
+                        f"{self.evidence_max_age_seconds:g} seconds.{suffix}",
                         {"stale_bucket": bucket}))
             refuted = [p.statement for p in mechanism.predictions if p.status == "refuted"]
             if refuted:
@@ -110,21 +146,21 @@ class ResearchAgenda:
             untested = [p.statement for p in mechanism.predictions if p.status == "untested"]
             if untested:
                 questions.append(ResearchQuestion(
-                    "test_prediction", mechanism.id, 0.75,
-                    f"mechanism {mechanism.id!r} has untested predictions",
+                    "test_prediction", mechanism.id, 0.75 * penalty,
+                    f"mechanism {mechanism.id!r} has untested predictions.{suffix}",
                     {"predictions": untested}))
             if not mechanism.predictions:
                 questions.append(ResearchQuestion(
-                    "derive_predictions", mechanism.id, 0.95,
-                    f"mechanism {mechanism.id!r} has no falsifiable predictions",
+                    "derive_predictions", mechanism.id, 0.95 * penalty,
+                    f"mechanism {mechanism.id!r} has no falsifiable predictions.{suffix}",
                     {}))
             if (mechanism.predictions
                     and not any("aggressive falsification" in limitation
                                 for limitation in mechanism.limitations)):
                 questions.append(ResearchQuestion(
-                    "falsify_aggressively", mechanism.id, 0.72,
+                    "falsify_aggressively", mechanism.id, 0.72 * penalty,
                     f"mechanism {mechanism.id!r} has predictions but no "
-                    "aggressive falsification search",
+                    f"aggressive falsification search.{suffix}",
                     {}))
             uncertainty = []
             for name, distribution in mechanism.parameter_distributions().items():
@@ -137,10 +173,40 @@ class ResearchAgenda:
                 if worst[1] > self.uncertainty_threshold:
                     questions.append(ResearchQuestion(
                         "reduce_uncertainty", mechanism.id,
-                        min(0.9, worst[1] / (2.0 * self.uncertainty_threshold)),
+                        min(0.9, worst[1] / (2.0 * self.uncertainty_threshold))
+                        * penalty,
                         f"parameter {worst[0]!r} of {mechanism.id!r} has relative "
-                        f"uncertainty {worst[1]:.3g}",
+                        f"uncertainty {worst[1]:.3g}.{suffix}",
                         {"parameter": worst[0], "relative_uncertainty": worst[1]}))
+
+            if mechanism.status == "active" and mechanism.predictions:
+                deepen_score: float | None = None
+                deepen_reason = ""
+                if support.prediction_only:
+                    deepen_score = 0.88
+                    deepen_reason = (
+                        f"mechanism {mechanism.id!r} predicts but is "
+                        "prediction-only; deepen it before collecting more fits")
+                elif mechanism.causal_edges and not support.causal:
+                    deepen_score = 0.65
+                    deepen_reason = (
+                        f"mechanism {mechanism.id!r} declares causal edges but "
+                        "has no causal or interventional support")
+                elif (mechanism.abstraction_level == 0
+                      and not mechanism.derived_from
+                      and len(mechanism.laws) > 1):
+                    deepen_score = 0.45
+                    deepen_reason = (
+                        f"multi-law mechanism {mechanism.id!r} sits at the "
+                        "lowest abstraction level and has no deeper derivation")
+                if deepen_score is not None:
+                    questions.append(ResearchQuestion(
+                        "deepen_mechanism", mechanism.id, deepen_score,
+                        deepen_reason,
+                        {"prediction_only": support.prediction_only,
+                         "abstraction_level": mechanism.abstraction_level,
+                         "derived_from": list(mechanism.derived_from)}))
+
         if not self.consistency.is_consistent:
             for conflict in self.consistency.conflicts:
                 questions.append(ResearchQuestion(
@@ -154,6 +220,20 @@ class ResearchAgenda:
                 if first.domain == second.domain:
                     continue
                 shared = self.network.find_shared_structure(first.id, second.id)
+                if shared.score >= self.missing_link_threshold:
+                    if not self.network.has_principle(first.id, second.id):
+                        questions.append(ResearchQuestion(
+                            "cross_domain_unification", f"{first.id}|{second.id}",
+                            min(0.95, 0.6 + 0.4 * shared.score),
+                            f"shared structure between {first.id!r} and "
+                            f"{second.id!r} is strong (score {shared.score:.3f}) "
+                            "but no shared principle is registered",
+                            {"score": shared.score,
+                             "forms": sorted(shared.common_law_forms),
+                             "shapes": sorted(shared.common_expression_shapes),
+                             "qualitative": sorted(
+                                 shared.common_qualitative_behaviors)}))
+                    continue
                 if 0.2 <= shared.score < self.missing_link_threshold:
                     questions.append(ResearchQuestion(
                         "investigate_shared_structure", f"{first.id}|{second.id}",
@@ -163,8 +243,56 @@ class ResearchAgenda:
                         {"score": shared.score,
                          "forms": sorted(shared.common_law_forms),
                          "shapes": sorted(shared.common_expression_shapes)}))
+                    for member in (first, second):
+                        if signals[member.id].prediction_only:
+                            questions.append(ResearchQuestion(
+                                "seek_deeper_principle", member.id, 0.7,
+                                f"prediction-only mechanism {member.id!r} has a "
+                                f"cross-domain partner {second.id if member is first else first!r} "
+                                f"(score {shared.score:.3f}); seek a deeper principle",
+                                {"partner": (second.id if member is first else first.id),
+                                 "score": shared.score}))
+
+        if self.self_model is not None and self.memory is not None:
+            self.self_model.update(self.network, self.memory)
+            covered = {(question.kind, question.target) for question in questions}
+            for gap in self.self_model.gaps():
+                kind = str(gap.get("kind", ""))
+                target = gap.get("target")
+                if not isinstance(target, str) or target not in self.network:
+                    continue
+                if kind == "no_validity":
+                    pass
+                elif kind == "prediction_only":
+                    if any(question.target == target
+                           and question.kind in {"deepen_mechanism",
+                                                 "seek_deeper_principle",
+                                                 "cross_domain_unification"}
+                           for question in questions):
+                        continue
+                else:
+                    continue
+                if ("metacognitive_gap", target) in covered:
+                    continue
+                questions.append(ResearchQuestion(
+                    "metacognitive_gap", target, 0.8,
+                    f"known gap for {target!r}: {gap.get('reason', kind)}",
+                    {"gap": gap}))
+
+        questions = self._deduplicate(questions)
         questions.sort(key=lambda question: (-question.score, question.target, question.kind))
         return questions
+
+    @staticmethod
+    def _deduplicate(questions: list[ResearchQuestion]) -> list[ResearchQuestion]:
+        """Keep the highest-scoring question per (kind, target)."""
+        best: dict[tuple[str, str], ResearchQuestion] = {}
+        for question in questions:
+            key = (question.kind, question.target)
+            current = best.get(key)
+            if current is None or question.score > current.score:
+                best[key] = question
+        return list(best.values())
 
     def next_question(self) -> ResearchQuestion | None:
         questions = self.questions()

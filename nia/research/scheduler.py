@@ -24,6 +24,7 @@ import numpy as np
 from ..consistency.checker import ConsistencyReport
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
+from ..metacognition.self_model import SelfModel
 from ..resources import ResourceError, ResourceGovernor
 from .agenda import ResearchAgenda, ResearchQuestion
 from .autonomy import (
@@ -65,7 +66,8 @@ class ResearchScheduler:
     """Priority queue scheduler over the research agenda."""
 
     _EXTERNAL_KINDS = {"gather_evidence", "test_prediction", "repair",
-                       "reduce_uncertainty", "falsify_aggressively"}
+                       "reduce_uncertainty", "falsify_aggressively",
+                       "metacognitive_gap"}
 
     def __init__(
         self,
@@ -99,7 +101,8 @@ class ResearchScheduler:
         self.stop_requested = stop_requested or (lambda: False)
         self.agenda = ResearchAgenda(
             network, consistency, memory=memory,
-            evidence_max_age_seconds=evidence_max_age_seconds)
+            evidence_max_age_seconds=evidence_max_age_seconds,
+            self_model=SelfModel())
         self.executor = ResearchExecutor(
             network, memory, adapter, rng=rng, resolver=resolver)
 
@@ -203,13 +206,25 @@ class ResearchScheduler:
                 steps.append(step)
                 blocked += 1
                 continue
+            try:
+                self.governor.charge_branch(question.target, steps=1)
+            except ResourceError as exc:
+                self.journal.record("resource", task_id, question.target,
+                                    "blocked", str(exc), question.to_dict())
+                self.journal.mark_blocked(task_id, str(exc))
+                step.update({"status": "blocked", "summary": str(exc)})
+                steps.append(step)
+                blocked += 1
+                continue
             self.executor.adapter = effective
             self.journal.mark_started(task_id, "execution started")
             self.journal.record("task_start", task_id, question.target,
                                 "started", "execution started", question.to_dict())
+            step_started = time.monotonic()
             try:
                 outcome = self.executor.execute(question)
             except Exception as exc:  # an interrupted external action must be reviewed
+                self._record_branch_time(task_id, question, step_started)
                 detail = f"task raised {type(exc).__name__}: {exc}"
                 self.journal.mark_needs_review(task_id, detail)
                 self.journal.record("task_error", task_id, question.target,
@@ -218,6 +233,7 @@ class ResearchScheduler:
                 steps.append(step)
                 needs_review += 1
                 continue
+            self._record_branch_time(task_id, question, step_started)
             self.journal.record("task", task_id, question.target, outcome.status,
                                 outcome.summary, outcome.to_dict())
             step.update({"status": outcome.status, "summary": outcome.summary,
@@ -246,6 +262,16 @@ class ResearchScheduler:
             audit_events=self.journal.stats()["events"],
             queued_remaining=len(self.journal.queue_items({"queued"})),
         )
+
+    def _record_branch_time(self, task_id: str,
+                            question: ResearchQuestion,
+                            started: float) -> None:
+        elapsed = max(0.0, time.monotonic() - started)
+        if not self.governor.record_branch_cost(question.target, elapsed):
+            self.journal.record(
+                "resource", task_id, question.target, "exhausted",
+                f"research branch time budget exhausted after {elapsed:.3f}s",
+                question.to_dict())
 
     def pending_reviews(self) -> list[dict[str, Any]]:
         return self.journal.queue_items({"needs_review"})

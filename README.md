@@ -33,7 +33,8 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.4 Notranji modeli in simulacija | `nia/core/mechanism.py`, `nia/models/dynamical.py` (RK4 ODE, prilagajanje) |
 | 4.5 Samostojno odkrivanje | `nia/research/loop.py`, `nia/research/falsification.py` |
 | 4.6 Metakognicija in prepoznavanje neznanega | `nia/metacognition/` (kalibracija, konformalna napoved, novost, konflikt) |
-| 4.7 Medpodročno povezovanje | `nia/core/network.py` (`cross_domain_links`), `nia/domains/` |
+| 4.7 Medpodročno povezovanje | `nia/core/network.py` (`cross_domain_links`, `unify`, `build_hierarchy`), `nia/domains/` |
+| 4.8 Večnivojsko razumevanje | `Mechanism.abstraction_level`, `derived_from`, `explain_from_deeper_principles`, `detect_inconsistencies_across_levels` |
 
 ## Namestitev
 
@@ -91,7 +92,7 @@ print(result.objective.terms.as_dict())
 
 Krog odkrije `P = k·T/V`, obnovi `k ≈ 8.314`, prestane aktivno
 falsifikacijo, se prenese na premaknjeno okolje, prepozna enako strukturo
-`ratio_law` v Ohmovem zakonu in poroča vseh osem členov ciljne funkcije NIA*.
+`ratio_law` v Ohmovem zakonu in poroča vseh devet členov ciljne funkcije NIA*.
 
 ## Arhitektura
 
@@ -109,7 +110,7 @@ nia/
   metacognition/       kalibracija, konformalna napoved, novost, konflikt
   consistency/         preverjanje trditev in napovedi med mehanizmi
   memory/              štiristopenjska shramba SQLite z iskanjem in promocijo
-  optimize/            ciljna funkcija NIA* in vseh osem členov napake
+  optimize/            ciljna funkcija NIA* in vseh devet členov napake
   research/            falsifikacija, zaprti raziskovalni krog, agenda,
                        izvrševalnik, varna avtonomija in trajni razporejevalnik
   domains/             referenčne domene idealnega plina, Ohmovega zakona, nihala
@@ -137,6 +138,17 @@ docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003, AD
 - `explain(quantity)` pove, kateri mehanizmi proizvajajo količino, od česa so
   odvisni in kateri dokazi jih podpirajo;
 - `hierarchy()` pokaže kompozite in njihove dele;
+- `build_hierarchy()` zgradi in preveri eksplicitno večnivojsko hierarhijo iz
+  `derived_from` in kompozicijskih povezav; neznan starš, cikel ali napačna
+  raven vržejo napako, namesto da bi nastala tiha vrzel;
+- `detect_inconsistencies_across_levels()` preveri, ali mikro mehanizmi na
+  projektni mreži res reproducirajo makro napovedi, in poroča relativno
+  odstopanje;
+- `compress_for_understanding()` poleg nevtralnih parametrov odstrani
+  redundantne pogoje veljavnosti in entity brez vloge, vendar le če se
+  napovedi in sprejemno območje ne spremenijo;
+- `register_principle()` shrani `SharedPrinciple`, `principle_for()` in
+  `has_principle()` pa preprečita ponovno unifikacijo istega para;
 - `abstract()` simbolično eliminira notranje spremenljivke in ustvari
   eksplicitni vmesnik (npr. `x -> y -> z` v eno zakonito zvezo `z = f(x)`);
 - `ResearchExecutor` izvede naslednje vprašanje: testira napoved, zbere dokaze,
@@ -146,9 +158,12 @@ docs/adr/              arhitekturne odločitve (ADR-0001, ADR-0002, ADR-0003, AD
   z razlogom, ne ponaredka.
 
 Medpodročna podobnost ne primerja le oznak zakonov, ampak tudi kanonično obliko
-izrazov in brezdimenzijske skupine. Tako idealni plin in Ohmov zakon delita
-`ratio_law`, obliko `(param * (var / var))` in isto brezdimenzijsko signaturo,
-produktni zakon pa se od njiju razlikuje. Enote se preverjajo z
+izrazov, brezdimenzijske skupine in izmerjeno kvalitativno vedenje (naraščanje,
+padanje, konstantnost, ne-monotonost). Kvalitativni signal se izmeri le, kadar
+ima vsak vhod zakona ekspliciten pogoj veljavnosti; sicer je označen kot
+*neizmerjen* in se ne ugiba. Tako idealni plin in Ohmov zakon delita
+`ratio_law`, obliko `(param * (var / var))`, isto brezdimenzijsko signaturo in
+vzorec enega naraščajočega ter enega padajočega vhoda. Enote se preverjajo z
 `check_mechanism_units()`.
 
 ### Mehanizem
@@ -204,6 +219,13 @@ modeli). `nia/metacognition/` meri kalibracijo (ECE in empirično pokritost),
 nudi razdeljeno konformalno napoved s pokritostjo na končnem vzorcu, označi vhode
 izven porazdelitve z Mahalanobisovim detektorjem, loči epistemično od
 aleatorične negotovosti in zazna nerazrešena konkurenčna pojasnila.
+`understanding_assessment.py` loči napovedno uspešnost od razumevanja: šteje
+vzročno podporo (intervencija/simulacija), intervencijske dokaze, prenos,
+izpeljavo iz globljih mehanizmov, kompresijo in falsifikacijsko uspešnost;
+prediction-only mehanizmi so izrecno prijavljeni. `self_model.py` vzdržuje
+znane neznanke, nerazrešene konflikte, ovržene in nepreverjene mehanizme ter
+prediction-only vrzeli. `unknown_detector.py` razdeli točke na `known`,
+`uncertain` in `unknown` z novelty p-vrednostjo in epistemično širino.
 
 ### Pomnilnik
 
@@ -218,7 +240,12 @@ Iskanje je IDF-uteženo leksikalno ujemanje s prioritetama pomembnosti in
 nedavnosti. Shramba podpira promocijo (working → specialized → core),
 izpodrivanje zaradi omejene kapacitete delovnega spomina, eksaktno
 deduplikacijo z ohranjeno povezavo `supersedes` in zaprtje izvorne sledi po
-grafu povezav. Raven 4 je dokazni arhiv, ne podatkovno jezero: `Evidence.summarized()`
+grafu povezav. Promocija zdaj zahteva dejansko razumevalno podporo (vzročno,
+intervencijsko, prenosno, izpeljavo ali kompresijo), ne le števila dokazov.
+`summarize_and_forget()` nadomesti redundantne surove dokaze s povzetkom,
+poveže provenance na povzetek, ohrani dokaze, ki jih citira podprta napoved,
+in izmeri sproščene bajte; mehanizmi z ovrženo napovedjo ali proti-dokazi se
+ne stiskajo. Raven 4 je dokazni arhiv, ne podatkovno jezero: `Evidence.summarized()`
 in `Dataset.to_evidence()` hranita največ 32 vrstic (nastavljivo) — prvo,
 zadnjo, ekstreme in enakomerno zapolnitev — ter v kontekstu polne statistike
 (`n_rows`, povprečje, std, min, max). Polni podatki ostanejo zunaj arhiva.
@@ -232,8 +259,11 @@ odstrani parameter, katerega 95% kredibilni interval vsebuje nevtralno vrednost
 nevtralni vlogi. Kandidat je sprejet le, če je strukturno manjši in na
 projektni mreži iz pogojev veljavnosti reproducira napovedi izvirnika znotraj
 tolerance. `MechanismNetwork.compress()` ga vstavi kot novo revizijo; neuspešen
-poskus pusti omrežje nespremenjeno. To je kompresija **modela zaradi
-razumevanja**, ne shrambe podatkov.
+poskus pusti omrežje nespremenjeno. `MechanismNetwork.compress_for_understanding()`
+doda še odstranitev pogojev veljavnosti, ki jih implicira strožji pogoj, in
+entitet, ki jih ne uporablja noben zakon, povezava, relacija ali enota; vsak
+korak mora ohraniti napovedi in ne sme razširiti sprejemnega območja. To je
+kompresija **modela zaradi razumevanja**, ne shrambe podatkov.
 
 ### Medpodročna unifikacija in prenos
 
@@ -241,8 +271,8 @@ razumevanja**, ne shrambe podatkov.
 strukturo zgradi `SharedPrinciple`: zakon z **vlogami** (`output`, `input_i`,
 `parameter_i`) namesto konkretnih imen. Unifikacija zahteva več neodvisnih
 strukturnih signalov — skupno obliko zakona, obliko izraza, vzročni motiv ali
-brezdimenzijsko signaturo — in **natančno rekurzivno poravnavo** izrazov.
-Površinska podobnost se zavrne.
+brezdimenzijsko signaturo ter, kadar je izmerjeno, tudi kvalitativno vedenje —
+in **natančno rekurzivno poravnavo** izrazov. Površinska podobnost se zavrne.
 
 `SharedPrinciple.transfer(train, holdout)` preslika vloge v ciljne količine,
 ponovno fitira samo proste konstante in izmeri napako na holdoutu. Poroča tudi
@@ -316,7 +346,8 @@ Dnevnik je majhen revizijski artefakt, ne shramba podatkov.
 ## Ciljna funkcija NIA*
 
 ```
-NIA* = argmin_M [ L(M) + αE_p + βE_c + γE_t + δE_i + εE_k + ζE_u + ηE_r ]
+NIA* = argmin_M [ L(M) + αE_p + βE_c + γE_t + δE_i + εE_k + ζE_u + ηE_r
+                  + θ(1 - D(M)) ]
 ```
 
 | Člen | Pomen | Implementacija |
@@ -329,10 +360,14 @@ NIA* = argmin_M [ L(M) + αE_p + βE_c + γE_t + δE_i + εE_k + ζE_u + ηE_r ]
 | `E_k` | nekonsistentnost | `ConsistencyReport.penalty()` |
 | `E_u` | napačna ocena negotovosti | `CalibrationReport.ece` |
 | `E_r` | neučinkovitost raziskovanja | normalizirana entropija posteriorja po preverjanju |
+| `D(M)` | razlagalna globina | utežena vsota vzročne, intervencijske, prenosne, izpeljavne in kompresijske podpore |
 
-Uteži so nastavljive prek `ObjectiveWeights`. Vsak člen se izračuna iz
-konkretne ocene; `evaluate_model()` vrže napako, če manjka zahtevani vhod,
-namesto da bi tiho nadomestil z ničlo.
+Uteži so nastavljive prek `ObjectiveWeights`; privzeto so razumevalni členi
+(vzročnost, intervencija, prenos, konsistenca) težji od čiste napovedi, napaka
+napovedi pa se dodatno diskontira z razlagalno globino. Model, ki samo napoveduje,
+zato ne more zmagati le na podlagi fita. Vsak člen se izračuna iz konkretne
+ocene; `evaluate_model()` zahteva `support_sources` in vrže napako, če manjka
+zahtevani vhod, namesto da bi tiho nadomestil z ničlo.
 
 ## Referenčne domene
 
@@ -466,8 +501,25 @@ python -m nia --continuous --verbose --allow-external \
 ```
 
 `nia_verbose.log` vsebuje človeško berljive korake, `nia_verbose.jsonl` pa
-strukturirane zapise. `--continuous` sam odstrani staro `NIA_STOP`, a še vedno
-zahteva `--allow-external`.
+strukturirane zapise. Vsak cikel zapiše metakognitivno oceno in vrzeli, vsak
+korak pa oceno razumevanja po koraku, izbrane hipoteze, zavrnitve in
+falsifikacijske probe; ob koncu cikla se zapiše še naslednje vprašanje z
+razlogom. `--continuous` sam odstrani staro `NIA_STOP`, a še vedno zahteva
+`--allow-external`.
+
+Proračun in pozabljanje sta izrecna:
+
+```bash
+python -m nia --continuous --verbose --allow-external \
+  --branch-max-steps 100 --branch-max-seconds 1800 \
+  --forget-every 1 --max-evidence 2000 --working-capacity 50
+```
+
+Ko raziskovalna veja (ciljni mehanizem) porabi svoj proračun, jo razporejevalnik
+označi kot blokirano in sredstva preusmeri drugam. `--forget-every` izvaja
+omejeno pozabljanje: podprti mehanizmi obdržijo ključne dokaze in povzetek,
+ostali ostanejo nedotaknjeni. Dnevnik ima omejeno število zapisov v pomnilniku,
+zato dolgotrajni zagon ne raste neomejeno.
 
 Za neprekinjeno delovanje pod systemd:
 
@@ -561,7 +613,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 228 testov, vključno s Hypothesis
+python -m pytest -q                  # 348 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -606,6 +658,11 @@ Vizija zahteva, da NIA pozna meje lastnega razumevanja. Implementacija zato
 svoje meje izrecno navaja, namesto da bi približke predstavljala kot
 gotovost:
 
+- **Observation layer.** Samostojen `nia/observation/` sloj, ki bi zunanje
+  vire uporabljal izključno kot generator vprašanj o mehanizmih, še ni
+  implementiran. Opazovanje trenutno poteka prek allowlisted strukturiranih
+  virov, `RemoteSourceResolver` in podatkovnega kroga; surovi podatki se tudi
+  tam ne shranjujejo kot znanje.
 - **Simbolična gramatika.** Indukcija išče izraze do nastavljivega proračuna
   vozlišč z eno multiplikativno konstanto. Ne more odkriti poljubnih
   večparametrskih zaprtih oblik, kot je `a·sin(b·x)`.

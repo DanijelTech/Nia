@@ -214,6 +214,11 @@ python -m nia.supervise \
   --evidence-max-age 3600 \
   --max-steps 5 \
   --max-seconds 300 \
+  --branch-max-steps 100 \
+  --branch-max-seconds 1800 \
+  --forget-every 1 \
+  --max-evidence 2000 \
+  --working-capacity 50 \
   --journal nia_journal.sqlite \
   --memory nia_memory.sqlite \
   --stop-file NIA_STOP \
@@ -238,7 +243,16 @@ python -m nia --continuous --verbose --allow-external \
 
 - `--continuous` teče neprekinjeno do stop-switcha ali časovnega proračuna.
 - `--verbose` piše `nia_verbose.log` (človeško) in `nia_verbose.jsonl`
-  (strukturirano).
+  (strukturirano). Dnevnik ima omejeno število zapisov v pomnilniku.
+- Vsak cikel zapiše metakognitivno oceno in vrzeli; vsak korak oceno
+  razumevanja po koraku, hipoteze, zavrnitve in falsifikacijske probe; ob
+  koncu cikla še naslednje vprašanje z razlogom.
+- `--branch-max-steps` / `--branch-max-seconds` omejita eno raziskovalno vejo
+  (ciljni mehanizem); ko je proračun porabljen, se veja blokira in sredstva se
+  preusmerijo.
+- `--forget-every N` izvaja omejeno pozabljanje vsakih N ciklov; `0` ga
+  izklopi. `--max-evidence` je neobvezna globalna meja arhiva dokazov, ki
+  odstrani le nedosežene dokaze; `--working-capacity` omeji raven 3.
 - `--continuous` sam odstrani staro `NIA_STOP`; neposredni `nia.supervise`
   še vedno zahteva `--clear-stop`.
 - `--allow-external` ostaja obvezen za omrežne vire.

@@ -1,9 +1,16 @@
 from io import StringIO
 
+import numpy as np
+
+from nia.core.evidence import Evidence
+from nia.core.mechanism import Entity, Law, Mechanism, Prediction
 from nia.core.network import MechanismNetwork
+from nia.expression import Binary, Param, Var
 from nia.logging import VerboseJournal
 from nia.memory import MemoryStore
 from nia.research import ContinuousResearcher, ResearchJournal
+from nia.research.agenda import ResearchQuestion
+from nia.uncertainty import Gaussian
 from nia.research.scheduler import SchedulerResult
 
 
@@ -77,3 +84,42 @@ def test_main_dispatches_continuous(monkeypatch):
     monkeypatch.setattr(continuous, "main", fake_main)
     assert cli.main(["--continuous", "--verbose", "--journal", "x.db"]) == 0
     assert captured["argv"] == ["--verbose", "--journal", "x.db"]
+
+
+def _forgettable_mechanism() -> Mechanism:
+    law = Law("l", ["x"], ["y"], {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([2.0], [[0.01]])})
+    return Mechanism(
+        id="m", name="m", domain="toy",
+        entities=[Entity("x"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y")], evidence_ids=["ev1", "ev2", "ev3"],
+        predictions=[Prediction("p", {"x": 1.0}, {"y": 2.0},
+                                {"y": (1.5, 2.5)}, status="supported",
+                                supporting_evidence=["ev1"])])
+
+
+def test_continuous_researcher_forgets_and_logs_the_next_question():
+    stream = StringIO()
+    verbose = VerboseJournal(stream=stream)
+    scheduler = FakeScheduler([_result()])
+    mechanism = _forgettable_mechanism()
+    scheduler.memory.put_mechanism(mechanism, tier=3)
+    for evidence_id in ("ev1", "ev2", "ev3"):
+        scheduler.memory.put_evidence(Evidence(
+            evidence_id, "intervention", "obs", {"x": np.array([1.0])},
+            context={"source": "intervention"}))
+    scheduler.agenda = type("Agenda", (), {
+        "next_question": lambda self: ResearchQuestion(
+            "test_prediction", "m", 0.75, "because a prediction is untested")})()
+    journal = ResearchJournal(":memory:")
+    researcher = ContinuousResearcher(
+        scheduler, journal, verbose,
+        max_cycles=1, cycle_seconds=0.0, idle_seconds=0.0)
+    report = researcher.run()
+    text = stream.getvalue()
+    assert "memory/forget" in text
+    assert "next_question/test_prediction" in text
+    assert "because a prediction is untested" in text
+    assert scheduler.memory.count_by_tier().get(4) == 2
+    assert report.verbose_records > 0
+    journal.close()

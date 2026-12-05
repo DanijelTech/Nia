@@ -10,8 +10,36 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..core.evidence import evidence_source_categories
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
+
+
+SUPPORT_SOURCES = frozenset({
+    "intervention", "simulation", "transfer", "crosscheck",
+    "deeper_explanation", "cross_domain_unification", "principle",
+})
+COMPRESSION_MARKER = "[compressed]"
+
+
+@dataclass(frozen=True)
+class SupportSignals:
+    causal: bool
+    interventional: bool
+    transfer: bool
+    compression: bool
+    derivation: bool
+    prediction_only: bool
+
+    def to_dict(self) -> dict[str, bool]:
+        return {
+            "causal": self.causal,
+            "interventional": self.interventional,
+            "transfer": self.transfer,
+            "compression": self.compression,
+            "derivation": self.derivation,
+            "prediction_only": self.prediction_only,
+        }
 
 
 @dataclass(frozen=True)
@@ -40,17 +68,75 @@ class UnderstandingAssessment:
         }
 
 
-def _evidence_sources(mechanism: Any, memory: MemoryStore) -> set[str]:
+def evidence_sources(mechanism: Any, memory: MemoryStore) -> set[str]:
     sources: set[str] = set()
     for evidence_id in mechanism.evidence_ids:
         try:
             evidence = memory.get_evidence(evidence_id)
         except KeyError:
             continue
+        sources.add(evidence.source)
         source = evidence.context.get("source")
         if isinstance(source, str):
             sources.add(source)
+        aggregated = evidence.context.get("sources")
+        if isinstance(aggregated, (list, tuple, set, frozenset)):
+            sources.update(str(item) for item in aggregated)
     return sources
+
+
+def support_signals_from_sources(
+    mechanism: Any,
+    sources: set[str],
+    compressed: bool | None = None,
+) -> SupportSignals:
+    categories: set[str] = set()
+    for source in sources:
+        categories |= evidence_source_categories(source)
+    interventional = "intervention" in categories
+    simulation = "simulation" in categories
+    transfer = "transfer" in categories
+    causal = bool(mechanism.causal_edges) and (
+        interventional or simulation or "deeper_explanation" in categories)
+    if compressed is None:
+        compressed = COMPRESSION_MARKER in mechanism.description
+    derivation = bool(mechanism.derived_from)
+    supported = any(prediction.status == "supported"
+                    for prediction in mechanism.predictions)
+    prediction_only = supported and not (
+        causal or interventional or transfer or compressed or derivation)
+    return SupportSignals(
+        causal=causal,
+        interventional=interventional,
+        transfer=transfer,
+        compression=compressed,
+        derivation=derivation,
+        prediction_only=prediction_only,
+    )
+
+
+def support_signals(mechanism: Any, memory: MemoryStore) -> SupportSignals:
+    return support_signals_from_sources(
+        mechanism, evidence_sources(mechanism, memory))
+
+
+def explanatory_depth_from_sources(
+    mechanism: Any,
+    sources: set[str],
+    compressed: bool | None = None,
+) -> float:
+    """Weighted count of independent explanatory signals, in [0, 1]."""
+    signals = support_signals_from_sources(mechanism, sources, compressed)
+    return (0.30 * signals.causal
+            + 0.25 * signals.interventional
+            + 0.20 * signals.transfer
+            + 0.15 * signals.derivation
+            + 0.10 * signals.compression)
+
+
+def explanatory_depth(mechanism: Any, memory: MemoryStore) -> float:
+    return explanatory_depth_from_sources(
+        mechanism, evidence_sources(mechanism, memory))
 
 
 def assess(network: MechanismNetwork,
@@ -58,47 +144,40 @@ def assess(network: MechanismNetwork,
     mechanisms = list(network.all())
     causal = interventional = transfer = compressed = prediction_only = 0
     supported_total = tested_total = 0
+    depth_total = 0.0
     no_evidence = no_causal = no_intervention = no_predictions = 0
     for mechanism in mechanisms:
-        sources = _evidence_sources(mechanism, memory)
-        has_intervention = "intervention" in sources
-        has_transfer = "transfer" in sources or "crosscheck" in sources
-        has_causal = bool(mechanism.causal_edges) and (
-            has_intervention or "simulation" in sources)
-        has_compression = "[compressed]" in mechanism.description
+        sources = evidence_sources(mechanism, memory)
+        signals = support_signals_from_sources(mechanism, sources)
+        depth_total += explanatory_depth_from_sources(mechanism, sources)
         supported = sum(1 for prediction in mechanism.predictions
                         if prediction.status == "supported")
         tested = sum(1 for prediction in mechanism.predictions
                      if prediction.status in {"supported", "refuted"})
         supported_total += supported
         tested_total += tested
-        if has_causal:
+        if signals.causal:
             causal += 1
-        if has_intervention:
+        if signals.interventional:
             interventional += 1
-        if has_transfer:
+        if signals.transfer:
             transfer += 1
-        if has_compression:
+        if signals.compression:
             compressed += 1
-        if supported and not (has_causal or has_intervention
-                              or has_transfer or has_compression):
+        if signals.prediction_only:
             prediction_only += 1
         if not mechanism.evidence_ids:
             no_evidence += 1
-        if not has_causal:
+        if not signals.causal:
             no_causal += 1
-        if not has_intervention:
+        if not signals.interventional:
             no_intervention += 1
         if not mechanism.predictions:
             no_predictions += 1
 
     count = max(len(mechanisms), 1)
     pass_rate = supported_total / tested_total if tested_total else 0.0
-    score = (0.30 * causal / count
-             + 0.25 * interventional / count
-             + 0.20 * transfer / count
-             + 0.15 * compressed / count
-             + 0.10 * pass_rate)
+    score = 0.90 * depth_total / count + 0.10 * pass_rate
     gaps: list[str] = []
     if no_evidence:
         gaps.append(f"{no_evidence} mechanism(s) have no recorded evidence")

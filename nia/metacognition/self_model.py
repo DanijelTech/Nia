@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
 from ..resources import ResourceGovernor
+from .understanding_assessment import support_signals
 
 if TYPE_CHECKING:
     from ..research.autonomy import ResearchJournal
@@ -63,6 +64,14 @@ class SelfModel:
             if not any(prediction.status in {"supported", "refuted"}
                        for prediction in mechanism.predictions):
                 untested.append(mechanism.id)
+            if support_signals(mechanism, memory).prediction_only:
+                known.append({
+                    "kind": "prediction_only",
+                    "target": mechanism.id,
+                    "reason": (
+                        "predictions are supported but no causal, "
+                        "interventional, transfer, derivation or compression "
+                        "support exists")})
         if journal is not None:
             for event in journal.recent_events(50):
                 if event.status in {"blocked", "needs_review"}:

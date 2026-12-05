@@ -44,7 +44,11 @@ class VerboseJournal:
 
     def __init__(self, path: Path | None = None,
                  stream: TextIO | None = None,
-                 clock: Callable[[], datetime] | None = None) -> None:
+                 clock: Callable[[], datetime] | None = None,
+                 max_records: int | None = 10000) -> None:
+        if max_records is not None and max_records < 1:
+            raise ValueError("max_records must be positive")
+        self.max_records = max_records
         self.path = path
         self.stream = stream
         self._clock = clock or (lambda: datetime.now(timezone.utc))
@@ -75,6 +79,8 @@ class VerboseJournal:
             structured=dict(structured),
         )
         self.records.append(record)
+        if self.max_records is not None and len(self.records) > self.max_records:
+            del self.records[: len(self.records) - self.max_records]
         prefix = f"{record.timestamp} [cycle {record.cycle}] "
         suffix = f" {record.target}" if record.target else ""
         line = f"{prefix}{record.phase}/{record.kind}{suffix}: {record.human}"

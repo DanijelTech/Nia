@@ -68,8 +68,12 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/uncertainty.py` — `Gaussian`, `Empirical`, credible intervals.
 - `nia/numerics/` — `linalg.py` (safe solve, PSD, Mahalanobis) and `stats.py`
   (covariance, partial correlation, Fisher-z).
-- `nia/core/` — `Evidence`, `Mechanism`, `Law`, `Prediction`,
-  `MechanismNetwork`, `compression.py` (`Mechanism.compressed`,
+- `nia/core/` — `Evidence` (with shared source classification),
+  `Mechanism` (including `abstraction_level`, `derived_from`,
+  `explain_from_deeper_principles`, `generate_falsifying_conditions`),
+  `Law`, `Prediction`, `MechanismNetwork` (`build_hierarchy`,
+  `detect_inconsistencies_across_levels`, `compress_for_understanding`,
+  `register_principle`), `compression.py` (`Mechanism.compressed`,
   `MechanismNetwork.compress`) and `unification.py` (`SharedPrinciple`,
   `MechanismNetwork.unify`, role-based cross-domain transfer).
 - `nia/causal/` — `CausalGraph` (d-separation, backdoor sets),
@@ -81,18 +85,26 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   dimensional analysis `units.py` and SINDy `sindy.py`.
 - `nia/models/` — `BayesianLinearRegression`, `ODEModel`.
 - `nia/exploration/` — `HypothesisSet`, expected information gain, design.
-- `nia/metacognition/` — calibration, conformal prediction, novelty, conflict
-  and the read-only `growth.py` understanding snapshot.
+- `nia/metacognition/` — calibration, conformal prediction, novelty, conflict,
+  `understanding_assessment.py` (support signals, explanatory depth),
+  `self_model.py` (known gaps), `unknown_detector.py` and the read-only
+  `growth.py` understanding snapshot.
 - `nia/consistency/` — claim and prediction agreement checks.
 - `nia/logging/` — `VerboseJournal` with a human log and a JSONL sidecar for
   every research step.
-- `nia/memory/` — SQLite four-tier store.
+- `nia/memory/` — SQLite four-tier store with bounded forgetting
+  (`summarize_and_forget`, `ForgettingPolicy`, `ForgettingReport`) and
+  understanding-aware promotion.
 - `nia/optimize/` — NIA* objective and component metrics.
-- `nia/research/` — falsification, the closed research loop, the deterministic
-  `agenda.py` that chooses the next research question, `execution.py`
-  that executes prediction tests, evidence gathering, prediction derivation,
-  shared-structure checks, uncertainty reduction by refitting and model repair
-  by refitting, `autonomy.py` (journal, checkpoints, approval gate, kill
+- `nia/research/` — falsification (including structural falsification),
+  the closed research loop, the deterministic `agenda.py` that chooses the
+  next research question (repair, evidence, prediction, uncertainty, conflict,
+  shared structure, deepening, principle seeking, cross-domain unification and
+  metacognitive gaps), `execution.py` that executes prediction tests, evidence
+  gathering with novelty coverage, prediction derivation, shared-structure
+  checks, deepening from lower-level mechanisms, principle registration,
+  cross-domain unification with transfer, metacognitive-gap remedies,
+  uncertainty reduction by refitting and model repair by refitting, `autonomy.py` (journal, checkpoints, approval gate, kill
   switch), `scheduler.py` (persistent priority queue and crash recovery),
   `remote.py` (resolve a mechanism to its allowlisted source),
   `supervisor.py` (bounded long-running cycles, restart and MTTR) and
@@ -115,7 +127,8 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   production entry points.
 - `docs/PRODUCTION.md` — all installation, run, monitoring and recovery
   commands; `docs/SOURCES.md` — source catalog and how to add a domain.
-- `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets.
+- `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets
+  plus per-branch `BranchLimit` ceilings.
 - `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
   with `CsvLayout`, bounded remote acquisition (`remote.py`), explicit JSON
@@ -286,6 +299,22 @@ governor, and an `understanding_pass_rate` in NIA-Bench so prediction and
 calibration cannot dominate the score.  Every NIA-Bench task must declare its
 category explicitly (keyword-only `category`); `measurement` tasks never enter
 `understanding_pass_rate`, and a missing or unknown category raises.
+
+Phase 4/6 increments additionally provide: explicit `abstraction_level` and
+`derived_from` metadata with `build_hierarchy()` and
+`detect_inconsistencies_across_levels()`; measured qualitative behaviour in
+cross-domain similarity; `compress_for_understanding()`; executable
+`generate_falsifying_conditions()`; a prediction-only penalty in the agenda and
+`deepen_mechanism`, `seek_deeper_principle`, `cross_domain_unification` and
+`metacognitive_gap` questions with real executor handlers; a shared-principle
+registry; novelty coverage from `UnknownDetector`; explanatory depth in NIA*
+with a prediction discount; understanding-aware promotion and
+`summarize_and_forget()`; per-branch `BranchLimit`; and `ContinuousResearcher`
+as the production continuous path with per-step metacognition, next-question
+logging and bounded journals.  The suite has 348 tests.  The separate
+`nia/observation/` layer is deliberately not started yet (phase 7.5); the
+existing allowlisted remote sources and data pipeline remain the observation
+path and never archive raw data as knowledge.
 
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
@@ -519,6 +548,73 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `ResearchScheduler.run()` checkpoints queue state after every step; do not
   bypass the journal when adding or completing tasks.
 
+- `Mechanism.abstraction_level` and `derived_from` are explicit metadata.
+  A mechanism with parents must have `abstraction_level >= 1`; `validate()`
+  rejects self-reference, duplicates and a derived mechanism whose level was
+  not raised. `compose()` sets level `max(parts)+1` and `derived_from` to the
+  parts; `abstract()` sets level `source+1`; compression and repair preserve
+  both. `build_hierarchy()` raises on an unknown/inactive parent, a cycle or a
+  child that is not strictly above its parent. Do not auto-invent parent links.
+- `qualitative_behaviors()` measures monotone behaviour only when every input
+  of an algebraic law has an explicit range or positive condition. When it is
+  unmeasured, `SharedStructure.qualitative_measured` is false and the score
+  uses the older signal weights; never fabricate a validity box to force a
+  qualitative match. `build_shared_principle()` rejects a pair whose measured
+  qualitative signatures do not intersect.
+- `generate_falsifying_conditions()` distinguishes `boundary` (prediction must
+  be defined and finite), `outside_validity` (strict prediction must refuse),
+  `parameter_instability` (point prediction must stay within tolerance at the
+  two-sigma edge) and `inactive_causal_edge` (perturbing the source must move
+  the target). Parameter instability means intervals must widen; it is not by
+  itself a refutation. Boundary/outside/inactive-edge failures are structural.
+- `compress_for_understanding()` removes a validity condition only when another
+  condition implies it (the accepted region may not grow) and an entity only
+  when no law, edge, relation, condition, initial/boundary condition or unit
+  map references it. Every step must validate, reduce complexity and reproduce
+  the design-grid predictions; causal edges are never removed.
+- `MemoryStore.summarize_and_forget()` compacts only active mechanisms with a
+  supported prediction and no refuted prediction or counter-evidence. It keeps
+  evidence cited by a supported prediction and the newest evidence, writes a
+  `summary_<mechanism>` item carrying the removed sources and row count,
+  re-points provenance links to the summary and rewrites predictions to cite
+  it. The global `max_evidence_items` cap may remove only unreferenced,
+  non-summary evidence. VACUUM is intentional: forgetting must release pages.
+- Promotion (`promote_supported`, `promote_to_core`) requires understanding
+  support, not just an evidence count. `require_support=False` is only for
+  inspecting legacy stores; do not use it to promote a prediction-only model.
+- `evaluate_model()` requires `support_sources` and computes explanatory depth
+  from them. The default weights make causal/interventional/transfer/
+  consistency terms heavier than prediction, and the prediction weight is
+  discounted by depth. Do not add a fallback depth or a default support set.
+- Evidence source classification is central in `core/evidence.py`:
+  `synthetic:*` is simulation, `intervention:*` is intervention,
+  `transfer:*` is transfer. A new provenance family must be added there, not
+  duplicated in memory or metacognition.
+- `ContinuousResearcher` is the production continuous path used by
+  `nia.supervise`; it wraps `Supervisor` and must receive the remote
+  `refresher`. Do not reintroduce a second observer that duplicates assessment,
+  self-model, forgetting or next-question logging.
+- `BranchLimit` is charged by `ResearchScheduler` before a question executes.
+  An exhausted branch is marked blocked with the formal reason; call
+  `release_branch()` only when a deliberate new budget is granted. Do not
+  silently reset a branch inside the scheduler.
+- `VerboseJournal.max_records` bounds in-memory records. A long run must not
+  accumulate an unbounded list; keep the JSONL/human files as the durable log.
+- `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
+  `prediction_only`, `no_predictions`, `no_evidence`, `untested_mechanism`,
+  refuted/failed prediction). If no remedy exists it must return `blocked`;
+  never record a gap as "completed" without an action.
+- `_record_context_evidence()` stores audit records with no tabular sample.
+  The support source must be placed in `context["source"]` (or
+  `context["sources"]`) with a classified value, otherwise depth and promotion
+  will not see it.
+- `deepen_mechanism` installs parents only after every design point agrees;
+  disagreement becomes counter-evidence and a level inconsistency. It must not
+  attach a parent on the basis of a single point or a structural guess.
+- `cross_domain_unification` registers the principle and attempts transfer only
+  when the adapter supplies every target role with at least 20 rows; otherwise
+  it reports the unification without claiming transfer.
+
 ## How to extend
 
 ### Add a reference domain
@@ -585,6 +681,7 @@ ODE fitting path stays wired and testable.
 | NIA-Bench | `tests/test_nia_bench.py` |
 | research agenda | `tests/test_agenda.py` |
 | research execution | `tests/test_execution.py` |
+| aggressive falsification search | `tests/test_falsification_search.py` |
 | safe autonomy | `tests/test_autonomy.py` |
 | persistent scheduler | `tests/test_scheduler.py` |
 | resource governor | `tests/test_resources.py` |

@@ -8,6 +8,7 @@ from nia.domains import IdealGasDomain
 from nia.memory import MemoryStore
 from nia.__main__ import main
 from nia.research import DenyExternalActions, ResearchScheduler
+from nia.resources import BranchLimit, ResourceGovernor
 from nia.research.agenda import ResearchAgenda, ResearchQuestion
 from nia.research.autonomy import (
     ResearchJournal, load_network_from_memory, task_id_for_question,
@@ -200,3 +201,21 @@ def test_queue_priority_and_deduplication(tmp_path):
     assert journal.next_queued() is not None
     assert journal.next_queued()["priority"] == max(q.score for q in questions)
     assert not journal.enqueue(questions[0])
+
+
+def test_scheduler_blocks_a_branch_when_its_budget_is_exhausted(tmp_path):
+    gas = _gas_with_prediction()
+    memory = MemoryStore()
+    memory.put_mechanism(gas, tier=1)
+    journal = ResearchJournal(tmp_path / "journal.db")
+    governor = ResourceGovernor(branch_limit=BranchLimit(max_steps=1))
+    scheduler = ResearchScheduler(
+        _network_with(gas), memory, SimulationAdapter(IdealGasDomain()),
+        journal, governor=governor,
+        approval=DenyExternalActions(allow_external=True),
+        max_steps=2, rng=np.random.default_rng(0))
+    result = scheduler.run()
+    assert result.blocked >= 1
+    assert any("exhausted its budget" in step["summary"]
+               for step in result.steps)
+    assert governor.branch_usage(gas.id)["steps"] == 1

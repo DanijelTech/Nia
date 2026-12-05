@@ -35,6 +35,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-steps", type=int, default=10)
     parser.add_argument("--max-seconds", type=float, default=300.0)
     parser.add_argument("--evidence-max-age", type=float, default=900.0)
+    parser.add_argument("--branch-max-steps", type=int, default=100)
+    parser.add_argument("--branch-max-seconds", type=float, default=1800.0)
+    parser.add_argument("--forget-every", type=int, default=1)
+    parser.add_argument("--max-evidence", type=int, default=None)
+    parser.add_argument("--working-capacity", type=int, default=None)
     parser.add_argument("--max-nodes", type=int, default=5)
     parser.add_argument("--cap", type=int, default=800)
     parser.add_argument("--stop-file", type=Path, default=Path("NIA_STOP"))
@@ -54,6 +59,9 @@ def main(argv: list[str] | None = None) -> int:
         "--max-steps", str(args.max_steps),
         "--max-seconds", str(args.max_seconds),
         "--evidence-max-age", str(args.evidence_max_age),
+        "--branch-max-steps", str(args.branch_max_steps),
+        "--branch-max-seconds", str(args.branch_max_seconds),
+        "--forget-every", str(args.forget_every),
         "--max-nodes", str(args.max_nodes),
         "--cap", str(args.cap),
         "--journal", str(args.journal),
@@ -63,6 +71,10 @@ def main(argv: list[str] | None = None) -> int:
     ]
     for name in args.source or []:
         forwarded += ["--source", name]
+    if args.max_evidence is not None:
+        forwarded += ["--max-evidence", str(args.max_evidence)]
+    if args.working_capacity is not None:
+        forwarded += ["--working-capacity", str(args.working_capacity)]
     for path in args.source_config or []:
         forwarded += ["--source-config", str(path)]
     if args.log_file is not None:

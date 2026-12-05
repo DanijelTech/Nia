@@ -144,7 +144,7 @@ def _replace_neutral_params(expr: Expr, removable: dict[str, float]) -> Expr:
     return expr
 
 
-def _design_points(mechanism: Mechanism) -> list[dict[str, float]]:
+def design_points(mechanism: Mechanism) -> list[dict[str, float]]:
     """Build a small design grid from the mechanism's validity conditions."""
     produced = {output for law in mechanism.laws for output in law.outputs}
     inputs = sorted({name for law in mechanism.laws for name in law.inputs
@@ -169,7 +169,7 @@ def _design_points(mechanism: Mechanism) -> list[dict[str, float]]:
     return [dict(zip(inputs, values)) for values in product(*axes)][:125]
 
 
-def _prediction_error(original: Mechanism, candidate: Mechanism,
+def prediction_error(original: Mechanism, candidate: Mechanism,
                       design: list[dict[str, float]], rtol: float,
                       atol: float) -> tuple[float | None, int]:
     max_error = 0.0
@@ -260,6 +260,8 @@ def compress_mechanism(
         supersedes=mechanism.supersedes,
         invalidated_by=mechanism.invalidated_by,
         unit_map=unit_map,
+        abstraction_level=mechanism.abstraction_level,
+        derived_from=list(mechanism.derived_from),
         residual_sd=mechanism.residual_sd,
     )
     problems = candidate.validate()
@@ -274,8 +276,8 @@ def compress_mechanism(
             candidate.complexity(), removed_parameters=removed,
             notes=["compression did not reduce complexity"])
 
-    points = _design_points(mechanism) if design is None else list(design)
-    max_error, checked = _prediction_error(mechanism, candidate, points, rtol, atol)
+    points = design_points(mechanism) if design is None else list(design)
+    max_error, checked = prediction_error(mechanism, candidate, points, rtol, atol)
     if max_error is None:
         return CompressionResult(
             mechanism, mechanism, False, original_complexity,

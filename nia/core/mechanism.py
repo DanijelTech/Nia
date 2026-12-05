@@ -8,6 +8,7 @@ stay executable after reload.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -194,6 +195,163 @@ class PredictionResult:
     law_order: list[str]
 
 
+@dataclass(frozen=True)
+class DeeperExplanation:
+    """Result of deriving a mechanism's prediction from deeper mechanisms.
+
+    ``agreed`` is true only when every deeper candidate that covers the
+    mechanism's outputs reproduces them within ``rtol``.  ``source_ids`` names
+    the mechanisms that were actually used, never an assumed parent.
+    """
+
+    values: dict[str, float]
+    source_ids: list[str]
+    agreement: float
+    agreed: bool
+    reason: str
+    checked_outputs: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"values": dict(self.values), "source_ids": list(self.source_ids),
+                "agreement": self.agreement, "agreed": self.agreed,
+                "reason": self.reason, "checked_outputs": list(self.checked_outputs)}
+
+
+@dataclass
+class FalsifyingCondition:
+    """A concrete probe that should expose a weakness of a mechanism.
+
+    The condition is executable: :meth:`evaluate` runs the probe and reports
+    whether the mechanism *violated* the expectation.  No probe is generated
+    when the mechanism lacks the validity information needed to place it.
+    """
+
+    kind: str  # "boundary" | "outside_validity" | "parameter_instability" | "inactive_causal_edge"
+    description: str
+    inputs: dict[str, float] = field(default_factory=dict)
+    context: dict[str, Any] = field(default_factory=dict)
+    overrides: dict[tuple[str, str], float] = field(default_factory=dict)
+    output: str | None = None
+    source: str | None = None
+    target: str | None = None
+    delta: float = 0.0
+    tolerance: float = 0.0
+    expectation: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "description": self.description,
+            "inputs": dict(self.inputs),
+            "context": dict(self.context),
+            "overrides": {f"{law}.{name}": value
+                          for (law, name), value in self.overrides.items()},
+            "output": self.output,
+            "source": self.source,
+            "target": self.target,
+            "delta": self.delta,
+            "tolerance": self.tolerance,
+            "expectation": self.expectation,
+        }
+
+    def evaluate(self, mechanism: "Mechanism") -> "FalsifyingOutcome":
+        if self.kind == "boundary":
+            try:
+                result = mechanism.predict(self.inputs, self.context, strict=True)
+            except ValueError as exc:
+                return FalsifyingOutcome(
+                    self, True, f"boundary prediction failed: {exc}")
+            if not result.values:
+                return FalsifyingOutcome(
+                    self, True, "boundary prediction produced no output")
+            if not all(np.isfinite(value) for value in result.values.values()):
+                return FalsifyingOutcome(
+                    self, True, "boundary prediction is not finite")
+            return FalsifyingOutcome(
+                self, False, "boundary prediction is defined and finite")
+        if self.kind == "outside_validity":
+            try:
+                mechanism.predict(self.inputs, self.context, strict=True)
+            except ValueError:
+                return FalsifyingOutcome(
+                    self, False,
+                    "mechanism correctly refused a point outside its validity")
+            return FalsifyingOutcome(
+                self, True,
+                "mechanism returned a prediction outside its declared validity")
+        if self.kind == "parameter_instability":
+            if self.output is None or not self.overrides:
+                raise ValueError("parameter_instability needs an output and one override")
+            try:
+                base = mechanism.predict(self.inputs, self.context)
+                perturbed, _ = mechanism._run_laws(self.inputs, self.overrides)
+            except ValueError as exc:
+                return FalsifyingOutcome(
+                    self, False, f"probe could not be evaluated: {exc}")
+            if self.output not in base.values or self.output not in perturbed:
+                return FalsifyingOutcome(
+                    self, False,
+                    f"probe does not produce {self.output!r}")
+            nominal = float(base.values[self.output])
+            shifted = float(perturbed[self.output])
+            scale = max(abs(nominal), abs(shifted), 1e-12)
+            error = abs(shifted - nominal) / scale
+            falsified = error > self.tolerance
+            detail = (f"relative change {error:.3g} "
+                      f"{'exceeds' if falsified else 'stays within'} "
+                      f"tolerance {self.tolerance:g}")
+            return FalsifyingOutcome(self, falsified, detail)
+        if self.kind == "inactive_causal_edge":
+            if self.source is None or self.target is None:
+                raise ValueError("inactive_causal_edge needs a source and a target")
+            point = dict(self.inputs)
+            point[self.source] = float(point.get(self.source, 0.0) + self.delta)
+            try:
+                base = mechanism.predict(self.inputs, self.context)
+                shifted_result = mechanism.predict(point, self.context)
+            except ValueError as exc:
+                return FalsifyingOutcome(
+                    self, False, f"probe could not be evaluated: {exc}")
+            if (self.target not in base.values
+                    or self.target not in shifted_result.values):
+                return FalsifyingOutcome(
+                    self, False,
+                    f"target {self.target!r} is not produced by an algebraic law")
+            change = abs(float(shifted_result.values[self.target])
+                         - float(base.values[self.target]))
+            scale = max(abs(float(base.values[self.target])), 1e-12)
+            falsified = change / scale <= self.tolerance
+            detail = (f"relative change {change / scale:.3g} "
+                      f"{'is inert' if falsified else 'is active'} "
+                      f"at tolerance {self.tolerance:g}")
+            return FalsifyingOutcome(self, falsified, detail)
+        raise ValueError(f"unknown falsifying condition kind {self.kind!r}")
+
+
+@dataclass(frozen=True)
+class FalsifyingOutcome:
+    condition: FalsifyingCondition
+    falsified: bool
+    detail: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"condition": self.condition.to_dict(),
+                "falsified": self.falsified, "detail": self.detail}
+
+
+@dataclass
+class FalsifyingPlan:
+    conditions: list[FalsifyingCondition] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"conditions": [condition.to_dict() for condition in self.conditions],
+                "notes": list(self.notes)}
+
+    def evaluate(self, mechanism: "Mechanism") -> list[FalsifyingOutcome]:
+        return [condition.evaluate(mechanism) for condition in self.conditions]
+
+
 @dataclass
 class Mechanism:
     id: str
@@ -217,6 +375,8 @@ class Mechanism:
     supersedes: str | None = None
     invalidated_by: str | None = None
     unit_map: dict[str, str] = field(default_factory=dict)
+    abstraction_level: int = 0
+    derived_from: list[str] = field(default_factory=list)
     residual_sd: float = 0.0
 
     def entity_names(self) -> set[str]:
@@ -271,6 +431,15 @@ class Mechanism:
             problems.append("revision must be at least 1")
         if self.status not in {"active", "invalidated", "superseded"}:
             problems.append(f"unknown mechanism status {self.status!r}")
+        if self.abstraction_level < 0:
+            problems.append("abstraction_level must be non-negative")
+        if len(set(self.derived_from)) != len(self.derived_from):
+            problems.append("derived_from contains duplicate mechanism ids")
+        if self.id in self.derived_from:
+            problems.append("a mechanism cannot derive from itself")
+        if self.derived_from and self.abstraction_level < 1:
+            problems.append(
+                "a derived mechanism must have abstraction_level at least 1")
         known_units = set(names) | produced
         for law in self.laws:
             known_units |= set(law.params)
@@ -382,6 +551,317 @@ class Mechanism:
 
         return compress_mechanism(self, design, rtol, atol)
 
+    # -- abstraction levels --------------------------------------------------
+    def algebraic_outputs(self) -> set[str]:
+        return {output for law in self.laws if law.kind == "algebraic"
+                for output in law.outputs}
+
+    def external_inputs(self) -> list[str]:
+        produced = self.algebraic_outputs()
+        return sorted({name for law in self.laws if law.kind == "algebraic"
+                       for name in law.inputs if name not in produced})
+
+    def _input_condition(self, variable: str) -> ValidityCondition | None:
+        for condition in self.validity_conditions:
+            if condition.variable != variable:
+                continue
+            if condition.kind == "range":
+                if condition.low is not None and condition.high is not None:
+                    return condition
+                continue
+            if condition.kind == "positive":
+                return condition
+        return None
+
+    def explain_from_deeper_principles(
+        self,
+        deeper: Iterable["Mechanism"],
+        inputs: dict[str, float],
+        context: dict[str, Any] | None = None,
+        rtol: float = 1e-6,
+    ) -> DeeperExplanation:
+        """Try to derive this mechanism's prediction from deeper mechanisms.
+
+        A candidate must be active, sit at a strictly lower abstraction level,
+        produce every algebraic output of this mechanism and reproduce the
+        prediction within ``rtol``.  When no candidate agrees, the best
+        candidate and the formal reason are returned; nothing is installed.
+        """
+        if rtol < 0.0:
+            raise ValueError("rtol must be non-negative")
+        context = dict(context or {})
+        produced = self.algebraic_outputs()
+        if not produced:
+            return DeeperExplanation(
+                {}, [], float("inf"), False,
+                "mechanism has no algebraic output to explain")
+        base = self.predict(inputs, context, strict=True)
+        missing = produced - set(base.values)
+        if missing:
+            return DeeperExplanation(
+                {}, [], float("inf"), False,
+                f"mechanism does not produce {sorted(missing)} for the given inputs")
+
+        candidates: list[Mechanism] = []
+        for candidate in deeper:
+            if candidate.id == self.id or candidate.status != "active":
+                continue
+            if candidate.abstraction_level >= self.abstraction_level:
+                continue
+            if not produced <= candidate.algebraic_outputs():
+                continue
+            candidates.append(candidate)
+        if not candidates:
+            return DeeperExplanation(
+                {}, [], float("inf"), False,
+                f"no active mechanism below abstraction level "
+                f"{self.abstraction_level} produces {sorted(produced)}")
+        candidates.sort(key=lambda candidate: (
+            0 if candidate.id in self.derived_from else 1,
+            candidate.abstraction_level,
+            candidate.id))
+
+        reasons: list[str] = []
+        best: tuple[float, Mechanism, dict[str, float]] | None = None
+        for candidate in candidates:
+            try:
+                result = candidate.predict(inputs, context)
+            except ValueError as exc:
+                reasons.append(f"{candidate.id}: {exc}")
+                continue
+            if not result.valid:
+                reasons.append(
+                    f"{candidate.id}: prediction is outside its validity conditions")
+                continue
+            if not produced <= set(result.values):
+                reasons.append(
+                    f"{candidate.id}: does not produce "
+                    f"{sorted(produced - set(result.values))}")
+                continue
+            values = {output: float(result.values[output]) for output in sorted(produced)}
+            agreement = 0.0
+            for output, value in values.items():
+                nominal = float(base.values[output])
+                agreement = max(
+                    agreement,
+                    abs(nominal - value) / max(abs(nominal), abs(value), 1e-12))
+            if agreement <= rtol:
+                return DeeperExplanation(
+                    values, [candidate.id], agreement, True,
+                    f"explained by {candidate.id} within rtol {rtol:g}",
+                    sorted(produced))
+            reasons.append(
+                f"{candidate.id}: agreement {agreement:.3g} exceeds rtol {rtol:g}")
+            if best is None or agreement < best[0]:
+                best = (agreement, candidate, values)
+        if best is not None:
+            agreement, candidate, values = best
+            return DeeperExplanation(
+                values, [candidate.id], agreement, False, "; ".join(reasons),
+                sorted(produced))
+        return DeeperExplanation(
+            {}, [], float("inf"), False,
+            "; ".join(reasons) or "no deeper candidate could be evaluated",
+            sorted(produced))
+
+    def _nominal_design(self) -> tuple[dict[str, float],
+                                       dict[str, tuple[float, float]], list[str]]:
+        nominal: dict[str, float] = {}
+        spans: dict[str, tuple[float, float]] = {}
+        notes: list[str] = []
+        for name in self.external_inputs():
+            condition = self._input_condition(name)
+            if condition is None:
+                notes.append(
+                    f"input {name!r} has no range or positive validity condition; "
+                    "its probes are not generated")
+                continue
+            if condition.kind == "range":
+                low = float(condition.low)  # type: ignore[arg-type]
+                high = float(condition.high)  # type: ignore[arg-type]
+                if high <= low:
+                    notes.append(
+                        f"input {name!r} has an empty validity range "
+                        f"[{low:g}, {high:g}]; its probes are not generated")
+                    continue
+                nominal[name] = 0.5 * (low + high)
+                spans[name] = (low, high)
+            else:
+                nominal[name] = 1.0
+                spans[name] = (0.5, 2.0)
+        return nominal, spans, notes
+
+    def generate_falsifying_conditions(
+        self,
+        context: dict[str, Any] | None = None,
+        parameter_tolerance: float = 0.1,
+        edge_tolerance: float = 1e-9,
+    ) -> FalsifyingPlan:
+        """Generate executable probes where the mechanism should break.
+
+        Three families are produced from declared structure, never from
+        assumption: boundary probes outside every range/positive/context
+        condition, parameter probes at the edge of each parameter's two-sigma
+        interval, and causal-edge probes that perturb a parent and check that
+        the child actually responds.  Conditions that cannot be placed from
+        the declared validity region are reported in ``notes`` instead.
+        """
+        if parameter_tolerance < 0.0 or edge_tolerance < 0.0:
+            raise ValueError("tolerances must be non-negative")
+        context = dict(context or {})
+        nominal, spans, notes = self._nominal_design()
+        conditions: list[FalsifyingCondition] = []
+
+        for name in self.external_inputs():
+            condition = self._input_condition(name)
+            if condition is None:
+                continue
+            if condition.kind == "range":
+                low = float(condition.low)  # type: ignore[arg-type]
+                high = float(condition.high)  # type: ignore[arg-type]
+                span = high - low
+                probes = [
+                    (low - 0.05 * span, "below the lower bound"),
+                    (high + 0.05 * span, "above the upper bound"),
+                ]
+                for value, where in probes:
+                    point = dict(nominal)
+                    point[name] = float(value)
+                    conditions.append(FalsifyingCondition(
+                        kind="outside_validity",
+                        description=f"{name}={value:g} ({where})",
+                        inputs=point,
+                        context=dict(context),
+                        expectation=(
+                            "a strict prediction must refuse a point outside the "
+                            "declared validity region"),
+                    ))
+                for value, where in ((low, "lower bound"), (high, "upper bound")):
+                    point = dict(nominal)
+                    point[name] = float(value)
+                    conditions.append(FalsifyingCondition(
+                        kind="boundary",
+                        description=f"{name}={value:g} (at the {where})",
+                        inputs=point,
+                        context=dict(context),
+                        expectation=(
+                            "a prediction at the declared boundary must be "
+                            "defined and finite"),
+                    ))
+            else:
+                probes = [(0.0, "at zero"), (-1.0, "at a negative value")]
+                for value, where in probes:
+                    point = dict(nominal)
+                    point[name] = float(value)
+                    conditions.append(FalsifyingCondition(
+                        kind="outside_validity",
+                        description=f"{name}={value:g} ({where})",
+                        inputs=point,
+                        context=dict(context),
+                        expectation=(
+                            "a strict prediction must refuse a point outside the "
+                            "declared validity region"),
+                    ))
+
+        for condition in self.validity_conditions:
+            if condition.kind not in {"context_equals", "context_in"}:
+                continue
+            alternative = _alternative_context(condition)
+            if alternative is None:
+                notes.append(
+                    f"context condition {condition.description!r} has no "
+                    "constructible alternative; no probe generated")
+                continue
+            alternative_context = dict(context)
+            alternative_context[condition.context_key or ""] = alternative
+            conditions.append(FalsifyingCondition(
+                kind="outside_validity",
+                description=(
+                    f"context {condition.context_key}="
+                    f"{alternative!r} instead of {condition.context_value!r}"),
+                inputs=dict(nominal),
+                context=alternative_context,
+                expectation=(
+                    "a strict prediction must refuse a context outside the "
+                    "declared validity region"),
+            ))
+
+        missing_nominal = sorted(set(self.external_inputs()) - set(nominal))
+        if missing_nominal:
+            notes.append(
+                f"parameter and causal probes skipped: no nominal point for "
+                f"{missing_nominal}")
+        else:
+            for law in self.laws:
+                if law.kind != "algebraic":
+                    continue
+                for name, distribution in law.params.items():
+                    mean = float(np.atleast_1d(distribution.mean())[0])
+                    sd = float(np.atleast_1d(distribution.std())[0])
+                    if sd <= 0.0:
+                        continue
+                    for output in law.outputs:
+                        if name not in law.expressions[output].parameters():
+                            continue
+                        for sign, label in ((1.0, "upper"), (-1.0, "lower")):
+                            value = mean + sign * 2.0 * sd
+                            if value == mean:
+                                continue
+                            conditions.append(FalsifyingCondition(
+                                kind="parameter_instability",
+                                description=(
+                                    f"parameter {law.name}.{name} at its 2-sigma "
+                                    f"{label} value {value:g}"),
+                                inputs=dict(nominal),
+                                context=dict(context),
+                                overrides={(law.name, name): float(value)},
+                                output=output,
+                                tolerance=parameter_tolerance,
+                                expectation=(
+                                    "a point prediction must stay stable within "
+                                    "the declared parameter tolerance"),
+                            ))
+            produced = self.algebraic_outputs()
+            for source, target in self.causal_edges:
+                if source not in nominal:
+                    notes.append(
+                        f"causal edge {source}->{target} not probed: "
+                        "source is not an external input")
+                    continue
+                if target not in produced:
+                    notes.append(
+                        f"causal edge {source}->{target} not probed: "
+                        "target is not produced by an algebraic law")
+                    continue
+                if source in spans:
+                    low, high = spans[source]
+                    delta = 0.1 * (high - low)
+                else:
+                    delta = max(0.1 * abs(nominal[source]), 1e-6)
+                if delta == 0.0:
+                    notes.append(
+                        f"causal edge {source}->{target} not probed: zero step")
+                    continue
+                conditions.append(FalsifyingCondition(
+                    kind="inactive_causal_edge",
+                    description=f"perturb {source} by {delta:g} and observe {target}",
+                    inputs=dict(nominal),
+                    context=dict(context),
+                    source=source,
+                    target=target,
+                    delta=float(delta),
+                    tolerance=edge_tolerance,
+                    expectation=(
+                        "a declared causal edge must change its target when "
+                        "the source is perturbed"),
+                ))
+
+        if not conditions:
+            notes.append(
+                "no executable falsifying condition could be generated from "
+                "the declared structure")
+        return FalsifyingPlan(conditions, notes)
+
     def causal_parents(self, node: str) -> list[str]:
         return [a for a, b in self.causal_edges if b == node]
 
@@ -414,6 +894,8 @@ class Mechanism:
             "supersedes": self.supersedes,
             "invalidated_by": self.invalidated_by,
             "unit_map": dict(self.unit_map),
+            "abstraction_level": self.abstraction_level,
+            "derived_from": list(self.derived_from),
             "residual_sd": self.residual_sd,
         }
 
@@ -444,8 +926,35 @@ class Mechanism:
             supersedes=d.get("supersedes"),
             invalidated_by=d.get("invalidated_by"),
             unit_map=dict(d.get("unit_map", {})),
+            abstraction_level=int(d.get("abstraction_level", 0)),
+            derived_from=list(d.get("derived_from", [])),
             residual_sd=float(d.get("residual_sd", 0.0)),
         )
+
+
+def _alternative_context(condition: ValidityCondition) -> Any:
+    """Construct a concrete context value outside a declared context condition."""
+    value = condition.context_value
+    if condition.kind == "context_equals":
+        if isinstance(value, bool):
+            return not value
+        if isinstance(value, (int, float)):
+            return value + 1
+        if isinstance(value, str):
+            return value + "__outside"
+        return None
+    if condition.kind == "context_in":
+        if not isinstance(value, (list, tuple, set, frozenset)) or not value:
+            return None
+        values = list(value)
+        if all(isinstance(item, bool) for item in values):
+            return not values[0]
+        if all(isinstance(item, (int, float)) for item in values):
+            return max(float(item) for item in values) + 1.0
+        if all(isinstance(item, str) for item in values):
+            return values[0] + "__outside"
+        return None
+    return None
 
 
 def _z_for(level: float) -> float:

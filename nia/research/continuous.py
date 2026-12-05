@@ -1,10 +1,11 @@
 """Continuous autonomous research orchestration.
 
-The researcher wraps the bounded ``Supervisor`` with a verbose journal and an
-optional metacognitive assessment.  It does not duplicate the scheduler: the
-scheduler still chooses and executes questions, the supervisor still owns
-cycles, restarts and MTTR, and this class makes the process observable and
-metacognitively explicit.
+The researcher wraps the bounded ``Supervisor`` with a verbose journal, a
+metacognitive assessment on every cycle and every step, a self model of known
+gaps, bounded forgetting and an explicit next-question record.  It does not
+duplicate the scheduler: the scheduler still chooses and executes questions,
+the supervisor still owns cycles, restarts and MTTR, and this class makes the
+process observable and metacognitively explicit.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from ..logging import VerboseJournal
+from ..memory.store import ForgettingPolicy, MemoryStore
 from ..metacognition.self_model import SelfModel
 from ..metacognition.understanding_assessment import assess as assess_understanding
 from ..resources import ResourceError, ResourceGovernor
@@ -26,22 +28,34 @@ class ContinuousReport:
     cycles: int
     completed: int
     blocked: int
+    needs_review: int
+    cancelled: int
+    recovered: int
     errors: int
-    stopped_because: str
+    recoveries: int
     uptime_seconds: float
+    mttr_seconds: float | None
+    stopped_because: str
     understanding: dict[str, Any]
     verbose_records: int
+    supervisor: dict[str, Any]
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "cycles": self.cycles,
             "completed": self.completed,
             "blocked": self.blocked,
+            "needs_review": self.needs_review,
+            "cancelled": self.cancelled,
+            "recovered": self.recovered,
             "errors": self.errors,
-            "stopped_because": self.stopped_because,
+            "recoveries": self.recoveries,
             "uptime_seconds": self.uptime_seconds,
+            "mttr_seconds": self.mttr_seconds,
+            "stopped_because": self.stopped_because,
             "understanding": dict(self.understanding),
             "verbose_records": self.verbose_records,
+            "supervisor": dict(self.supervisor),
         }
 
 
@@ -58,6 +72,7 @@ class ContinuousResearcher:
         self_model: Callable[[], list[dict[str, Any]]] | None = None,
         governor: ResourceGovernor | None = None,
         stop_requested: Callable[[], bool] | None = None,
+        refresher: Callable[[], None] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         cycle_seconds: float = 0.0,
@@ -66,9 +81,21 @@ class ContinuousResearcher:
         max_seconds: float | None = None,
         max_steps_per_cycle: int | None = None,
         max_seconds_per_cycle: float | None = None,
+        forget_every_cycles: int = 1,
+        forgetting_policy: ForgettingPolicy | None = None,
+        working_capacity: int | None = None,
     ) -> None:
+        if forget_every_cycles < 0:
+            raise ValueError("forget_every_cycles must be non-negative")
+        if working_capacity is not None and working_capacity < 0:
+            raise ValueError("working_capacity must be non-negative")
+        self.scheduler = scheduler
         self.verbose = verbose
         self.governor = governor
+        self.forget_every_cycles = forget_every_cycles
+        self.forgetting_policy = forgetting_policy or ForgettingPolicy()
+        self.working_capacity = working_capacity
+        self._cycles_since_forget = 0
         self._assessment = assessment or (
             lambda: assess_understanding(
                 scheduler.network, scheduler.memory).to_dict())
@@ -82,6 +109,7 @@ class ContinuousResearcher:
         self._self_model = self_model or default_self_model
         self._last_understanding: dict[str, Any] = {}
         self._records = 0
+        self._cycle = 0
 
         def stop() -> bool:
             if stop_requested is not None and stop_requested():
@@ -94,7 +122,8 @@ class ContinuousResearcher:
             return False
 
         self.supervisor = Supervisor(
-            scheduler, journal, stop_requested=stop, sleep=sleep, clock=clock,
+            scheduler, journal, refresher=refresher, stop_requested=stop,
+            sleep=sleep, clock=clock,
             cycle_seconds=cycle_seconds, idle_seconds=idle_seconds,
             max_cycles=max_cycles, max_seconds=max_seconds,
             max_steps_per_cycle=max_steps_per_cycle,
@@ -108,10 +137,11 @@ class ContinuousResearcher:
                 "supervisor", "start", None, "continuous research started",
                 **payload)
         elif event == "cycle_start":
-            cycle = int(payload["cycle"])
-            self.verbose.start_cycle(cycle)
+            self._cycle = int(payload["cycle"])
+            self.verbose.start_cycle(self._cycle)
             self.verbose.record(
-                "cycle", "start", None, f"cycle {cycle} started", cycle=cycle)
+                "cycle", "start", None,
+                f"cycle {self._cycle} started", **payload)
             assessment = self._assessment()
             self._last_understanding = dict(assessment)
             self.verbose.record(
@@ -127,6 +157,8 @@ class ContinuousResearcher:
                     gaps=list(gaps))
         elif event == "step":
             self.verbose.step(payload)
+            self._log_step_metacognition(payload)
+            self._log_step_hypotheses(payload)
         elif event == "understanding":
             self._last_understanding = dict(payload)
             self.verbose.understanding(payload)
@@ -135,6 +167,8 @@ class ContinuousResearcher:
                 "cycle", "end", None,
                 f"cycle {payload.get('cycle')} {payload.get('status')}",
                 **payload)
+            self._maybe_forget()
+            self._log_next_question()
         elif event == "cycle_error":
             self.verbose.record(
                 "cycle", "error", None,
@@ -145,15 +179,108 @@ class ContinuousResearcher:
                 "supervisor", "stop", None,
                 f"stopped: {payload.get('stopped_because')}", **payload)
 
+    def _log_step_metacognition(self, step: dict[str, Any]) -> None:
+        assessment = self._assessment()
+        self._last_understanding = dict(assessment)
+        target = step.get("target")
+        self.verbose.record(
+            "metacognition", "step", target,
+            f"after {step.get('kind')} ({step.get('status')}): "
+            f"understanding_score={assessment.get('understanding_score')} "
+            f"prediction_only={assessment.get('prediction_only')}",
+            assessment=assessment,
+            step_kind=step.get("kind"),
+            step_status=step.get("status"))
+
+    def _log_step_hypotheses(self, step: dict[str, Any]) -> None:
+        target = str(step.get("target") or "")
+        outcome = step.get("outcome")
+        if not isinstance(outcome, dict):
+            return
+        details = outcome.get("details")
+        if not isinstance(details, dict):
+            return
+        hypotheses = details.get("hypotheses")
+        if isinstance(hypotheses, list) and hypotheses:
+            self.verbose.hypotheses(
+                [entry for entry in hypotheses if isinstance(entry, dict)])
+        rejected = details.get("rejected")
+        if isinstance(rejected, list):
+            for entry in rejected:
+                if isinstance(entry, dict):
+                    self.verbose.rejection(
+                        "hypothesis", target,
+                        str(entry.get("reason", "rejected by model selection")))
+        audit = details.get("structural_audit")
+        if isinstance(audit, dict):
+            plan = audit.get("plan")
+            if isinstance(plan, dict):
+                for condition in plan.get("conditions", [])[:20]:
+                    if isinstance(condition, dict):
+                        self.verbose.record(
+                            "falsification", "probe", target,
+                            str(condition.get("description", "")),
+                            condition=condition)
+            for outcome_entry in audit.get("outcomes", [])[:20]:
+                if isinstance(outcome_entry, dict):
+                    self.verbose.record(
+                        "falsification", "outcome", target,
+                        str(outcome_entry.get("detail", "")),
+                        outcome=outcome_entry)
+
+    def _maybe_forget(self) -> None:
+        if self.forget_every_cycles == 0:
+            return
+        self._cycles_since_forget += 1
+        if self._cycles_since_forget < self.forget_every_cycles:
+            return
+        self._cycles_since_forget = 0
+        memory = getattr(self.scheduler, "memory", None)
+        if not isinstance(memory, MemoryStore):
+            return
+        try:
+            if self.working_capacity is not None:
+                memory.enforce_working_capacity(self.working_capacity)
+            report = memory.summarize_and_forget(self.forgetting_policy)
+        except Exception as exc:  # forgetting must not stop research
+            self.verbose.record(
+                "memory", "forget_error", None,
+                f"forgetting failed: {exc}", error=str(exc))
+            return
+        payload = report.to_dict()
+        self.verbose.record(
+            "memory", "forget", None,
+            f"forgetting removed {len(report.removed)} item(s) and kept "
+            f"{len(report.kept)}; freed {payload['bytes_freed']} byte(s)",
+            report=payload)
+
+    def _log_next_question(self) -> None:
+        agenda = getattr(self.scheduler, "agenda", None)
+        if agenda is None:
+            return
+        question = agenda.next_question()
+        if question is None:
+            self.verbose.record(
+                "next_question", "none", None,
+                "no research question remains in the current agenda")
+            return
+        self.verbose.next_question(question)
+
     def run(self) -> ContinuousReport:
         report = self.supervisor.run()
         return ContinuousReport(
             cycles=report.cycles,
             completed=report.completed,
             blocked=report.blocked,
+            needs_review=report.needs_review,
+            cancelled=report.cancelled,
+            recovered=report.recovered,
             errors=report.errors,
-            stopped_because=report.stopped_because,
+            recoveries=report.recoveries,
             uptime_seconds=report.uptime_seconds,
+            mttr_seconds=report.mttr_seconds,
+            stopped_because=report.stopped_because,
             understanding=dict(self._last_understanding),
             verbose_records=self._records,
+            supervisor=report.to_dict(),
         )

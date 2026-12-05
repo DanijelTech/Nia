@@ -303,3 +303,151 @@ def test_cross_domain_dimensionless_signature():
     assert shared.common_dimensionless_signatures
     assert "ratio_law" in shared.common_law_forms
     assert shared.score > 0.9
+
+
+def test_build_hierarchy_from_composition_and_derivation():
+    net = MechanismNetwork()
+    first = _chain_mechanism("first", "x", "y")
+    second = _chain_mechanism("second", "y", "z")
+    net.add(first)
+    net.add(second)
+    composite = net.compose("both", "both", ["first", "second"])
+    hierarchy = net.build_hierarchy()
+    assert composite.abstraction_level == 1
+    assert composite.derived_from == ["first", "second"]
+    assert hierarchy.levels[0] == ["first", "second"]
+    assert hierarchy.levels[1] == ["both"]
+    assert hierarchy.parents["both"] == ["first", "second"]
+    assert hierarchy.children["first"] == ["both"]
+    assert hierarchy.roots == ["first", "second"]
+    assert hierarchy.leaves == ["both"]
+    assert "both" in hierarchy.to_dict()["levels"]["1"]
+
+
+def test_build_hierarchy_rejects_unknown_parent_cycle_and_bad_level():
+    unknown = Mechanism(id="unknown", name="unknown", domain="d",
+                        abstraction_level=1, derived_from=["missing"])
+    net = MechanismNetwork()
+    net.add(unknown)
+    with pytest.raises(ValueError):
+        net.build_hierarchy()
+
+    first = _chain_mechanism("first", "x", "y")
+    second = _chain_mechanism("second", "y", "z")
+    first.abstraction_level = 1
+    second.abstraction_level = 1
+    first.derived_from = ["second"]
+    second.derived_from = ["first"]
+    net = MechanismNetwork()
+    net.add(first)
+    net.add(second)
+    with pytest.raises(ValueError):
+        net.build_hierarchy()
+
+    parent = _chain_mechanism("parent", "x", "y")
+    parent.abstraction_level = 1
+    child = _chain_mechanism("child", "y", "z")
+    child.abstraction_level = 1
+    child.derived_from = ["parent"]
+    net = MechanismNetwork()
+    net.add(parent)
+    net.add(child)
+    with pytest.raises(ValueError):
+        net.build_hierarchy()
+
+
+def _linear_mechanism(mid: str, coefficient: float, level: int = 0,
+                      derived_from: list[str] | None = None) -> Mechanism:
+    law = Law("law", ["x"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([coefficient], [[0.01]])})
+    return Mechanism(
+        id=mid, name=mid, domain="d",
+        entities=[Entity("x"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)],
+        abstraction_level=level, derived_from=list(derived_from or []))
+
+
+def test_detect_inconsistencies_across_levels():
+    micro = _linear_mechanism("micro", 2.0)
+    macro = _linear_mechanism("macro", 2.0, level=1, derived_from=["micro"])
+    net = MechanismNetwork()
+    net.add(micro)
+    net.add(macro)
+    report = net.detect_inconsistencies_across_levels()
+    assert report.is_consistent
+    assert report.checked_outputs > 0
+
+    wrong = _linear_mechanism("wrong", 3.0, level=1, derived_from=["micro"])
+    net.add(wrong)
+    report = net.detect_inconsistencies_across_levels()
+    assert not report.is_consistent
+    assert report.inconsistencies[0].child_id == "wrong"
+    assert report.inconsistencies[0].relative_error > 0.1
+    assert report.to_dict()["inconsistencies"]
+
+
+def test_compress_for_understanding_removes_redundancy_without_changing_predictions():
+    law = Law("law", ["x"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([2.0], [[0.01]])})
+    mechanism = Mechanism(
+        id="m", name="m", domain="d",
+        entities=[Entity("x"), Entity("y"), Entity("ghost")], laws=[law],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 1.0, 10.0),
+                             ValidityCondition.positive("x")])
+    net = MechanismNetwork()
+    net.add(mechanism)
+    result = net.compress_for_understanding("m")
+    assert result.accepted
+    assert result.removed_conditions
+    assert result.removed_entities == ["ghost"]
+    compressed = net.get("m")
+    assert compressed.revision == 2
+    assert "[compressed]" in compressed.description
+    assert compressed.validate() == []
+    assert compressed.predict({"x": 3.0}).values["y"] == pytest.approx(6.0)
+    assert len(compressed.entities) == 2
+    assert not any(condition.kind == "positive"
+                   for condition in compressed.validity_conditions)
+    assert "remove_redundant_conditions" in result.to_dict()["steps"][0]["step"] or any(
+        step["step"] == "remove_redundant_conditions" for step in result.steps)
+
+
+def test_qualitative_behaviour_is_measured_and_shared_across_ratio_laws():
+    from nia.domains import IdealGasDomain, OhmDomain
+
+    net = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    net.add(gas)
+    net.add(ohm)
+    shared = net.find_shared_structure(gas.id, ohm.id)
+    assert shared.qualitative_measured
+    assert shared.common_qualitative_behaviors
+    assert any("increasing" in signature
+               for signature in shared.common_qualitative_behaviors)
+    assert any("decreasing" in signature
+               for signature in shared.common_qualitative_behaviors)
+
+
+def test_shared_principle_registry_requires_both_mechanisms():
+    from dataclasses import replace
+
+    from nia.domains import IdealGasDomain, OhmDomain
+
+    net = MechanismNetwork()
+    gas = IdealGasDomain().ground_truth_mechanism()
+    ohm = OhmDomain().ground_truth_mechanism()
+    net.add(gas)
+    net.add(ohm)
+    principle = net.unify(gas.id, ohm.id)
+    assert principle is not None
+    net.register_principle(principle)
+    assert net.has_principle(gas.id, ohm.id)
+    assert net.principle_for(ohm.id, gas.id) is principle
+    assert net.principles() == [principle]
+    with pytest.raises(KeyError):
+        net.register_principle(replace(principle, target_id="missing"))

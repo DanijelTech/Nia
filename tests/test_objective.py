@@ -23,10 +23,13 @@ def test_score_is_weighted_sum():
     w = ObjectiveWeights(complexity=0.5, prediction=1.0, causal=1.0, transfer=1.0,
                          intervention=1.0, inconsistency=1.0, uncertainty=1.0,
                          exploration=1.0)
-    terms = ObjectiveTerms(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+    terms = ObjectiveTerms(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+                           explanatory_depth=1.0)
     result = NIAObjective(w).score(terms)
-    assert result.total == pytest.approx(7.5)
+    assert result.total == pytest.approx(7.0)
     assert result.contributions["complexity"] == 0.5
+    assert result.contributions["prediction"] == pytest.approx(0.5)
+    assert result.contributions["explanatory_depth"] == pytest.approx(0.0)
 
 
 def test_normalized_rmse_and_shd():
@@ -100,10 +103,25 @@ def test_evaluate_model_all_terms():
         true_scm=true_scm, candidate_scm=candidate_scm,
         interventions={"X": 5.0}, query_vars=["Y"],
         consistency=ConsistencyReport([], 0, 0),
-        calibration=calibration, exploration_error=0.1)
+        calibration=calibration, exploration_error=0.1,
+        support_sources={"intervention", "transfer"})
     assert result.terms.prediction < 0.05
     assert result.terms.causal == 0.0
     assert result.terms.transfer < 0.05
     assert result.terms.intervention == pytest.approx(0.0, abs=1e-9)
     assert result.terms.exploration == 0.1
+    assert result.terms.explanatory_depth == pytest.approx(0.75)
+    assert result.contributions["explanatory_depth"] == pytest.approx(0.3)
     assert result.total > 0
+
+
+def test_explanatory_depth_penalizes_prediction_only_models():
+    terms_only = ObjectiveTerms(0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                                explanatory_depth=0.0)
+    terms_deep = ObjectiveTerms(0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                                explanatory_depth=0.75)
+    objective = NIAObjective()
+    assert objective.score(terms_deep).total < objective.score(terms_only).total
+    with pytest.raises(ValueError):
+        objective.score(ObjectiveTerms(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                                       explanatory_depth=1.5))

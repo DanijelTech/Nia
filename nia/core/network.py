@@ -8,15 +8,18 @@ an explicit graph; no operation silently drops a mechanism or an edge.
 """
 from __future__ import annotations
 
+import math
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as dataclass_replace
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
 from ..expression import Binary, Const, Expr, Param, Unary, Var, substitute
 from ..serialization import dist_to_dict
 from ..uncertainty import Distribution
-from .mechanism import Entity, Law, Mechanism, Relation, ValidityCondition
+from .mechanism import (
+    DeeperExplanation, Entity, Law, Mechanism, Relation, ValidityCondition,
+)
 
 if TYPE_CHECKING:
     from .compression import CompressionResult
@@ -62,8 +65,256 @@ class SharedStructure:
     common_motif_kinds: dict[str, int] = field(default_factory=dict)
     common_expression_shapes: set[str] = field(default_factory=set)
     common_dimensionless_signatures: set[tuple[Any, ...]] = field(default_factory=set)
+    common_qualitative_behaviors: set[str] = field(default_factory=set)
+    qualitative_measured: bool = False
     score: float = 0.0
     explanation: str = ""
+
+
+def qualitative_behaviors(mechanism: Mechanism) -> set[str]:
+    """Classify monotone behaviour per law form from the declared validity box.
+
+    A signature is only produced when every input of an algebraic law has an
+    explicit range or positive condition; otherwise the behaviour is
+    unmeasured rather than guessed.
+    """
+    signatures: set[str] = set()
+    for law in mechanism.laws:
+        if law.kind != "algebraic" or not law.inputs:
+            continue
+        nominal: dict[str, float] = {}
+        axes: dict[str, list[float]] = {}
+        measured = True
+        for name in law.inputs:
+            condition = next((condition for condition in mechanism.validity_conditions
+                              if condition.variable == name), None)
+            if condition is None:
+                measured = False
+                break
+            if (condition.kind == "range"
+                    and condition.low is not None and condition.high is not None):
+                low = float(condition.low)
+                high = float(condition.high)
+                if high <= low:
+                    measured = False
+                    break
+                nominal[name] = 0.5 * (low + high)
+                axes[name] = [low, 0.5 * (low + high), high]
+            elif condition.kind == "positive":
+                nominal[name] = 1.0
+                axes[name] = [0.5, 1.0, 2.0]
+            else:
+                measured = False
+                break
+        if not measured:
+            continue
+        for output in law.outputs:
+            behaviors: list[str] = []
+            for name in law.inputs:
+                values: list[float] = []
+                failed = False
+                for value in axes[name]:
+                    environment = dict(nominal)
+                    environment[name] = value
+                    try:
+                        values.append(float(law.evaluate(environment)[output]))
+                    except (ValueError, ZeroDivisionError, OverflowError):
+                        failed = True
+                        break
+                if failed or not _all_finite(values):
+                    failed = True
+                if failed:
+                    behaviors = []
+                    break
+                diffs = [right - left for left, right in zip(values, values[1:])]
+                tolerance = 1e-12 * max(1.0, max(abs(value) for value in values))
+                if all(diff > tolerance for diff in diffs):
+                    behaviors.append("increasing")
+                elif all(diff < -tolerance for diff in diffs):
+                    behaviors.append("decreasing")
+                elif all(abs(diff) <= tolerance for diff in diffs):
+                    behaviors.append("constant")
+                else:
+                    behaviors.append("nonmonotone")
+            if not behaviors:
+                continue
+            counts = Counter(behaviors)
+            signature = "|".join(
+                f"{law.form}:{behavior}={counts[behavior]}"
+                for behavior in sorted(counts))
+            signatures.add(signature)
+    return signatures
+
+
+def _all_finite(values: list[float]) -> bool:
+    return all(value == value and abs(value) != float("inf") for value in values)
+
+
+@dataclass
+class MechanismHierarchy:
+    """Explicit multi-level view of the active mechanism network."""
+
+    levels: dict[int, list[str]]
+    parents: dict[str, list[str]]
+    children: dict[str, list[str]]
+    roots: list[str]
+    leaves: list[str]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "levels": {str(level): list(ids) for level, ids in sorted(self.levels.items())},
+            "parents": {key: list(value) for key, value in self.parents.items()},
+            "children": {key: list(value) for key, value in self.children.items()},
+            "roots": list(self.roots),
+            "leaves": list(self.leaves),
+        }
+
+
+@dataclass(frozen=True)
+class LevelInconsistency:
+    child_id: str
+    parent_id: str
+    output: str
+    child_value: float
+    parent_value: float
+    relative_error: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "child_id": self.child_id,
+            "parent_id": self.parent_id,
+            "output": self.output,
+            "child_value": self.child_value,
+            "parent_value": self.parent_value,
+            "relative_error": self.relative_error,
+        }
+
+
+@dataclass
+class LevelConsistencyReport:
+    inconsistencies: list[LevelInconsistency] = field(default_factory=list)
+    checked_points: int = 0
+    checked_outputs: int = 0
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def is_consistent(self) -> bool:
+        return not self.inconsistencies
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "consistent": self.is_consistent,
+            "checked_points": self.checked_points,
+            "checked_outputs": self.checked_outputs,
+            "inconsistencies": [item.to_dict() for item in self.inconsistencies],
+            "notes": list(self.notes),
+        }
+
+
+@dataclass
+class UnderstandingCompressionResult:
+    original: Mechanism
+    mechanism: Mechanism
+    accepted: bool
+    steps: list[dict[str, Any]] = field(default_factory=list)
+    removed_parameters: list[str] = field(default_factory=list)
+    removed_conditions: list[str] = field(default_factory=list)
+    removed_entities: list[str] = field(default_factory=list)
+    max_relative_error: float | None = None
+    design_points: int = 0
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "accepted": self.accepted,
+            "mechanism_id": self.mechanism.id,
+            "original_complexity": self.original.complexity(),
+            "compressed_complexity": self.mechanism.complexity(),
+            "steps": list(self.steps),
+            "removed_parameters": list(self.removed_parameters),
+            "removed_conditions": list(self.removed_conditions),
+            "removed_entities": list(self.removed_entities),
+            "max_relative_error": self.max_relative_error,
+            "design_points": self.design_points,
+            "notes": list(self.notes),
+        }
+
+
+def condition_implies(stricter: ValidityCondition,
+                      looser: ValidityCondition) -> bool:
+    """True when every point accepted by ``stricter`` is accepted by ``looser``."""
+    if stricter == looser:
+        return True
+    if stricter.variable is not None and stricter.variable == looser.variable:
+        if stricter.kind == "range" and looser.kind == "range":
+            stricter_low = -math.inf if stricter.low is None else float(stricter.low)
+            stricter_high = math.inf if stricter.high is None else float(stricter.high)
+            looser_low = -math.inf if looser.low is None else float(looser.low)
+            looser_high = math.inf if looser.high is None else float(looser.high)
+            return stricter_low >= looser_low and stricter_high <= looser_high
+        if stricter.kind == "range" and looser.kind == "positive":
+            return stricter.low is not None and float(stricter.low) > 0.0
+        return False
+    if stricter.kind == "context_equals" and looser.kind == "context_equals":
+        return (stricter.context_key == looser.context_key
+                and stricter.context_value == looser.context_value)
+    if stricter.kind == "context_equals" and looser.kind == "context_in":
+        values = looser.context_value
+        if not isinstance(values, (list, tuple, set, frozenset)):
+            return False
+        return (stricter.context_key == looser.context_key
+                and stricter.context_value in values)
+    if stricter.kind == "context_in" and looser.kind == "context_in":
+        stricter_values = stricter.context_value
+        looser_values = looser.context_value
+        if not isinstance(stricter_values, (list, tuple, set, frozenset)):
+            return False
+        if not isinstance(looser_values, (list, tuple, set, frozenset)):
+            return False
+        return (stricter.context_key == looser.context_key
+                and set(stricter_values) <= set(looser_values))
+    return False
+
+
+def redundant_condition_indices(
+        conditions: list[ValidityCondition]) -> list[int]:
+    """Indices of conditions implied by another condition in the same list."""
+    redundant: list[int] = []
+    for index, looser in enumerate(conditions):
+        for other_index, stricter in enumerate(conditions):
+            if index == other_index:
+                continue
+            if not condition_implies(stricter, looser):
+                continue
+            if stricter == looser and other_index > index:
+                continue
+            redundant.append(index)
+            break
+    return redundant
+
+
+def _mark_compressed(description: str) -> str:
+    if "[compressed]" in description:
+        return description
+    return f"{description} [compressed]"
+
+
+def unused_entity_names(mechanism: Mechanism) -> list[str]:
+    """Entities that no law, edge, relation, condition or unit map references."""
+    used: set[str] = set()
+    for law in mechanism.laws:
+        used |= set(law.inputs) | set(law.outputs) | set(law.params)
+    for source, target in mechanism.causal_edges:
+        used |= {source, target}
+    for relation in mechanism.relations:
+        used |= {relation.source, relation.target}
+    for condition in mechanism.validity_conditions:
+        if condition.variable is not None:
+            used.add(condition.variable)
+    used |= set(mechanism.initial_conditions)
+    used |= set(mechanism.boundary_conditions)
+    used |= set(mechanism.unit_map)
+    return [entity.name for entity in mechanism.entities if entity.name not in used]
 
 
 class MechanismNetwork:
@@ -71,6 +322,7 @@ class MechanismNetwork:
         self._mechanisms: dict[str, Mechanism] = {}
         self._composition: list[tuple[str, str]] = []  # (part_id, composite_id)
         self._history: dict[str, list[Mechanism]] = {}
+        self._principles: dict[str, SharedPrinciple] = {}
 
     # -- basic graph ---------------------------------------------------------
     def add(self, mechanism: Mechanism, validate: bool = True) -> None:
@@ -224,6 +476,8 @@ class MechanismNetwork:
             limitations=sorted(set(limitations)),
             counter_evidence=sorted(set(counter_evidence)),
             unit_map=unit_map,
+            abstraction_level=max((part.abstraction_level for part in parts), default=0) + 1,
+            derived_from=sorted(part_ids),
             residual_sd=max((self.get(part_id).residual_sd
                              for part_id in part_ids), default=0.0),
         )
@@ -251,6 +505,161 @@ class MechanismNetwork:
         """Composite mechanisms mapped to their direct parts."""
         return {composite: self.parts_of(composite)
                 for composite in self._mechanisms if self.parts_of(composite)}
+
+    # -- multi-level hierarchy -----------------------------------------------
+    def build_hierarchy(self) -> MechanismHierarchy:
+        """Build and validate the explicit abstraction hierarchy.
+
+        Parent links come only from declared ``derived_from`` ids and
+        composition edges.  An unknown parent, a cycle or a child that is not
+        strictly above its parent raises instead of producing a silent gap.
+        """
+        active = self.active()
+        ids = {mechanism.id for mechanism in active}
+        parents: dict[str, list[str]] = {}
+        for mechanism in active:
+            links = list(dict.fromkeys([*mechanism.derived_from,
+                                        *self.parts_of(mechanism.id)]))
+            for parent in links:
+                if parent not in ids:
+                    raise ValueError(
+                        f"mechanism {mechanism.id!r} derives from unknown or "
+                        f"inactive mechanism {parent!r}")
+            parents[mechanism.id] = links
+        state: dict[str, int] = {}
+
+        def visit(node: str, stack: list[str]) -> None:
+            if state.get(node) == 1:
+                cycle = " -> ".join([*stack, node])
+                raise ValueError(f"abstraction hierarchy contains a cycle: {cycle}")
+            if state.get(node) == 2:
+                return
+            state[node] = 1
+            for parent in parents[node]:
+                parent_level = self.get(parent).abstraction_level
+                child_level = self.get(node).abstraction_level
+                if parent_level >= child_level:
+                    raise ValueError(
+                        f"hierarchy level inconsistency: {node!r} at level "
+                        f"{child_level} does not sit above parent {parent!r} "
+                        f"at level {parent_level}")
+                visit(parent, [*stack, node])
+            state[node] = 2
+
+        for mechanism_id in sorted(ids):
+            visit(mechanism_id, [])
+        children: dict[str, list[str]] = {mechanism_id: [] for mechanism_id in ids}
+        for child, parent_ids in parents.items():
+            for parent in parent_ids:
+                children[parent].append(child)
+        levels: dict[int, list[str]] = {}
+        for mechanism in active:
+            levels.setdefault(mechanism.abstraction_level, []).append(mechanism.id)
+        for level in levels:
+            levels[level].sort()
+        roots = sorted(mechanism_id for mechanism_id in ids if not parents[mechanism_id])
+        leaves = sorted(mechanism_id for mechanism_id in ids if not children[mechanism_id])
+        return MechanismHierarchy(
+            levels=levels,
+            parents={key: list(value) for key, value in parents.items()},
+            children={key: sorted(value) for key, value in children.items()},
+            roots=roots,
+            leaves=leaves,
+        )
+
+    def detect_inconsistencies_across_levels(
+        self,
+        design: list[dict[str, float]] | None = None,
+        rtol: float = 1e-3,
+    ) -> LevelConsistencyReport:
+        """Check that every parent reproduces its child's predictions.
+
+        The comparison uses a design grid from the child's validity
+        conditions.  A missing validity region is reported as a note, never
+        treated as agreement.
+        """
+        if rtol < 0.0:
+            raise ValueError("rtol must be non-negative")
+        from .compression import design_points
+
+        hierarchy = self.build_hierarchy()
+        report = LevelConsistencyReport()
+        for child_id, parent_ids in hierarchy.parents.items():
+            if not parent_ids:
+                continue
+            child = self.get(child_id)
+            points = design_points(child) if design is None else list(design)
+            if not points:
+                report.notes.append(
+                    f"{child_id}: no design point could be derived from its "
+                    "validity conditions")
+                continue
+            for parent_id in parent_ids:
+                parent = self.get(parent_id)
+                for point in points:
+                    try:
+                        child_result = child.predict(point)
+                        parent_result = parent.predict(point)
+                    except ValueError as exc:
+                        report.notes.append(
+                            f"{child_id} <- {parent_id} at {point}: {exc}")
+                        continue
+                    if not child_result.valid or not parent_result.valid:
+                        report.notes.append(
+                            f"{child_id} <- {parent_id} at {point}: "
+                            "one prediction is outside its validity conditions")
+                        continue
+                    report.checked_points += 1
+                    common = set(child_result.values) & set(parent_result.values)
+                    for output in sorted(common):
+                        child_value = float(child_result.values[output])
+                        parent_value = float(parent_result.values[output])
+                        error = abs(child_value - parent_value) / max(
+                            abs(child_value), abs(parent_value), 1e-12)
+                        report.checked_outputs += 1
+                        if error > rtol:
+                            report.inconsistencies.append(LevelInconsistency(
+                                child_id=child_id, parent_id=parent_id,
+                                output=output, child_value=child_value,
+                                parent_value=parent_value, relative_error=error))
+        if report.checked_outputs == 0:
+            report.notes.append(
+                "no comparable algebraic prediction was available across levels")
+        return report
+
+    def explain_from_deeper_principles(
+        self,
+        mechanism_id: str,
+        inputs: dict[str, float],
+        context: dict[str, Any] | None = None,
+        rtol: float = 1e-6,
+    ) -> DeeperExplanation:
+        """Derive a mechanism's prediction from active lower-level mechanisms."""
+        target = self.get(mechanism_id)
+        candidates = [mechanism for mechanism in self._mechanisms.values()
+                      if mechanism.id != mechanism_id]
+        return target.explain_from_deeper_principles(
+            candidates, inputs, context, rtol)
+
+    # -- shared principles ---------------------------------------------------
+    def register_principle(self, principle: "SharedPrinciple") -> None:
+        if principle.source_id not in self._mechanisms:
+            raise KeyError(principle.source_id)
+        if principle.target_id not in self._mechanisms:
+            raise KeyError(principle.target_id)
+        self._principles[principle.id] = principle
+
+    def principles(self) -> list["SharedPrinciple"]:
+        return list(self._principles.values())
+
+    def principle_for(self, id_a: str, id_b: str) -> "SharedPrinciple | None":
+        for principle in self._principles.values():
+            if {principle.source_id, principle.target_id} == {id_a, id_b}:
+                return principle
+        return None
+
+    def has_principle(self, id_a: str, id_b: str) -> bool:
+        return self.principle_for(id_a, id_b) is not None
 
     def producers_of(self, quantity: str) -> list[Mechanism]:
         """Active mechanisms whose laws produce ``quantity``."""
@@ -387,6 +796,143 @@ class MechanismNetwork:
         result.mechanism = self.get(mechanism_id)
         return result
 
+    def compress_for_understanding(
+        self,
+        mechanism_id: str,
+        design: list[dict[str, float]] | None = None,
+        rtol: float = 1e-2,
+        atol: float = 1e-9,
+        invalidate_dependents: bool = True,
+    ) -> UnderstandingCompressionResult:
+        """Compress a mechanism while preserving its explanatory structure.
+
+        Three conservative steps run in order: remove neutral parameters,
+        remove validity conditions implied by another condition, and remove
+        entities that no law, edge, relation, condition or unit map uses.
+        Every step must validate, reduce complexity and reproduce the
+        predictions on the design grid; causal edges are never removed.
+        """
+        if rtol < 0.0 or atol < 0.0:
+            raise ValueError("rtol and atol must be non-negative")
+        from .compression import compress_mechanism, design_points, prediction_error
+
+        target = self.get(mechanism_id)
+        if target.status != "active":
+            raise ValueError("only active mechanisms can be compressed")
+        points = design_points(target) if design is None else list(design)
+        result = UnderstandingCompressionResult(
+            original=target, mechanism=target, accepted=False)
+        if not points:
+            result.notes.append(
+                "no design point could be derived from the validity conditions; "
+                "compression was not attempted")
+            return result
+
+        current = target
+        parameter_compression = compress_mechanism(current, points, rtol, atol)
+        if parameter_compression.accepted:
+            current = parameter_compression.mechanism
+            result.removed_parameters.extend(
+                parameter_compression.removed_parameters)
+            result.steps.append({
+                "step": "remove_neutral_parameters",
+                "removed": list(parameter_compression.removed_parameters),
+                "complexity": current.complexity(),
+            })
+            result.max_relative_error = parameter_compression.max_relative_error
+            result.design_points = parameter_compression.design_points
+        else:
+            result.notes.extend(parameter_compression.notes)
+
+        redundant = redundant_condition_indices(current.validity_conditions)
+        if redundant:
+            removed_conditions = [current.validity_conditions[index]
+                                  for index in redundant]
+            candidate = dataclass_replace(
+                current,
+                validity_conditions=[condition
+                                     for index, condition
+                                     in enumerate(current.validity_conditions)
+                                     if index not in redundant],
+                description=_mark_compressed(current.description),
+            )
+            error, checked = prediction_error(current, candidate, points, rtol, atol)
+            problems = candidate.validate()
+            if problems:
+                result.notes.append(
+                    f"redundant-condition removal rejected: {problems}")
+            elif candidate.complexity() >= current.complexity():
+                result.notes.append(
+                    "redundant-condition removal did not reduce complexity")
+            elif error is None:
+                result.notes.append(
+                    "redundant-condition removal had no valid design point")
+            elif error > rtol:
+                result.notes.append(
+                    f"redundant-condition removal changed predictions "
+                    f"(error {error:.3g} > {rtol:g})")
+            else:
+                result.removed_conditions.extend(
+                    condition.description for condition in removed_conditions)
+                result.steps.append({
+                    "step": "remove_redundant_conditions",
+                    "removed": [condition.description
+                                for condition in removed_conditions],
+                    "complexity": candidate.complexity(),
+                })
+                result.max_relative_error = max(
+                    result.max_relative_error or 0.0, error)
+                result.design_points = max(result.design_points, checked)
+                current = candidate
+
+        unused = unused_entity_names(current)
+        if unused:
+            candidate = dataclass_replace(
+                current,
+                entities=[entity for entity in current.entities
+                          if entity.name not in unused],
+                description=_mark_compressed(current.description),
+            )
+            error, checked = prediction_error(current, candidate, points, rtol, atol)
+            problems = candidate.validate()
+            if problems:
+                result.notes.append(f"unused-entity removal rejected: {problems}")
+            elif candidate.complexity() >= current.complexity():
+                result.notes.append(
+                    "unused-entity removal did not reduce complexity")
+            elif error is None:
+                result.notes.append(
+                    "unused-entity removal had no valid design point")
+            elif error > rtol:
+                result.notes.append(
+                    f"unused-entity removal changed predictions "
+                    f"(error {error:.3g} > {rtol:g})")
+            else:
+                result.removed_entities.extend(unused)
+                result.steps.append({
+                    "step": "remove_unused_entities",
+                    "removed": list(unused),
+                    "complexity": candidate.complexity(),
+                })
+                result.max_relative_error = max(
+                    result.max_relative_error or 0.0, error)
+                result.design_points = max(result.design_points, checked)
+                current = candidate
+
+        if not result.steps:
+            result.notes.append(
+                "no compression step preserved predictions and explanatory "
+                "structure")
+            return result
+        result.accepted = True
+        result.mechanism = current
+        reason = "understanding compression: " + ", ".join(
+            str(step["step"]) for step in result.steps)
+        self.replace(mechanism_id, current, reason=reason,
+                     invalidate_dependents=invalidate_dependents)
+        result.mechanism = self.get(mechanism_id)
+        return result
+
     def abstract(self, mechanism_id: str, inputs: list[str], outputs: list[str],
                  new_id: str | None = None,
                  new_name: str | None = None) -> Mechanism:
@@ -488,6 +1034,8 @@ class MechanismNetwork:
                 f"internal variables abstracted from {source.id}"],
             counter_evidence=list(source.counter_evidence),
             unit_map=unit_map,
+            abstraction_level=source.abstraction_level + 1,
+            derived_from=[source.id],
             residual_sd=source.residual_sd,
         )
         self.add(abstracted)
@@ -538,14 +1086,34 @@ class MechanismNetwork:
         dimensions_a = dimension_signatures(a)
         dimensions_b = dimension_signatures(b)
         common_dimensions = dimensions_a & dimensions_b
+        qualitative_a = qualitative_behaviors(a)
+        qualitative_b = qualitative_behaviors(b)
+        qualitative_measured = bool(qualitative_a) and bool(qualitative_b)
+        common_qualitative = (qualitative_a & qualitative_b
+                              if qualitative_measured else set())
+        if qualitative_measured:
+            union_qualitative = qualitative_a | qualitative_b
+            qualitative_score = (len(common_qualitative) / len(union_qualitative)
+                                 if union_qualitative else 0.0)
+        else:
+            qualitative_score = 0.0
         if dimensions_a and dimensions_b:
             union_dimensions = dimensions_a | dimensions_b
             dimension_score = len(common_dimensions) / len(union_dimensions)
-            score = (0.30 * form_score + 0.20 * motif_score
-                     + 0.30 * shape_score + 0.20 * dimension_score)
+            if qualitative_measured:
+                score = (0.25 * form_score + 0.15 * motif_score
+                         + 0.25 * shape_score + 0.15 * dimension_score
+                         + 0.20 * qualitative_score)
+            else:
+                score = (0.30 * form_score + 0.20 * motif_score
+                         + 0.30 * shape_score + 0.20 * dimension_score)
         else:
             dimension_score = 0.0
-            score = 0.35 * form_score + 0.25 * motif_score + 0.40 * shape_score
+            if qualitative_measured:
+                score = (0.30 * form_score + 0.20 * motif_score
+                         + 0.30 * shape_score + 0.20 * qualitative_score)
+            else:
+                score = 0.35 * form_score + 0.25 * motif_score + 0.40 * shape_score
         parts = []
         if common_forms:
             parts.append(f"shared law forms: {sorted(common_forms)}")
@@ -555,9 +1123,23 @@ class MechanismNetwork:
             parts.append(f"shared expression shapes: {sorted(common_shapes)}")
         if common_dimensions:
             parts.append(f"shared dimensionless signatures: {sorted(common_dimensions)}")
+        if common_qualitative:
+            parts.append(f"shared qualitative behaviours: {sorted(common_qualitative)}")
+        if qualitative_measured and not common_qualitative:
+            parts.append("qualitative behaviour was measured but does not agree")
+        if not qualitative_measured:
+            parts.append("qualitative behaviour unmeasured (missing validity conditions)")
         explanation = "; ".join(parts) if parts else "no shared structure above threshold"
-        return SharedStructure(common_forms, common_motifs, common_shapes,
-                               common_dimensions, float(score), explanation)
+        return SharedStructure(
+            common_law_forms=common_forms,
+            common_motif_kinds=common_motifs,
+            common_expression_shapes=common_shapes,
+            common_dimensionless_signatures=common_dimensions,
+            common_qualitative_behaviors=common_qualitative,
+            qualitative_measured=qualitative_measured,
+            score=float(score),
+            explanation=explanation,
+        )
 
     def cross_domain_links(self, threshold: float = 0.5) -> list[tuple[str, str, SharedStructure]]:
         """All mechanism pairs from different domains sharing structure."""

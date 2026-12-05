@@ -43,3 +43,11 @@ def test_verbose_journal_rejects_negative_cycle():
         pass
     else:
         raise AssertionError("negative cycle must be rejected")
+
+
+def test_verbose_journal_caps_in_memory_records():
+    journal = VerboseJournal(stream=StringIO(), max_records=2)
+    journal.record("a", "one", None, "first")
+    journal.record("b", "two", None, "second")
+    journal.record("c", "three", None, "third")
+    assert [record.phase for record in journal.records] == ["b", "c"]

@@ -1,6 +1,8 @@
 import pytest
 
-from nia.core import Entity, Law, Mechanism, Prediction, ValidityCondition
+from nia.core import (
+    Entity, Law, Mechanism, MechanismNetwork, Prediction, ValidityCondition,
+)
 from nia.expression import Binary, Param, Var
 from nia.uncertainty import Gaussian
 
@@ -94,3 +96,117 @@ def test_cyclic_laws_raise():
     m = Mechanism(id="c", name="c", domain="t", entities=[Entity("y")], laws=[law1])
     with pytest.raises(ValueError):
         m.predict({"x": 1.0})
+
+
+def test_abstraction_metadata_round_trip_and_validation():
+    m = Mechanism(id="macro", name="macro", domain="d", abstraction_level=2,
+                  derived_from=["micro"])
+    assert m.validate() == []
+    restored = Mechanism.from_dict(m.to_dict())
+    assert restored.abstraction_level == 2
+    assert restored.derived_from == ["micro"]
+    assert Mechanism(id="bad", name="bad", domain="d",
+                     derived_from=["micro"]).validate()
+    assert Mechanism(id="bad", name="bad", domain="d",
+                     derived_from=["bad"], abstraction_level=1).validate()
+    assert Mechanism(id="bad", name="bad", domain="d",
+                     derived_from=["a", "a"],
+                     abstraction_level=1).validate()
+
+
+def _linear(mid: str, coefficient: float, level: int = 0,
+            derived_from: list[str] | None = None) -> Mechanism:
+    law = Law("law", ["x"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([coefficient], [[0.01]])})
+    return Mechanism(
+        id=mid, name=mid, domain="d",
+        entities=[Entity("x"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)],
+        abstraction_level=level, derived_from=list(derived_from or []))
+
+
+def test_explain_from_deeper_principles_requires_real_agreement():
+    network = MechanismNetwork()
+    micro = _linear("micro", 2.0, level=0)
+    macro = _linear("macro", 2.0, level=1, derived_from=["micro"])
+    network.add(micro)
+    network.add(macro)
+    explanation = network.explain_from_deeper_principles("macro", {"x": 3.0})
+    assert explanation.agreed
+    assert explanation.source_ids == ["micro"]
+    assert explanation.values["y"] == pytest.approx(6.0)
+
+    disagreeing = _linear("macro_bad", 3.0, level=1)
+    network.add(disagreeing)
+    result = network.explain_from_deeper_principles("macro_bad", {"x": 3.0})
+    assert not result.agreed
+    assert result.source_ids == ["micro"]
+    assert result.agreement > 0.1
+
+    shallow = _linear("shallow", 2.0, level=0)
+    network.add(shallow)
+    none = network.explain_from_deeper_principles("shallow", {"x": 3.0})
+    assert not none.agreed
+    assert "no active mechanism below" in none.reason
+
+
+def test_generate_and_evaluate_falsifying_conditions():
+    law = Law("law", ["x", "z"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([1.0], [[0.25]])})
+    m = Mechanism(
+        id="probe", name="probe", domain="d",
+        entities=[Entity("x"), Entity("z"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y"), ("z", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0),
+                             ValidityCondition.in_range("z", 0.0, 10.0)])
+    plan = m.generate_falsifying_conditions()
+    kinds = {condition.kind for condition in plan.conditions}
+    assert {"boundary", "outside_validity", "parameter_instability",
+            "inactive_causal_edge"} <= kinds
+    outcomes = plan.evaluate(m)
+    assert not any(outcome.falsified for outcome in outcomes
+                   if outcome.condition.kind in {"boundary", "outside_validity"})
+    unstable = [outcome for outcome in outcomes
+                if outcome.condition.kind == "parameter_instability"]
+    assert unstable and any(outcome.falsified for outcome in unstable)
+    inert = [outcome for outcome in outcomes
+             if outcome.condition.kind == "inactive_causal_edge"
+             and outcome.condition.source == "z"]
+    assert inert and inert[0].falsified
+    active = [outcome for outcome in outcomes
+              if outcome.condition.kind == "inactive_causal_edge"
+              and outcome.condition.source == "x"]
+    assert active and not active[0].falsified
+    assert plan.to_dict()["conditions"]
+
+
+def test_falsifying_conditions_report_missing_validity_instead_of_guessing():
+    m = _linear("no_box", 2.0)
+    m.validity_conditions.clear()
+    plan = m.generate_falsifying_conditions()
+    assert any("no range or positive validity condition" in note
+               for note in plan.notes)
+
+
+def test_context_validity_probe_is_generated_and_enforced():
+    law = Law("law", ["x"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([2.0], [[0.01]])})
+    mechanism = Mechanism(
+        id="context", name="context", domain="d",
+        entities=[Entity("x"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y")],
+        validity_conditions=[
+            ValidityCondition.in_range("x", 0.0, 10.0),
+            ValidityCondition("context_equals", "laminar regime",
+                              context_key="regime",
+                              context_value="laminar")])
+    plan = mechanism.generate_falsifying_conditions(context={"regime": "laminar"})
+    probes = [condition for condition in plan.conditions
+              if condition.kind == "outside_validity"
+              and condition.context.get("regime") == "laminar__outside"]
+    assert probes
+    assert not probes[0].evaluate(mechanism).falsified
