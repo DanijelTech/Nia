@@ -352,7 +352,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 465 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 468 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -868,7 +868,10 @@ resource-triggered at 80% of the disk/RAM budget.  The agenda includes
 `compress_for_understanding`, `cross_level_consistency` and
 `evolve_mechanisms`; the executor installs a compressed revision, records a
 level audit, or runs a bounded evolution and installs the improved mechanism
-only when it beats the seed.  `nia --status` is read-only; `nia --explain`
+only when it beats the seed.  Each cycle also runs one aggressive
+falsification of the best-supported mechanism unless the scheduler already
+did so.  Evolution decisions record whether a genome was selected and why it
+was rejected.  `nia --status` is read-only; `nia --explain`
 derives a quantity from deeper principles or reports why no agreeing principle
 exists.
 

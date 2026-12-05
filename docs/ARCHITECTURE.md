@@ -818,6 +818,9 @@ The agenda now includes `compress_for_understanding`,
 `cross_level_consistency` and `evolve_mechanisms`; the executor installs a
 compressed revision, records a level-consistency audit, or runs a bounded
 evolution and installs the improved mechanism only when it beats the seed.
+Every cycle also runs one aggressive falsification of the best-supported
+mechanism unless the scheduler already did so; the evolution lineage records
+whether each genome was selected and the formal reason for rejection.
 NIA* default weights are understanding-dominant: prediction 0.4, causal 1.8,
 transfer 1.5, intervention 1.8, inconsistency 1.8, explanatory depth 1.5, with
 a 0.6 prediction discount.  The baseline was regenerated after this change.

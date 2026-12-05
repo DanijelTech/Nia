@@ -91,6 +91,7 @@ class ContinuousResearcher:
         working_capacity: int | None = None,
         observation: Callable[[], "ObservationBatch"] | None = None,
         observe_every_cycles: int = 0,
+        aggressive_falsification: Callable[[], dict[str, Any] | None] | None = None,
     ) -> None:
         if forget_every_cycles < 0:
             raise ValueError("forget_every_cycles must be non-negative")
@@ -109,6 +110,8 @@ class ContinuousResearcher:
         self.working_capacity = working_capacity
         self.observation = observation
         self.observe_every_cycles = observe_every_cycles
+        self._aggressive_falsification = aggressive_falsification
+        self._cycle_had_falsification = False
         self._cycles_since_observation = 0
         self._observation_findings = 0
         self._cycles_since_forget = 0
@@ -224,6 +227,7 @@ class ContinuousResearcher:
                 **payload)
         elif event == "cycle_start":
             self._cycle = int(payload["cycle"])
+            self._cycle_had_falsification = False
             self.verbose.start_cycle(self._cycle)
             self.verbose.record(
                 "cycle", "start", None,
@@ -244,6 +248,8 @@ class ContinuousResearcher:
             self._log_cycle_plan()
             self._audit_hierarchy()
         elif event == "step":
+            if payload.get("kind") == "falsify_aggressively":
+                self._cycle_had_falsification = True
             self.verbose.step(payload)
             self._log_step_metacognition(payload)
             self._log_step_hypotheses(payload)
@@ -258,6 +264,7 @@ class ContinuousResearcher:
                 **payload)
             self._maybe_forget()
             self._maybe_observe()
+            self._maybe_aggressive_falsification()
             self._log_next_question()
         elif event == "cycle_error":
             self.verbose.record(
@@ -400,6 +407,34 @@ class ContinuousResearcher:
             self.verbose.record(
                 "question", "observation", question.target,
                 question.rationale, question=question.to_dict())
+
+    def _maybe_aggressive_falsification(self) -> None:
+        if self._aggressive_falsification is None:
+            return
+        if self._cycle_had_falsification:
+            self.verbose.record(
+                "falsification", "aggressive_skipped", None,
+                "aggressive falsification already ran in this cycle")
+            return
+        try:
+            payload = self._aggressive_falsification()
+        except Exception as exc:
+            self.verbose.record(
+                "falsification", "aggressive_error", None,
+                f"aggressive falsification failed: {exc}", error=str(exc))
+            return
+        if payload is None:
+            self.verbose.record(
+                "falsification", "aggressive_none", None,
+                "no mechanism was eligible for aggressive falsification")
+            return
+        target = payload.get("question", {}).get("target")
+        status = payload.get("status", "?")
+        self.verbose.record(
+            "falsification", "aggressive", target,
+            f"aggressive falsification {status}: {payload.get('summary', '')}",
+            outcome=payload)
+        self._log_network_changes()
 
     def _log_next_question(self) -> None:
         agenda = getattr(self.scheduler, "agenda", None)

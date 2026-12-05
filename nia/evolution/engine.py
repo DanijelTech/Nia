@@ -78,6 +78,7 @@ class EvolutionReport:
     evaluations: int = 0
     stopped_because: str = "max_generations"
     config: dict[str, Any] = field(default_factory=dict)
+    decisions: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -95,6 +96,7 @@ class EvolutionReport:
             "evaluations": self.evaluations,
             "stopped_because": self.stopped_because,
             "config": dict(self.config),
+            "decisions": list(self.decisions),
         }
 
 
@@ -233,6 +235,25 @@ class EvolutionEngine:
             candidates.append(population_best)
         best = (min(candidates, key=lambda item: item[1].terms.total)
                 if candidates else None)
+        selected_ids = {genome.genome_id for genome, _ in population}
+        selected_ids.update(
+            entry.genome.genome_id for entry in self.archive.entries())
+        decisions = []
+        for record in self.lineage.records:
+            selected = record.genome_id in selected_ids
+            decisions.append({
+                "genome_id": record.genome_id,
+                "parents": list(record.parents),
+                "origin": record.origin,
+                "generation": record.generation,
+                "total": record.total,
+                "passed_falsification": record.passed_falsification,
+                "selected": selected,
+                "reason": ("selected for the final population or archive"
+                           if selected else
+                           "not selected: higher total or replaced by a "
+                           "better structure"),
+            })
         return EvolutionReport(
             best=best[0] if best else None,
             best_evaluation=best[1] if best else None,
@@ -243,4 +264,5 @@ class EvolutionEngine:
             evaluations=self._evaluations,
             stopped_because=reason,
             config=self.config.to_dict(),
+            decisions=decisions,
         )

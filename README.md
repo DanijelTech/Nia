@@ -691,10 +691,14 @@ Faza 15 zapira preostale vrzeli v neprekinjenem toku:
   **spremembe mreže** (registracija, revizija, status, kompleksnost).
 - Vsak cikel zažene **hierarhični audit** (`build_hierarchy`,
   `detect_inconsistencies_across_levels`) in zabeleži rezultat.
+- Vsak cikel izvede **agresivno falsifikacijo** najbolje podprtega
+  mehanizma; če jo je scheduler že izvedel, jo zabeleži kot preskočeno.
 - `summarize_and_forget()` se sproži redno **in ob resource pritisku**
   (disk/RAM ≥ 80 % proračuna), ne šele ob napaki.
 - Agenda dobi `compress_for_understanding`, `cross_level_consistency` in
   `evolve_mechanisms`; evolucija je tako del cikla, ne le ločen benchmark.
+  Evolucijski rodovnik in arhiv zabeležita tudi **odločitve**: kateri genom
+  je bil izbran in zakaj je bil drug zavrnjen.
 - NIA* uteži so še bolj nagnjene k vzročnosti, intervencijam, prenosu,
   konsistenci in razlagalni globini; baseline je regeneriran.
 
@@ -910,7 +914,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 465 testov, vključno s Hypothesis
+python -m pytest -q                  # 468 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

@@ -56,6 +56,8 @@ Fixed / Security / Verification"; različice so označene z datumom.
   `--max-log-records`, `--status` in `--explain`; agenda dobi
   `compress_for_understanding`, `cross_level_consistency` in
   `evolve_mechanisms`; NIA* utezi so povečane in baseline regeneriran.
+- Vsak continuous cikel izvede agresivno falsifikacijo najbolje podprtega
+  mehanizma; evolucijski rodovnik zabeleži izbiro/zavrnitev z razlogom.
 
 ### Fixed
 

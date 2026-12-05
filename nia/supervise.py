@@ -45,6 +45,7 @@ from .research import (
     DenyExternalActions, FileStopSwitch, ResearchJournal, ResearchScheduler,
     load_network_from_memory,
 )
+from .research.agenda import ResearchQuestion
 from .research.continuous import ContinuousResearcher
 from .research.remote import RemoteSourceResolver
 
@@ -436,6 +437,25 @@ def main(argv: list[str] | None = None) -> int:
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, _handle_signal)
 
+    def aggressive_falsification() -> dict[str, Any] | None:
+        active = [mechanism for mechanism in network.active()
+                  if mechanism.predictions]
+        if not active:
+            return None
+        mechanism = max(active, key=lambda item: (
+            len(item.evidence_ids), len(item.predictions), item.id))
+        question = ResearchQuestion(
+            "falsify_aggressively", mechanism.id, 0.9,
+            "per-cycle aggressive falsification of the best-supported mechanism",
+            {})
+        adapter = scheduler.executor.adapter_for(question)
+        if adapter is None:
+            return {"status": "blocked",
+                    "summary": "no observation adapter is available",
+                    "question": question.to_dict()}
+        scheduler.executor.adapter = adapter
+        return scheduler.executor.execute(question).to_dict()
+
     stop_file = FileStopSwitch(args.stop_file)
     if args.max_log_records < 1:
         logger.error("--max-log-records must be positive")
@@ -460,6 +480,7 @@ def main(argv: list[str] | None = None) -> int:
         working_capacity=args.working_capacity,
         observation=observe if args.observe_every > 0 else None,
         observe_every_cycles=args.observe_every,
+        aggressive_falsification=aggressive_falsification,
     )
     logger.info("run duration: %.1f seconds", duration_seconds)
     report = researcher.run()

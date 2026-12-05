@@ -247,3 +247,14 @@ def test_evaluation_rewards_explanatory_structure_over_prediction_only():
         direct_eval.terms.prediction, rel=1e-6)
     assert composite_eval.terms.explanatory_depth > direct_eval.terms.explanatory_depth
     assert composite_eval.terms.total < direct_eval.terms.total
+
+
+def test_engine_records_selection_and_rejection_decisions():
+    data, square, sine = _world()
+    engine, _ = _engine(data, _seeds(square, sine))
+    report = engine.run()
+    assert report.decisions
+    assert any(decision["selected"] for decision in report.decisions)
+    assert any(not decision["selected"] for decision in report.decisions)
+    assert all(decision["reason"] for decision in report.decisions)
+    assert report.to_dict()["decisions"]

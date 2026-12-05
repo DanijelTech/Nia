@@ -221,3 +221,48 @@ def test_verbose_journal_is_bounded():
     for index in range(5):
         journal.record("test", "record", None, str(index))
     assert len(journal.records) == 2
+
+
+def test_continuous_runs_aggressive_falsification_each_cycle():
+    stream = StringIO()
+    verbose = VerboseJournal(stream=stream)
+    scheduler = FakeScheduler([_result()])
+    calls = []
+
+    def aggressive():
+        calls.append(1)
+        return {"status": "refuted", "summary": "found a counterexample",
+                "question": {"target": "m"}}
+
+    journal = ResearchJournal(":memory:")
+    researcher = ContinuousResearcher(
+        scheduler, journal, verbose, max_cycles=1,
+        cycle_seconds=0.0, idle_seconds=0.0,
+        aggressive_falsification=aggressive)
+    researcher.run()
+    assert calls == [1]
+    assert "falsification/aggressive" in stream.getvalue()
+    journal.close()
+
+
+def test_continuous_skips_duplicate_aggressive_falsification():
+    stream = StringIO()
+    verbose = VerboseJournal(stream=stream)
+    result = SchedulerResult(
+        steps=[{"kind": "falsify_aggressively", "target": "toy",
+                "status": "refuted", "summary": "already tested",
+                "approved": True}],
+        stopped_because="max_steps", completed=0, blocked=0,
+        needs_review=0, cancelled=0, recovered=0, duration_seconds=0.0,
+        audit_events=1, queued_remaining=0)
+    scheduler = FakeScheduler([result])
+    calls = []
+    journal = ResearchJournal(":memory:")
+    researcher = ContinuousResearcher(
+        scheduler, journal, verbose, max_cycles=1,
+        cycle_seconds=0.0, idle_seconds=0.0,
+        aggressive_falsification=lambda: calls.append(1) or {})
+    researcher.run()
+    assert calls == []
+    assert "aggressive_skipped" in stream.getvalue()
+    journal.close()
