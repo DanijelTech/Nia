@@ -24,7 +24,7 @@
         "--check",
         "--check-performance"
       ],
-      "duration_seconds": 36.71678525999596,
+      "duration_seconds": 37.118322508002166,
       "name": "baseline",
       "passed": true,
       "returncode": 0,
@@ -39,7 +39,7 @@
         "--output",
         "/tmp/nia_release_nia_bench.json"
       ],
-      "duration_seconds": 4.165073165990179,
+      "duration_seconds": 4.209604208008386,
       "name": "nia_bench",
       "passed": true,
       "returncode": 0,
@@ -54,7 +54,7 @@
         "--output",
         "/tmp/nia_release_law_bench.json"
       ],
-      "duration_seconds": 1.8387946379953064,
+      "duration_seconds": 1.8250536090054084,
       "name": "law_bench",
       "passed": true,
       "returncode": 0,
@@ -69,7 +69,7 @@
         "--output",
         "/tmp/nia_release_causal_bench.json"
       ],
-      "duration_seconds": 0.8385269949940266,
+      "duration_seconds": 0.8186807459860574,
       "name": "causal_bench",
       "passed": true,
       "returncode": 0,
@@ -83,7 +83,7 @@
         "benchmarks.reproduce",
         "--check"
       ],
-      "duration_seconds": 44.30079824499262,
+      "duration_seconds": 43.07325081599993,
       "name": "reproducibility",
       "passed": true,
       "returncode": 0,
@@ -97,12 +97,12 @@
         "pytest",
         "-q"
       ],
-      "duration_seconds": 64.80448354200053,
+      "duration_seconds": 65.69316942899604,
       "name": "pytest",
       "passed": true,
       "returncode": 0,
       "stderr_tail": "",
-      "stdout_tail": "........................................................................ [ 15%]\n........................................................................ [ 31%]\n........................................................................ [ 47%]\n........................................................................ [ 63%]\n........................................................................ [ 79%]\n........................................................................ [ 95%]\n.....................                                                    [100%]\n"
+      "stdout_tail": "........................................................................ [ 15%]\n........................................................................ [ 30%]\n........................................................................ [ 46%]\n........................................................................ [ 61%]\n........................................................................ [ 77%]\n........................................................................ [ 92%]\n.................................                                        [100%]\n"
     },
     {
       "command": [
@@ -113,7 +113,7 @@
         "tests",
         "benchmarks"
       ],
-      "duration_seconds": 0.9097354629921028,
+      "duration_seconds": 0.8972764350037323,
       "name": "pyflakes",
       "passed": true,
       "returncode": 0,
@@ -128,7 +128,7 @@
         "nia",
         "benchmarks"
       ],
-      "duration_seconds": 0.24587612600589637,
+      "duration_seconds": 0.24007648600672837,
       "name": "mypy",
       "passed": true,
       "returncode": 0,
@@ -136,7 +136,7 @@
       "stdout_tail": "Success: no issues found in 121 source files\n"
     }
   ],
-  "generated_at": "2026-12-05T19:12:06.347495+00:00",
+  "generated_at": "2026-12-05T19:38:36.321351+00:00",
   "passed": true,
   "platform": "Linux-6.8.0-1055-gke-x86_64-with-glibc2.41",
   "python": "3.13.15",

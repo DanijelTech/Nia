@@ -1,10 +1,10 @@
 {
   "artefacts": {
     "baseline": {
-      "functional_digest": "9d7e936b71039a9df1d208c12cbe91197762a7eb6a7343a418594722e9c88c19",
+      "functional_digest": "2123115bff9a5901477ac7abe62b11365a169a8acef323e806fb93b0e8effd64",
       "module": "benchmarks.run",
       "problems": [],
-      "reference_digest": "9d7e936b71039a9df1d208c12cbe91197762a7eb6a7343a418594722e9c88c19"
+      "reference_digest": "2123115bff9a5901477ac7abe62b11365a169a8acef323e806fb93b0e8effd64"
     },
     "causal_bench": {
       "command": [
@@ -47,7 +47,7 @@
         "/tmp/nia_reproduce_nia_bench.json"
       ],
       "committed_digest": "bb1288aca78419b427d7f3446b2238f2851206737c4131e380e66b5a049e7ded",
-      "functional_digest": "c16e1b1dcce265a775adba8a6700a14221907d339d2622728ad742e04037313d",
+      "functional_digest": "bb1288aca78419b427d7f3446b2238f2851206737c4131e380e66b5a049e7ded",
       "module": "benchmarks.nia_bench",
       "output": "/tmp/nia_reproduce_nia_bench.json",
       "returncode": 0,
@@ -56,7 +56,7 @@
     }
   },
   "environment": {
-    "git_commit": "e07577976aa801c7a413c0e57ab0dfe44dec6c95",
+    "git_commit": "3fa723b51ec5876fbe7d763591a8ce0f4cde0d05",
     "machine": "x86_64",
     "nia": "1.0.0",
     "numpy": "2.5.5",

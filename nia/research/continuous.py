@@ -126,6 +126,7 @@ class ContinuousResearcher:
         self._last_understanding: dict[str, Any] = {}
         self._records = 0
         self._cycle = 0
+        self._network_snapshot = self._snapshot_network()
 
         def stop() -> bool:
             if stop_requested is not None and stop_requested():
@@ -145,6 +146,75 @@ class ContinuousResearcher:
             max_steps_per_cycle=max_steps_per_cycle,
             max_seconds_per_cycle=max_seconds_per_cycle,
             observer=self._observe)
+
+    def _snapshot_network(self) -> dict[str, tuple[int, str, int, str]]:
+        network = getattr(self.scheduler, "network", None)
+        if network is None:
+            return {}
+        return {
+            mechanism.id: (mechanism.revision, mechanism.status,
+                           mechanism.complexity(), mechanism.description)
+            for mechanism in network.all()
+        }
+
+    def _log_network_changes(self) -> None:
+        current = self._snapshot_network()
+        before = self._network_snapshot
+        for mechanism_id in sorted(set(before) | set(current)):
+            if mechanism_id not in before:
+                self.verbose.network_update(
+                    mechanism_id, "registered",
+                    f"revision {current[mechanism_id][0]}")
+            elif mechanism_id not in current:
+                self.verbose.network_update(
+                    mechanism_id, "removed", "no longer in the network")
+            else:
+                old = before[mechanism_id]
+                new = current[mechanism_id]
+                if old[0] != new[0]:
+                    self.verbose.network_update(
+                        mechanism_id, "revision",
+                        f"{old[0]} -> {new[0]}")
+                if old[1] != new[1]:
+                    self.verbose.network_update(
+                        mechanism_id, "status", f"{old[1]} -> {new[1]}")
+                if old[2] != new[2]:
+                    self.verbose.network_update(
+                        mechanism_id, "complexity",
+                        f"{old[2]} -> {new[2]}")
+        self._network_snapshot = current
+
+    def _log_cycle_plan(self) -> None:
+        agenda = getattr(self.scheduler, "agenda", None)
+        if agenda is None:
+            return
+        question = agenda.next_question()
+        if question is None:
+            self.verbose.record(
+                "question", "cycle_plan", None,
+                "no research question remains in the current agenda")
+            return
+        self.verbose.question(question)
+
+    def _audit_hierarchy(self) -> None:
+        network = getattr(self.scheduler, "network", None)
+        if network is None:
+            return
+        try:
+            hierarchy = network.build_hierarchy()
+            consistency = network.detect_inconsistencies_across_levels()
+        except Exception as exc:
+            self.verbose.record(
+                "hierarchy", "error", None,
+                f"hierarchy audit failed: {exc}", error=str(exc))
+            return
+        self.verbose.record(
+            "hierarchy", "audit", None,
+            f"levels={len(hierarchy.levels)} roots={len(hierarchy.roots)} "
+            f"leaves={len(hierarchy.leaves)} "
+            f"consistent={consistency.is_consistent}",
+            hierarchy=hierarchy.to_dict(),
+            consistency=consistency.to_dict())
 
     def _observe(self, event: str, payload: dict[str, Any]) -> None:
         self._records += 1
@@ -171,10 +241,13 @@ class ContinuousResearcher:
                     "metacognition", "gap", None,
                     f"{len(gaps)} known gap(s) before this cycle",
                     gaps=list(gaps))
+            self._log_cycle_plan()
+            self._audit_hierarchy()
         elif event == "step":
             self.verbose.step(payload)
             self._log_step_metacognition(payload)
             self._log_step_hypotheses(payload)
+            self._log_network_changes()
         elif event == "understanding":
             self._last_understanding = dict(payload)
             self.verbose.understanding(payload)
@@ -245,16 +318,35 @@ class ContinuousResearcher:
                         str(outcome_entry.get("detail", "")),
                         outcome=outcome_entry)
 
+    def _forgetting_pressure(self, memory: MemoryStore) -> str:
+        if self.governor is None:
+            return ""
+        size = memory.disk_bytes()
+        budget = self.governor.budget
+        if size >= 0.8 * budget.disk_bytes:
+            return f"disk {size}/{budget.disk_bytes} bytes"
+        usage = self.governor.usage()
+        if usage["ram_bytes"] >= 0.8 * budget.ram_bytes:
+            return f"ram {usage['ram_bytes']}/{budget.ram_bytes} bytes"
+        return ""
+
     def _maybe_forget(self) -> None:
-        if self.forget_every_cycles == 0:
-            return
-        self._cycles_since_forget += 1
-        if self._cycles_since_forget < self.forget_every_cycles:
-            return
-        self._cycles_since_forget = 0
         memory = getattr(self.scheduler, "memory", None)
         if not isinstance(memory, MemoryStore):
             return
+        pressure = self._forgetting_pressure(memory)
+        if pressure:
+            self.verbose.record(
+                "memory", "pressure", None,
+                f"forgetting triggered by resource pressure: {pressure}",
+                pressure=pressure)
+        elif self.forget_every_cycles == 0:
+            return
+        else:
+            self._cycles_since_forget += 1
+            if self._cycles_since_forget < self.forget_every_cycles:
+                return
+        self._cycles_since_forget = 0
         try:
             if self.working_capacity is not None:
                 memory.enforce_working_capacity(self.working_capacity)

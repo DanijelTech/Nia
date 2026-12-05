@@ -24,7 +24,7 @@ from .memory import MemoryStore
 from .research import (
     AutonomousResearcher, DenyExternalActions, FileStopSwitch, ResearchJournal,
     ResearchLoop, ResearchResult, ResearchScheduler, SchedulerResult,
-    SessionResult,
+    SessionResult, load_network_from_memory,
 )
 
 
@@ -173,11 +173,88 @@ def _human_dataset_report(result: DataResearchResult) -> str:
     return "\n".join(lines)
 
 
+def _explain_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="nia --explain",
+        description="Explain a quantity from deeper principles or its law.")
+    parser.add_argument("quantity")
+    parser.add_argument("--memory", type=Path, default=Path("nia_memory.sqlite"))
+    parser.add_argument("--at", action="append", default=[], metavar="KEY=VALUE",
+                        help="input assignment (repeatable)")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    if not args.memory.exists():
+        print(f"memory not found: {args.memory}")
+        return 1
+    memory = MemoryStore(args.memory)
+    network = load_network_from_memory(memory)
+    producers = [mechanism for mechanism in network.active()
+                 if args.quantity in mechanism.algebraic_outputs()]
+    if not producers:
+        print(f"no active mechanism produces {args.quantity!r}")
+        return 1
+    point: dict[str, float] = {}
+    for assignment in args.at:
+        if "=" not in assignment:
+            print(f"invalid --at assignment {assignment!r}; expected KEY=VALUE")
+            return 2
+        key, value = assignment.split("=", 1)
+        point[key.strip()] = float(value)
+    payload: dict[str, Any] = {"quantity": args.quantity, "explanations": []}
+    for mechanism in producers:
+        inputs = dict(point)
+        if not inputs:
+            from .core.compression import design_points
+            points = design_points(mechanism)
+            inputs = points[0] if points else {}
+        deeper = [candidate for candidate in network.active()
+                  if candidate.id != mechanism.id]
+        explanation = mechanism.explain_from_deeper_principles(deeper, inputs)
+        laws = [
+            {"law": law.name, "form": law.form,
+             "expressions": {output: str(expression)
+                             for output, expression in law.expressions.items()}}
+            for law in mechanism.laws if args.quantity in law.outputs
+        ]
+        payload["explanations"].append({
+            "mechanism_id": mechanism.id,
+            "name": mechanism.name,
+            "abstraction_level": mechanism.abstraction_level,
+            "derived_from": list(mechanism.derived_from),
+            "inputs": inputs,
+            "laws": laws,
+            "deeper": explanation.to_dict(),
+        })
+    if args.json:
+        print(json.dumps(payload, indent=2, default=_json_default))
+        return 0
+    for entry in payload["explanations"]:
+        print(f"{entry['mechanism_id']} [{entry['name']}] "
+              f"level={entry['abstraction_level']} "
+              f"derived_from={entry['derived_from']}")
+        for law in entry["laws"]:
+            for output, expression in law["expressions"].items():
+                print(f"  {output} = {expression}")
+        deeper = entry["deeper"]
+        if deeper["agreed"]:
+            print(f"  deeper explanation: {deeper['source_ids']} "
+                  f"(agreement {deeper['agreement']:.3g})")
+        else:
+            print(f"  no agreeing deeper principle: {deeper['reason']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--continuous" in argv:
         from .run_continuous import main as continuous_main
         return continuous_main([item for item in argv if item != "--continuous"])
+    if "--status" in argv:
+        from .status import main as status_main
+        return status_main([item for item in argv if item != "--status"])
+    if "--explain" in argv:
+        index = argv.index("--explain")
+        return _explain_main(argv[index + 1:])
     parser = argparse.ArgumentParser(prog="nia", description="Run the NIA closed research loop.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--domain", choices=["ideal_gas", "electrical", "pendulum"],

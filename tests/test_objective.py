@@ -22,13 +22,14 @@ from nia.uncertainty import Gaussian
 def test_score_is_weighted_sum():
     w = ObjectiveWeights(complexity=0.5, prediction=1.0, causal=1.0, transfer=1.0,
                          intervention=1.0, inconsistency=1.0, uncertainty=1.0,
-                         exploration=1.0)
+                         exploration=1.0, explanatory_depth=1.0,
+                         prediction_understanding_discount=0.0)
     terms = ObjectiveTerms(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
                            explanatory_depth=1.0)
     result = NIAObjective(w).score(terms)
-    assert result.total == pytest.approx(7.0)
+    assert result.total == pytest.approx(7.5)
     assert result.contributions["complexity"] == 0.5
-    assert result.contributions["prediction"] == pytest.approx(0.5)
+    assert result.contributions["prediction"] == pytest.approx(1.0)
     assert result.contributions["explanatory_depth"] == pytest.approx(0.0)
 
 
@@ -111,7 +112,7 @@ def test_evaluate_model_all_terms():
     assert result.terms.intervention == pytest.approx(0.0, abs=1e-9)
     assert result.terms.exploration == 0.1
     assert result.terms.explanatory_depth == pytest.approx(0.75)
-    assert result.contributions["explanatory_depth"] == pytest.approx(0.3)
+    assert result.contributions["explanatory_depth"] == pytest.approx(0.375)
     assert result.total > 0
 
 
@@ -125,3 +126,13 @@ def test_explanatory_depth_penalizes_prediction_only_models():
     with pytest.raises(ValueError):
         objective.score(ObjectiveTerms(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                                        explanatory_depth=1.5))
+
+
+def test_default_weights_put_understanding_above_prediction():
+    weights = ObjectiveWeights()
+    assert weights.causal > weights.prediction
+    assert weights.intervention > weights.prediction
+    assert weights.transfer > weights.prediction
+    assert weights.inconsistency > weights.prediction
+    assert weights.explanatory_depth > weights.prediction
+    assert weights.prediction_understanding_discount >= 0.5

@@ -19,6 +19,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="write the human + JSONL research journal")
     parser.add_argument("--verbose-log", type=Path,
                         default=Path("nia_verbose.log"))
+    parser.add_argument("--max-log-records", type=int, default=10000,
+                        help="in-memory verbose record cap")
     parser.add_argument("--journal", type=Path,
                         default=Path("nia_journal.sqlite"))
     parser.add_argument("--memory", type=Path,
@@ -71,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         "--memory", str(args.memory),
         "--stop-file", str(args.stop_file),
         "--clear-stop",
+        "--max-log-records", str(args.max_log_records),
     ]
     for name in args.source or []:
         forwarded += ["--source", name]

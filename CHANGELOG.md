@@ -51,6 +51,11 @@ Fixed / Security / Verification"; različice so označene z datumom.
   prediction-only baselineu.
 - **Rezultat:** mehanizem 6/6, baseline 0/6; vsaka naloga je eksplicitno
   merjena, ne skrita v eni napovedni metriki.
+- **Faza 15 — zapiranje vrzeli.** `ContinuousResearcher` beleži načrt cikla,
+  spremembe mreže, hierarhični audit in resource-triggered pozabljanje;
+  `--max-log-records`, `--status` in `--explain`; agenda dobi
+  `compress_for_understanding`, `cross_level_consistency` in
+  `evolve_mechanisms`; NIA* utezi so povečane in baseline regeneriran.
 
 ### Fixed
 

@@ -32,15 +32,15 @@ class ObjectiveWeights:
     """
 
     complexity: float = 1.0
-    prediction: float = 0.5
-    causal: float = 1.5
-    transfer: float = 1.2
-    intervention: float = 1.5
-    inconsistency: float = 1.5
+    prediction: float = 0.4
+    causal: float = 1.8
+    transfer: float = 1.5
+    intervention: float = 1.8
+    inconsistency: float = 1.8
     uncertainty: float = 1.0
     exploration: float = 1.0
-    explanatory_depth: float = 1.2
-    prediction_understanding_discount: float = 0.5
+    explanatory_depth: float = 1.5
+    prediction_understanding_discount: float = 0.6
 
     def __post_init__(self) -> None:
         for name, value in vars(self).items():

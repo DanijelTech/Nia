@@ -798,6 +798,35 @@ passes only when the mechanism passes all six tasks and the baseline passes at
 most one; the score is reported explicitly rather than hidden in a single
 prediction metric.
 
+### 3.29 Continuous observability, audit and gap closure
+
+`ContinuousResearcher` records the cycle plan (the agenda's current top
+question and its rationale), then every step's hypotheses, formal rejections,
+metacognitive assessment and network changes (registration, revision, status,
+complexity).  It runs `build_hierarchy()` and
+`detect_inconsistencies_across_levels()` every cycle and logs the result.  The
+verbose journal is bounded in memory (`max_records`, default 10000) and remains
+append-only in the JSONL sidecar.
+
+Forgetting is both scheduled and resource-triggered: when the memory store
+reaches 80% of the governor's disk or RAM budget, `summarize_and_forget()` runs
+immediately; otherwise it runs every `forget_every_cycles`.  The governor also
+gates cycles and branch budgets, and a stop file or signal ends the run after
+the current cycle.
+
+The agenda now includes `compress_for_understanding`,
+`cross_level_consistency` and `evolve_mechanisms`; the executor installs a
+compressed revision, records a level-consistency audit, or runs a bounded
+evolution and installs the improved mechanism only when it beats the seed.
+NIA* default weights are understanding-dominant: prediction 0.4, causal 1.8,
+transfer 1.5, intervention 1.8, inconsistency 1.8, explanatory depth 1.5, with
+a 0.6 prediction discount.  The baseline was regenerated after this change.
+
+The CLI separates one-shot and continuous modes: `--continuous` delegates to
+the supervisor, `--status` prints a read-only snapshot, and `--explain`
+derives a quantity from deeper principles or reports why no agreeing principle
+exists.
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:

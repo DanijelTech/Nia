@@ -245,6 +245,8 @@ python -m nia --continuous --verbose --allow-external \
 
 - `--continuous` teče neprekinjeno do stop-switcha ali časovnega proračuna.
 - `--verbose` piše `nia_verbose.log` (človeško) in `nia_verbose.jsonl`
+- `--max-log-records N` omeji in-memory dnevnik (privzeto 10000); JSONL
+  sidecar ostane trajen
   (strukturirano). Dnevnik ima omejeno število zapisov v pomnilniku.
 - Vsak cikel zapiše metakognitivno oceno in vrzeli; vsak korak oceno
   razumevanja po koraku, hipoteze, zavrnitve in falsifikacijske probe; ob
@@ -371,6 +373,8 @@ Enkratni pregled:
 python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite
 python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite --json
 python -m nia.status --memory nia_memory.sqlite --journal nia_journal.sqlite --events 100
+python -m nia --status --memory nia_memory.sqlite --journal nia_journal.sqlite
+python -m nia --explain P --memory nia_memory.sqlite --at T=300 --at V=1
 ```
 
 Izpise tudi vsak mehanizem posebej: zakon, parametre z negotovostjo, pogoje

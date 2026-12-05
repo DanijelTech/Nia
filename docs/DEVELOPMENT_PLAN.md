@@ -733,6 +733,34 @@ abducirati, komponirati, prenesti in priznati nevednost.
 
 **Odvisnosti:** Faza 10, Faza 11, Faza 13.
 
+### Faza 15 — Zapiranje vrzeli v continuous toku (izvedeno)
+
+**Status:** izvedeno. Zaprte so preostale vrzeli iz revizije: cikel plan,
+spremembe mreže, hierarhični audit, resource-triggered pozabljanje, novi tipi
+vprašanj, evolucija v continuous toku, NIA* utezi in CLI.
+
+**Dobavnine:**
+- `ContinuousResearcher` beleži načrt cikla, hipoteze, zavrnitve, spremembe
+  mreže in hierarhični audit.
+- `--max-log-records` omeji in-memory dnevnik; JSONL sidecar ostane trajen.
+- Agenda: `compress_for_understanding`, `cross_level_consistency`,
+  `evolve_mechanisms`.
+- Izvajalec: kompresija, cross-level audit in omejena evolucija z namestitvijo
+  le ob izboljšanju.
+- ResourceGovernor sproži pozabljanje pri 80 % diska/RAM.
+- CLI: `--continuous`, `--status`, `--explain`.
+- NIA* utezi: prediction 0.4, causal 1.8, transfer 1.5, intervention 1.8,
+  inconsistency 1.8, explanatory depth 1.5, discount 0.6; baseline regeneriran.
+
+**Izhodni pogoj:**
+- vsak cikel pove, kaj dela, kaj zavrže in zakaj;
+- spremembe mreže so revizijsko sledljive;
+- evolucija in kompresija sta del cikla, ne le ločena benchmarka;
+- resource pritisk sproži pozabljanje;
+- vsi ukazi so dokumentirani in testirani.
+
+**Odvisnosti:** Faze 8–14.
+
 ## 6. Metrike in izhodna vrata
 
 Vsaka faza mora poročati naslednje kategorije. Če kategorija ni relevantna,

@@ -162,3 +162,62 @@ def test_continuous_researcher_runs_observation_and_enqueues_questions():
     assert result.observation_findings == 2
     assert scheduler.journal.queue_stats().get("queued", 0) == 0
     scheduler.journal.close()
+
+
+class MutatingScheduler(FakeScheduler):
+    def __init__(self, results, mechanism):
+        super().__init__(results)
+        self._mechanism = mechanism
+
+    def run(self, max_steps=None, max_seconds=None):
+        result = super().run(max_steps, max_seconds)
+        self.network.add(self._mechanism)
+        return result
+
+
+def test_continuous_logs_cycle_plan_hierarchy_and_network_changes():
+    stream = StringIO()
+    verbose = VerboseJournal(stream=stream)
+    mechanism = _forgettable_mechanism()
+    scheduler = MutatingScheduler([_result()], mechanism)
+    scheduler.agenda = type("Agenda", (), {
+        "next_question": lambda self: ResearchQuestion(
+            "test_prediction", "m", 0.75, "because a prediction is untested")})()
+    journal = ResearchJournal(":memory:")
+    researcher = ContinuousResearcher(
+        scheduler, journal, verbose,
+        max_cycles=1, cycle_seconds=0.0, idle_seconds=0.0)
+    researcher.run()
+    text = stream.getvalue()
+    assert "question/test_prediction" in text
+    assert "hierarchy/audit" in text
+    assert "update/registered" in text
+    journal.close()
+
+
+def test_continuous_forgets_under_resource_pressure():
+    from nia.resources import ResourceBudget, ResourceGovernor
+
+    stream = StringIO()
+    verbose = VerboseJournal(stream=stream)
+    scheduler = FakeScheduler([_result()])
+    scheduler.memory.put_mechanism(_forgettable_mechanism(), tier=3)
+    governor = ResourceGovernor(budget=ResourceBudget(
+        ram_bytes=10 ** 12, disk_bytes=1, vram_bytes=10 ** 12))
+    journal = ResearchJournal(":memory:")
+    researcher = ContinuousResearcher(
+        scheduler, journal, verbose, governor=governor,
+        forget_every_cycles=0,
+        max_cycles=1, cycle_seconds=0.0, idle_seconds=0.0)
+    researcher.run()
+    text = stream.getvalue()
+    assert "memory/pressure" in text
+    assert "memory/forget" in text
+    journal.close()
+
+
+def test_verbose_journal_is_bounded():
+    journal = VerboseJournal(stream=StringIO(), max_records=2)
+    for index in range(5):
+        journal.record("test", "record", None, str(index))
+    assert len(journal.records) == 2

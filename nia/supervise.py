@@ -268,6 +268,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="write the human + JSONL research journal")
     parser.add_argument("--verbose-log", type=Path,
                         default=Path("nia_verbose.log"))
+    parser.add_argument("--max-log-records", type=int, default=10000,
+                        help="in-memory verbose record cap (default 10000)")
     parser.add_argument("--log-level", default="INFO",
                         choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     parser.add_argument("--log-max-bytes", type=int, default=10 * 1024 * 1024)
@@ -435,8 +437,13 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(signum, _handle_signal)
 
     stop_file = FileStopSwitch(args.stop_file)
-    verbose = (VerboseJournal(args.verbose_log) if args.verbose
-               else VerboseJournal(None))
+    if args.max_log_records < 1:
+        logger.error("--max-log-records must be positive")
+        return 2
+    verbose = (VerboseJournal(args.verbose_log,
+                              max_records=args.max_log_records)
+               if args.verbose
+               else VerboseJournal(None, max_records=args.max_log_records))
     researcher = ContinuousResearcher(
         scheduler, journal, verbose,
         governor=scheduler.governor,

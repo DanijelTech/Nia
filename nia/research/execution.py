@@ -18,6 +18,11 @@ from ..core.mechanism import (
     Entity, FalsifyingPlan, Law, Mechanism, Prediction, ValidityCondition,
 )
 from ..core.network import MechanismNetwork
+from ..evolution import (
+    EvolutionArchive, EvolutionConfig, EvolutionEngine, MechanismGenome,
+    EvolutionEvaluation, MechanismVariator, VariationConfig,
+    evaluate_mechanism,
+)
 from ..experiment import discriminate, shared_input_bounds
 from ..memory.store import MemoryStore
 from ..metacognition.coverage import novelty_coverage
@@ -112,6 +117,9 @@ class ResearchExecutor:
             "quantify_mechanism": self._quantify_mechanism,
             "discriminate_mechanisms": self._discriminate_mechanisms,
             "change_representation": self._change_representation,
+            "compress_for_understanding": self._compress_for_understanding,
+            "cross_level_consistency": self._cross_level_consistency,
+            "evolve_mechanisms": self._evolve_mechanisms,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -1461,6 +1469,198 @@ class ResearchExecutor:
              "quality_before": current_quality,
              "quality_after": model.r2,
              "diagnosis": diagnosis.to_dict()})
+
+    def _compress_for_understanding(
+            self, question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        if mechanism.status != "active":
+            return ResearchOutcome(
+                question, "blocked", "only an active mechanism can be compressed")
+        try:
+            result = self.network.compress_for_understanding(mechanism.id)
+        except (ValueError, KeyError) as exc:
+            return ResearchOutcome(question, "blocked", str(exc))
+        if not result.accepted:
+            return ResearchOutcome(
+                question, "inconclusive",
+                "explanatory compression was not accepted: "
+                + "; ".join(result.notes or ["no complexity reduction"]),
+                details=result.to_dict())
+        compressed = self.network.get(mechanism.id)
+        evidence_id = self._next_evidence_id(mechanism.id)
+        evidence = Evidence(
+            id=evidence_id, source="research_executor",
+            description=f"explanatory compression of {mechanism.id}",
+            data={}, context={"source": "understanding_compression",
+                              "mechanism": mechanism.id,
+                              "result": result.to_dict()})
+        self.memory.put_evidence(evidence)
+        if evidence_id not in compressed.evidence_ids:
+            compressed.evidence_ids.append(evidence_id)
+        compressed.limitations.append(
+            "compressed for understanding; predictions preserved on the design grid")
+        self._persist_mechanism(compressed)
+        return ResearchOutcome(
+            question, "completed",
+            f"compressed {mechanism.id}: complexity "
+            f"{result.original.complexity()} -> {result.mechanism.complexity()}",
+            evidence_id, result.to_dict())
+
+    def _cross_level_consistency(
+            self, question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        try:
+            hierarchy = self.network.build_hierarchy()
+            report = self.network.detect_inconsistencies_across_levels()
+        except (ValueError, KeyError) as exc:
+            return ResearchOutcome(question, "blocked", str(exc))
+        evidence_id = self._next_evidence_id(mechanism.id)
+        evidence = Evidence(
+            id=evidence_id, source="research_executor",
+            description=f"cross-level consistency audit for {mechanism.id}",
+            data={}, context={"source": "cross_level_consistency",
+                              "mechanism": mechanism.id,
+                              "hierarchy": hierarchy.to_dict(),
+                              "report": report.to_dict()})
+        self.memory.put_evidence(evidence)
+        if evidence_id not in mechanism.evidence_ids:
+            mechanism.evidence_ids.append(evidence_id)
+        if report.inconsistencies:
+            for inconsistency in report.inconsistencies:
+                mechanism.limitations.append(
+                    f"cross-level inconsistency: {inconsistency.child_id} <- "
+                    f"{inconsistency.parent_id} on {inconsistency.output}: "
+                    f"relative error {inconsistency.relative_error:.3g}")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "refuted",
+                f"{len(report.inconsistencies)} cross-level inconsistency "
+                f"found", evidence_id, report.to_dict())
+        if report.checked_outputs == 0:
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "inconclusive",
+                "no comparable cross-level output was available",
+                evidence_id, report.to_dict())
+        mechanism.limitations.append(
+            f"cross-level consistency checked at {report.checked_points} point(s)")
+        self._persist_mechanism(mechanism)
+        return ResearchOutcome(
+            question, "completed",
+            f"cross-level consistency holds at {report.checked_points} point(s)",
+            evidence_id, report.to_dict())
+
+    def _evolve_mechanisms(
+            self, question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        if self.adapter is None:
+            return ResearchOutcome(
+                question, "blocked",
+                "evolution requires an observation source")
+        outputs = sorted(mechanism.algebraic_outputs())
+        if len(outputs) != 1:
+            return ResearchOutcome(
+                question, "blocked",
+                "evolution needs exactly one algebraic output")
+        output = outputs[0]
+        inputs = mechanism.external_inputs()
+        if not inputs:
+            return ResearchOutcome(
+                question, "blocked", "mechanism has no external inputs")
+        observed = self.adapter.observe(300, self.rng)
+        if not observed:
+            return ResearchOutcome(
+                question, "blocked", "adapter returned no observations")
+        missing = [name for name in [*inputs, output] if name not in observed]
+        if missing:
+            return ResearchOutcome(
+                question, "blocked", f"observations lack {missing}")
+        seed = MechanismGenome.from_mechanism(mechanism, mechanism.id)
+        archive = EvolutionArchive(10)
+
+        def evaluator(genome: MechanismGenome) -> EvolutionEvaluation:
+            return evaluate_mechanism(
+                genome, observed, output, input_names=inputs,
+                seed=0, archive=archive)
+
+        variator = MechanismVariator(
+            VariationConfig(), rng=np.random.default_rng(0),
+            data=observed, target=output)
+        engine = EvolutionEngine(
+            [seed], evaluator, variator,
+            config=EvolutionConfig(
+                population_size=4, generations=3,
+                offspring_per_generation=3, max_evaluations=20,
+                archive_size=10, seed=0),
+            archive=archive)
+        report = engine.run()
+        if report.best is None or report.best_evaluation is None:
+            mechanism.limitations.append("evolution attempted; no candidate")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "inconclusive",
+                "evolution produced no candidate", details=report.to_dict())
+        seed_eval = evaluate_mechanism(
+            seed, observed, output, input_names=inputs, archive=None)
+        best_eval = evaluate_mechanism(
+            report.best, observed, output, input_names=inputs, archive=None)
+        if best_eval.terms.total >= seed_eval.terms.total - 1e-9:
+            mechanism.limitations.append(
+                "evolution attempted; no improvement over the seed")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "inconclusive",
+                f"evolution found no improvement (seed "
+                f"{seed_eval.terms.total:.6g}, best "
+                f"{best_eval.terms.total:.6g})",
+                details=report.to_dict())
+        candidate = Mechanism.from_dict(report.best.mechanism.to_dict())
+        candidate.id = mechanism.id
+        candidate.name = mechanism.name
+        candidate.domain = mechanism.domain
+        candidate.description = (
+            f"{mechanism.description} [evolved from "
+            f"{report.best.genome_id}]")
+        candidate.evidence_ids = list(mechanism.evidence_ids)
+        candidate.limitations = list(mechanism.limitations) + [
+            f"evolution attempted; improved total from "
+            f"{seed_eval.terms.total:.6g} to {best_eval.terms.total:.6g}"]
+        candidate.counter_evidence = list(mechanism.counter_evidence)
+        candidate.abstraction_level = mechanism.abstraction_level
+        candidate.derived_from = list(mechanism.derived_from)
+        problems = candidate.validate()
+        if problems:
+            mechanism.limitations.append(
+                f"evolution candidate malformed: {problems}")
+            self._persist_mechanism(mechanism)
+            return ResearchOutcome(
+                question, "blocked",
+                f"evolution candidate is malformed: {problems}",
+                details=report.to_dict())
+        evidence_id = self._next_evidence_id(mechanism.id)
+        evidence = Evidence.summarized(
+            evidence_id=evidence_id, source="research_executor",
+            description=f"evolutionary improvement of {mechanism.id}",
+            data={name: np.asarray(values, dtype=float)
+                  for name, values in observed.items()},
+            context={"source": "evolution",
+                     "mechanism": mechanism.id,
+                     "seed_total": seed_eval.terms.total,
+                     "best_total": best_eval.terms.total,
+                     "best_genome": report.best.genome_id,
+                     "archive": report.archive,
+                     "lineage": report.lineage})
+        self.memory.put_evidence(evidence)
+        candidate.evidence_ids.append(evidence_id)
+        self.network.replace(
+            mechanism.id, candidate,
+            reason="evolutionary improvement")
+        self._persist_mechanism(candidate)
+        return ResearchOutcome(
+            question, "completed",
+            f"evolved {mechanism.id}: total "
+            f"{seed_eval.terms.total:.6g} -> {best_eval.terms.total:.6g}",
+            evidence_id, report.to_dict())
 
     def _investigate_shared_structure(self, question: ResearchQuestion) -> ResearchOutcome:
         parts = question.target.split("|")

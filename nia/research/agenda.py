@@ -42,7 +42,8 @@ class ResearchQuestion:
         "deepen_mechanism", "seek_deeper_principle",
         "cross_domain_unification", "metacognitive_gap",
         "quantify_mechanism", "discriminate_mechanisms",
-        "change_representation",
+        "change_representation", "compress_for_understanding",
+        "cross_level_consistency", "evolve_mechanisms",
     })
 
     def __post_init__(self) -> None:
@@ -196,6 +197,33 @@ class ResearchAgenda:
                         f"uncertainty {worst[1]:.3g}.{suffix}",
                         {"parameter": worst[0], "relative_uncertainty": worst[1]}))
 
+            if (mechanism.status == "active"
+                    and mechanism.complexity() > 12
+                    and "[compressed]" not in mechanism.description):
+                questions.append(ResearchQuestion(
+                    "compress_for_understanding", mechanism.id, 0.55,
+                    f"mechanism {mechanism.id!r} has complexity "
+                    f"{mechanism.complexity()} and has not been compressed; "
+                    "try the explanatory scalpel",
+                    {"complexity": mechanism.complexity()}))
+            if (mechanism.status == "active"
+                    and (mechanism.derived_from
+                         or self.network.parts_of(mechanism.id))):
+                questions.append(ResearchQuestion(
+                    "cross_level_consistency", mechanism.id, 0.7,
+                    f"mechanism {mechanism.id!r} has parents or parts; check "
+                    "that the levels agree",
+                    {"derived_from": list(mechanism.derived_from),
+                     "parts": self.network.parts_of(mechanism.id)}))
+            if (mechanism.status == "active" and mechanism.predictions
+                    and mechanism.evidence_ids
+                    and not any("evolution attempted" in limitation
+                                for limitation in mechanism.limitations)):
+                questions.append(ResearchQuestion(
+                    "evolve_mechanisms", mechanism.id, 0.5,
+                    f"mechanism {mechanism.id!r} has predictions and evidence; "
+                    "try bounded evolutionary improvement",
+                    {}))
             if mechanism.status == "active" and mechanism.predictions:
                 deepen_score: float | None = None
                 deepen_reason = ""

@@ -43,6 +43,7 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.14 Grounded observation broker | `nia/observation/broker.py`, `concepts.py`, `claims.py` |
 | 4.15 Kompetence in reprezentacija | `nia/metacognition/competence.py`, `representation.py`, `gaps.py` |
 | 4.16 Understanding benchmark | `benchmarks/understanding_bench.py` |
+| 4.17 Neprekinjena observabilnost | `ContinuousResearcher`, `VerboseJournal`, `--status`, `--explain` |
 
 ## Izdaja 1.0.0
 
@@ -680,6 +681,34 @@ Baseline ne pade na vseh nalogah zato, ker je “napoved” napačna definicija
 uspeha; pade zato, ker ne zna intervenirati, abducirati, komponirati,
 prenesti ali priznati nevednosti.
 
+### Neprekinjena observabilnost in revizija
+
+Faza 15 zapira preostale vrzeli v neprekinjenem toku:
+
+- `ContinuousResearcher` na začetku cikla zabeleži **načrt** (najpomembnejše
+  vprašanje in razlog), na koncu pa **naslednje vprašanje**.
+- Vsak korak zabeleži hipoteze, zavrnitve z razlogom, metakognitivno oceno in
+  **spremembe mreže** (registracija, revizija, status, kompleksnost).
+- Vsak cikel zažene **hierarhični audit** (`build_hierarchy`,
+  `detect_inconsistencies_across_levels`) in zabeleži rezultat.
+- `summarize_and_forget()` se sproži redno **in ob resource pritisku**
+  (disk/RAM ≥ 80 % proračuna), ne šele ob napaki.
+- Agenda dobi `compress_for_understanding`, `cross_level_consistency` in
+  `evolve_mechanisms`; evolucija je tako del cikla, ne le ločen benchmark.
+- NIA* uteži so še bolj nagnjene k vzročnosti, intervencijam, prenosu,
+  konsistenci in razlagalni globini; baseline je regeneriran.
+
+Uporabniški ukazi:
+
+```bash
+python -m nia --continuous --verbose --journal nia_journal.sqlite
+python -m nia --status --memory nia_memory.sqlite --journal nia_journal.sqlite
+python -m nia --explain P --memory nia_memory.sqlite --at T=300 --at V=1
+```
+
+`--max-log-records` omeji in-memory dnevnik (privzeto 10000). Vsi zapisi se
+hranijo tudi v JSONL sidecarju, tako da revizijska sled preživi restart.
+
 Priložena sta dva resnična dataseta z virom in citatom:
 
 - `trees` — 31 meritev black cherry dreves; krog odkrije
@@ -881,7 +910,7 @@ python -m benchmarks.law_bench
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 453 testov, vključno s Hypothesis
+python -m pytest -q                  # 465 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json

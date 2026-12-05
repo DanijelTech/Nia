@@ -180,3 +180,38 @@ def test_agenda_requests_quantification_for_lawless_qualitative_mechanism():
     kinds = {question.kind for question in questions}
     assert "quantify_mechanism" in kinds
     assert "derive_predictions" not in kinds
+
+
+def test_agenda_requests_compression_consistency_and_evolution():
+    network = MechanismNetwork()
+    mechanism = _mechanism("m", evidence=["ev"],
+                           prediction_status="supported")
+    mechanism.validity_conditions = [
+        ValidityCondition.in_range("x", 0.0, 5.0, f"x in [0, 5] ({index})")
+        for index in range(15)
+    ]
+    network.add(mechanism)
+    parent = _mechanism("parent", evidence=["ev"],
+                        prediction_status="supported")
+    child = _mechanism("child", evidence=["ev"],
+                       prediction_status="supported")
+    child.abstraction_level = 1
+    child.derived_from = ["parent"]
+    network.add(parent)
+    network.add(child)
+    questions = ResearchAgenda(network).questions()
+    kinds = {question.kind for question in questions}
+    assert "compress_for_understanding" in kinds
+    assert "cross_level_consistency" in kinds
+    assert "evolve_mechanisms" in kinds
+
+
+def test_agenda_does_not_repeat_evolution_after_an_attempt():
+    network = MechanismNetwork()
+    mechanism = _mechanism("m", evidence=["ev"],
+                           prediction_status="supported")
+    mechanism.limitations.append("evolution attempted; no improvement")
+    network.add(mechanism)
+    questions = ResearchAgenda(network).questions()
+    assert not any(question.kind == "evolve_mechanisms"
+                   and question.target == "m" for question in questions)

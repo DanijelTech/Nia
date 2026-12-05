@@ -68,7 +68,8 @@ class ResearchScheduler:
     _EXTERNAL_KINDS = {"gather_evidence", "test_prediction", "repair",
                        "reduce_uncertainty", "falsify_aggressively",
                        "metacognitive_gap", "quantify_mechanism",
-                       "discriminate_mechanisms", "change_representation"}
+                       "discriminate_mechanisms", "change_representation",
+                       "evolve_mechanisms"}
 
     def __init__(
         self,

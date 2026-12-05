@@ -65,6 +65,9 @@ python -m benchmarks.multilevel_bench      # coarse-grain, invariants, explanati
 python -m benchmarks.observation_bench     # grounded observation broker
 python -m benchmarks.competence_bench      # competence and representation change
 python -m benchmarks.understanding_bench   # understanding vs prediction
+python -m nia --continuous --verbose --journal nia_journal.sqlite
+python -m nia --status --memory nia_memory.sqlite --journal nia_journal.sqlite
+python -m nia --explain P --memory nia_memory.sqlite --at T=300 --at V=1
 ```
 
 Python 3.11+ is required (uses `X | None` type syntax and modern dataclasses).
@@ -349,7 +352,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 453 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 465 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -718,6 +721,17 @@ harder dataset where the simple grammar honestly fails the tolerance.
   calibration or sample-efficiency tasks.
 - The understanding benchmark uses a known graph for the SCM tasks; it tests
   intervention/counterfactual machinery, not causal discovery from scratch.
+- `ContinuousResearcher` must log network changes by diffing snapshots, not by
+  trusting a step summary.  A revision, status or complexity change is a
+  network update even when the outcome status is `blocked` or `inconclusive`.
+- Resource pressure (disk/RAM >= 80% of the governor budget) must trigger
+  `summarize_and_forget()` even when `forget_every_cycles=0`.
+- `compress_for_understanding` installs a new revision; `cross_level_consistency`
+  returns `refuted` on a real inconsistency; `evolve_mechanisms` installs only
+  when the best candidate beats the seed on a plain evaluation.
+- NIA* weights are understanding-dominant (prediction 0.4, causal/intervention/
+  inconsistency 1.8, transfer 1.5, depth 1.5, discount 0.6).  The baseline was
+  regenerated; do not compare against the old baseline.
 - `VerboseJournal.max_records` bounds in-memory records. A long run must not
   accumulate an unbounded list; keep the JSONL/human files as the durable log.
 - `metacognitive_gap` dispatches to a concrete remedy (`no_validity`,
@@ -843,6 +857,21 @@ regressor.  The benchmark passes only when the mechanism passes all six and
 the baseline passes at most one.  Do not replace a task with a prediction-only
 metric.
 
+## Continuous observability and gap closure
+
+`ContinuousResearcher` logs the cycle plan (top question and rationale), every
+step's hypotheses, formal rejections, metacognitive assessment, network diff
+(registration, revision, status, complexity) and a hierarchy audit.  The
+verbose journal is bounded in memory by `--max-log-records` (default 10000)
+and remains append-only in the JSONL sidecar.  Forgetting is scheduled and
+resource-triggered at 80% of the disk/RAM budget.  The agenda includes
+`compress_for_understanding`, `cross_level_consistency` and
+`evolve_mechanisms`; the executor installs a compressed revision, records a
+level audit, or runs a bounded evolution and installs the improved mechanism
+only when it beats the seed.  `nia --status` is read-only; `nia --explain`
+derives a quantity from deeper principles or reports why no agreeing principle
+exists.
+
 ## Release workflow
 
 1. Bump `pyproject.toml` and `nia.__version__` together.
@@ -931,6 +960,7 @@ ODE fitting path stays wired and testable.
 | competence model | `tests/test_competence.py` |
 | representation change | `tests/test_representation.py` |
 | understanding benchmark | `tests/test_understanding_bench.py` |
+| CLI status/explain | `tests/test_cli.py` |
 | qualitative mechanisms | `tests/test_qualitative.py` |
 | security boundaries | `tests/test_security.py` |
 | mechanism evolution | `tests/test_evolution.py` |

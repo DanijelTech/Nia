@@ -475,3 +475,100 @@ def test_deepen_mechanism_blocks_a_lawless_qualitative_mechanism():
         "deepen_mechanism", "qualitative", 0.5, ""))
     assert outcome.status == "blocked"
     assert "quantify it first" in outcome.summary
+
+
+def test_executor_compresses_for_understanding():
+    mechanism = Mechanism(
+        id="compressible", name="compressible", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[Law("compressible", ["x"], ["y"],
+                  {"y": Binary("mul", Param("a"), Var("x"))},
+                  {"a": Gaussian([1.0], [[1e-4]])},
+                  form="linear_law")],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 1.0, 2.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    executor = ResearchExecutor(network, memory, _StepAdapter())
+    outcome = executor.execute(ResearchQuestion(
+        "compress_for_understanding", "compressible", 0.55, ""))
+    assert outcome.status == "completed"
+    compressed = network.get("compressible")
+    assert compressed.revision == 2
+    assert "[compressed]" in compressed.description
+    assert outcome.evidence_id is not None
+
+
+def _level_pair(child_coefficient: float) -> tuple[Mechanism, Mechanism]:
+    parent = Mechanism(
+        id="parent", name="parent", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[Law("parent", ["x"], ["y"],
+                  {"y": Binary("mul", Param("a"), Var("x"))},
+                  {"a": Gaussian([2.0], [[1e-9]])})],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 5.0)])
+    child = Mechanism(
+        id="child", name="child", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[Law("child", ["x"], ["y"],
+                  {"y": Binary("mul", Param("b"), Var("x"))},
+                  {"b": Gaussian([child_coefficient], [[1e-9]])})],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 5.0)],
+        abstraction_level=1, derived_from=["parent"])
+    return parent, child
+
+
+def test_executor_cross_level_consistency_completes_and_refutes():
+    parent, child = _level_pair(2.0)
+    network = MechanismNetwork()
+    network.add(parent)
+    network.add(child)
+    memory = MemoryStore()
+    memory.put_mechanism(parent, tier=3)
+    memory.put_mechanism(child, tier=3)
+    executor = ResearchExecutor(network, memory)
+    outcome = executor.execute(ResearchQuestion(
+        "cross_level_consistency", "child", 0.7, ""))
+    assert outcome.status == "completed"
+
+    bad_parent, bad_child = _level_pair(3.0)
+    bad_network = MechanismNetwork()
+    bad_network.add(bad_parent)
+    bad_network.add(bad_child)
+    bad_memory = MemoryStore()
+    bad_memory.put_mechanism(bad_parent, tier=3)
+    bad_memory.put_mechanism(bad_child, tier=3)
+    bad_executor = ResearchExecutor(bad_network, bad_memory)
+    bad_outcome = bad_executor.execute(ResearchQuestion(
+        "cross_level_consistency", "child", 0.7, ""))
+    assert bad_outcome.status == "refuted"
+
+
+def test_executor_evolves_a_mechanism():
+    mechanism = Mechanism(
+        id="evolve_me", name="evolve_me", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[Law("evolve_me", ["x"], ["y"],
+                  {"y": Binary("mul", Param("a"), Var("x"))},
+                  {"a": Gaussian([0.5], [[1e-4]])},
+                  form="linear_law")],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    executor = ResearchExecutor(network, memory, _StepAdapter())
+    outcome = executor.execute(ResearchQuestion(
+        "evolve_mechanisms", "evolve_me", 0.5, ""))
+    assert outcome.status == "completed"
+    evolved = network.get("evolve_me")
+    assert evolved.revision == 2
+    assert evolved.predict({"x": 2.0}).values["y"] == pytest.approx(
+        4.0, rel=0.05)
+    evidence = memory.get_evidence(outcome.evidence_id)
+    assert evidence.context["source"] == "evolution"
