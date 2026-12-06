@@ -258,3 +258,32 @@ def test_agenda_enqueue_is_capped(tmp_path):
     with pytest.raises(ValueError):
         ResearchScheduler(
             network, memory, None, journal, max_agenda_questions=0)
+
+
+class _ReadOnlyGasAdapter:
+    can_intervene = False
+    is_external = False
+
+    def run(self, point: object) -> dict[str, float]:
+        raise RuntimeError("read-only adapter cannot intervene")
+
+    def observe(self, n: int,
+                rng: np.random.Generator | None = None) -> dict[str, np.ndarray]:
+        return IdealGasDomain().sample(n, rng or np.random.default_rng(0))
+
+
+def test_blocked_top_question_does_not_starve_the_agenda(tmp_path):
+    gas = _gas_with_prediction()
+    gas.counter_evidence.append("seed_counter_evidence")
+    network = _network_with(gas)
+    memory = MemoryStore()
+    memory.put_mechanism(gas, tier=1)
+    journal = ResearchJournal(tmp_path / "journal.db")
+    scheduler = ResearchScheduler(
+        network, memory, _ReadOnlyGasAdapter(), journal,
+        max_steps=3, max_agenda_questions=1,
+        rng=np.random.default_rng(0))
+    result = scheduler.run()
+    assert result.blocked >= 1
+    assert result.completed >= 1
+    assert any(step["status"] != "blocked" for step in result.steps)

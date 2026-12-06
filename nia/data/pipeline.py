@@ -175,12 +175,13 @@ class DataResearchPipeline:
             description=f"Symbolically induced law from real measurements: {model.expr}",
             entities=[Entity(name) for name in inputs] + [Entity(target)],
             laws=[law],
-            causal_edges=[(name, target) for name in inputs],
+            causal_edges=[],
             validity_conditions=validity,
             evidence_ids=list(evidence_ids),
             limitations=[
-                "empirically induced from a real dataset; predictor edges are "
-                "structural assumptions, not identified causal effects",
+                "empirically induced from a real dataset; the law is a "
+                "functional dependence only and no causal direction is "
+                "identified",
                 "no ground-truth law is available; calibration and falsification "
                 "use held-out rows only",
             ],
@@ -311,6 +312,11 @@ class DataResearchPipeline:
         problems = mechanism.validate()
         if problems:
             raise RuntimeError(f"induced mechanism is malformed: {problems}")
+        finite, finite_detail = mechanism.finite_on_validity_grid()
+        if not finite:
+            raise RuntimeError(
+                "induced mechanism is not finite on its declared validity "
+                f"grid: {finite_detail}")
         self._step("select",
                    f"selected {final_model.expr} by BIC; validation RMSE and "
                    f"posterior reported",

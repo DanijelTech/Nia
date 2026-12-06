@@ -308,8 +308,8 @@ class ResearchExecutor:
             status = "supported"
             summary = f"prediction supported: {prediction.statement}"
         else:
-            mechanism.counter_evidence.append(evidence_id)
-            mechanism.limitations.append(
+            mechanism.add_counter_evidence(evidence_id)
+            mechanism.add_limitation(
                 f"prediction refuted at {prediction.inputs}: {prediction.statement}")
             status = "refuted"
             summary = f"prediction refuted: {prediction.statement}"
@@ -337,27 +337,36 @@ class ResearchExecutor:
             evidence_id = self._record_context_evidence(
                 mechanism, f"{marker}: structural defects found",
                 audit_context, suffix="structural")
-            mechanism.counter_evidence.append(evidence_id)
-            mechanism.limitations.append(
+            mechanism.add_counter_evidence(evidence_id)
+            mechanism.add_limitation(
                 f"{marker} found {len(structural)} structural defect(s): "
                 + "; ".join(outcome.detail for outcome in structural))
-            self._persist_mechanism(mechanism)
+            affected = self.network.invalidate(
+                mechanism.id, f"{marker}: structural defect")
+            for affected_id in affected:
+                try:
+                    self._persist_mechanism(self.network.get(affected_id))
+                except KeyError:
+                    continue
             self.network.propagate_confidence(
                 mechanism.id, self.memory, evidence_id, supports=False,
                 amount=0.05)
+            details = dict(audit_context)
+            details["invalidated_dependents"] = affected
             return ResearchOutcome(
                 question, "refuted",
-                f"{marker} found {len(structural)} structural defect(s)",
-                evidence_id, audit_context)
+                f"{marker} found {len(structural)} structural defect(s) and "
+                "invalidated the mechanism",
+                evidence_id, details)
         if unstable:
-            mechanism.limitations.append(
+            mechanism.add_limitation(
                 f"{marker} found {len(unstable)} parameter-instability probe(s); "
                 "point predictions must widen their intervals")
         audit_id = self._record_context_evidence(
             mechanism, f"{marker}: structural audit", audit_context,
             suffix="audit")
         if self.adapter is None:
-            mechanism.limitations.append(
+            mechanism.add_limitation(
                 f"{marker} blocked: no observation source for an empirical probe")
             self._persist_mechanism(mechanism)
             return ResearchOutcome(
@@ -369,7 +378,7 @@ class ResearchExecutor:
         details = result.to_dict()
         details["structural_audit"] = audit_context
         if result.best is None:
-            mechanism.limitations.append(
+            mechanism.add_limitation(
                 f"{marker} inconclusive: {result.reason}")
             self._persist_mechanism(mechanism)
             return ResearchOutcome(
@@ -384,8 +393,8 @@ class ResearchExecutor:
              "search": result.to_dict(),
              "structural_audit": audit_context})
         if result.refuted:
-            mechanism.counter_evidence.append(evidence_id)
-            mechanism.limitations.append(
+            mechanism.add_counter_evidence(evidence_id)
+            mechanism.add_limitation(
                 f"{marker} refuted at {result.best}: relative error "
                 f"{result.relative_error:.3g}")
             if result.output is not None and result.predicted is not None:
@@ -405,7 +414,7 @@ class ResearchExecutor:
                 question, "refuted",
                 f"{marker} found a counterexample at {result.best}",
                 evidence_id, details)
-        mechanism.limitations.append(
+        mechanism.add_limitation(
             f"{marker} found no counterexample at {result.best}")
         self._persist_mechanism(mechanism)
         return ResearchOutcome(
@@ -1545,7 +1554,7 @@ class ResearchExecutor:
             mechanism.evidence_ids.append(evidence_id)
         if report.inconsistencies:
             for inconsistency in report.inconsistencies:
-                mechanism.limitations.append(
+                mechanism.add_limitation(
                     f"cross-level inconsistency: {inconsistency.child_id} <- "
                     f"{inconsistency.parent_id} on {inconsistency.output}: "
                     f"relative error {inconsistency.relative_error:.3g}")
@@ -1560,7 +1569,7 @@ class ResearchExecutor:
                 question, "inconclusive",
                 "no comparable cross-level output was available",
                 evidence_id, report.to_dict())
-        mechanism.limitations.append(
+        mechanism.add_limitation(
             f"cross-level consistency checked at {report.checked_points} point(s)")
         self._persist_mechanism(mechanism)
         return ResearchOutcome(
@@ -1606,7 +1615,7 @@ class ResearchExecutor:
             {"source": "validity_boundary", "variable": variable,
              "output": output, "boundary": boundary.to_dict()},
             suffix="validity")
-        mechanism.limitations.append(
+        mechanism.add_limitation(
             f"validity boundary probed on {variable!r}")
         narrowed = False
         if (boundary.low_valid is not None
@@ -1663,11 +1672,11 @@ class ResearchExecutor:
              "conflicts": [match.to_dict() for match in matches]},
             suffix="level_conflict")
         for match in matches:
-            mechanism.counter_evidence.append(
+            mechanism.add_counter_evidence(
                 f"cross-level conflict: {match.child_id} vs "
                 f"{match.parent_id} on {match.output} "
                 f"(relative error {match.relative_error:.3g})")
-            mechanism.limitations.append(
+            mechanism.add_limitation(
                 f"cross-level conflict with {match.parent_id} on "
                 f"{match.output}: relative error {match.relative_error:.3g}")
         self._persist_mechanism(mechanism)

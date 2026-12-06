@@ -122,8 +122,17 @@ class ResearchScheduler:
         return bool(getattr(self.adapter, "is_external", False))
 
     def _enqueue_agenda(self) -> int:
+        """Enqueue up to the cap of *new* questions, skipping blocked ones.
+
+        A blocked top question must not starve the rest of the agenda.  The
+        journal refuses duplicates and blocked tasks, so the scan continues
+        until the requested number of new tasks is reached or the agenda is
+        exhausted.
+        """
         added = 0
-        for question in self.agenda.questions()[:self.max_agenda_questions]:
+        for question in self.agenda.questions():
+            if added >= self.max_agenda_questions:
+                break
             if self.journal.enqueue(question):
                 added += 1
         return added

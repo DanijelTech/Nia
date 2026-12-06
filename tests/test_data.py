@@ -370,6 +370,9 @@ def test_real_data_pipeline_on_trees():
         "falsify", "calibrate", "evaluate"]
     assert result.mechanism is not None
     assert result.mechanism.validate() == []
+    assert result.mechanism.causal_edges == []
+    assert any("no causal direction" in limitation
+               for limitation in result.mechanism.limitations)
     assert result.leakage["passed"]
     assert result.falsification["passed"]
     assert result.terms["prediction"] < 0.5

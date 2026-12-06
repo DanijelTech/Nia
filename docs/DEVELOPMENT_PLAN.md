@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 532 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 536 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -88,7 +88,7 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 532 passed |
+| Testi | 536 passed |
 | Čas testov | ~60 s |
 | Koda `nia/` | ~27.520 vrstic |
 | Testi `tests/` | ~9.424 vrstic |

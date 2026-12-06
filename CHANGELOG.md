@@ -109,6 +109,25 @@ Fixed / Security / Verification"; različice so označene z datumom.
 - `Mechanism.predict()` zdaj preverja pogoje veljavnosti tudi na izračunanih
   vmesnih vrednostih, ne le na vhodih in kontekstu. Sestavljeni mehanizmi tako
   pravilno zavrnejo vrednosti, kjer je vmesna količina zunaj območja.
+- **Živi zaklep pri agresivni falsifikaciji.** Mehanizem s strukturno napako
+  (npr. `sqrt(negativna vrednost)` na meji veljavnosti) se zdaj invalidira in
+  ne ostane aktiven za ponovno falsifikacijo v vsakem ciklu. Per-ciklična
+  falsifikacija je round-robin, ne "največ dokazov zmaga".
+- **Zvezditev agende zaradi blokiranega vprašanja.** `_enqueue_agenda()` zdaj
+  preskoči blokirana/duplicirana vprašanja in nakaže nove do `max_steps`,
+  namesto da bi se ustavil na prvem blokiranem popravilu.
+- **Neomejeno ponavljanje omejitev.** `Mechanism.add_limitation()` in
+  `add_counter_evidence()` deduplicirata in omejita seznama; enaka sporočila
+  se ne kopičijo več.
+- **Nefinitni zakoni na meji veljavnosti.** `Mechanism.finite_on_validity_grid()`
+  in `DataResearchPipeline` zavrneta mehanizem, ki na deklarirani meji vrne
+  `nan`/`inf` (npr. `log(0)`, `sqrt(-1)`).
+- **Vzročne povezave iz opazovalnih podatkov.** Data-only pipeline ne
+  razglasi več `causal_edges`; zakon je le funkcijska odvisnost, dokler
+  intervencija ali neodvisen dokaz ne podpre smeri.
+- **Privzeti obseg gramatike v supervisorju.** `--max-nodes 3` in `--cap 400`
+  sta zdaj skladna s testiranim pipelineom in preprečujeta prekomerno
+  zapletene zakone.
 
 ## [1.0.0] - 2026-12-05
 

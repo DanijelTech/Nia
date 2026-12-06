@@ -262,8 +262,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="follow links across sites")
     parser.add_argument("--web-request-delay", type=float, default=1.0)
     parser.add_argument("--evidence-max-age", type=float, default=900.0)
-    parser.add_argument("--max-nodes", type=int, default=5)
-    parser.add_argument("--cap", type=int, default=800)
+    parser.add_argument("--max-nodes", type=int, default=3)
+    parser.add_argument("--cap", type=int, default=400)
     parser.add_argument("--window-days", type=int, default=30)
     parser.add_argument("--latitude", type=float, default=52.52)
     parser.add_argument("--longitude", type=float, default=13.4)
@@ -468,16 +468,25 @@ def main(argv: list[str] | None = None) -> int:
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, _handle_signal)
 
+    rotation = 0
+
     def aggressive_falsification() -> dict[str, Any] | None:
-        active = [mechanism for mechanism in network.active()
-                  if mechanism.predictions]
+        nonlocal rotation
+        active = sorted(
+            (mechanism for mechanism in network.active()
+             if mechanism.predictions),
+            key=lambda item: item.id)
         if not active:
             return None
-        mechanism = max(active, key=lambda item: (
-            len(item.evidence_ids), len(item.predictions), item.id))
+        # Round-robin instead of always choosing the most-evidenced mechanism.
+        # The latter is a positive-feedback loop: each falsification adds
+        # evidence, so the same mechanism is selected forever.
+        mechanism = active[rotation % len(active)]
+        rotation += 1
         question = ResearchQuestion(
             "falsify_aggressively", mechanism.id, 0.9,
-            "per-cycle aggressive falsification of the best-supported mechanism",
+            "per-cycle aggressive falsification (round-robin over active "
+            "mechanisms with predictions)",
             {})
         adapter = scheduler.executor.adapter_for(question)
         if adapter is None:

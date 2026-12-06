@@ -46,7 +46,7 @@
         "--output",
         "/tmp/nia_reproduce_nia_bench.json"
       ],
-      "committed_digest": "a1b054b856ea23953db1a3d761fa2bf67af0ee47cf60f5e8ebcc389759356d73",
+      "committed_digest": "d57cbf0088d07a0a2eb6c681b35ef9ea63ce86d4739b21897de89d87471c1300",
       "functional_digest": "77ba921fa5011577d200526a7f7d37a82856e787556b1d83156af14445dfc2d8",
       "module": "benchmarks.nia_bench",
       "output": "/tmp/nia_reproduce_nia_bench.json",
@@ -56,7 +56,7 @@
     }
   },
   "environment": {
-    "git_commit": "5b4cff91bb3ce50df2cc3c480d4a3f71aa89b3d6",
+    "git_commit": "5ca7827af7797cdcc6990da7d738745f5316f6d7",
     "machine": "x86_64",
     "nia": "1.0.0",
     "numpy": "2.5.5",

@@ -5,7 +5,7 @@ from nia.core import (
     Entity, Evidence, Law, Mechanism, Property, ValidityCondition,
 )
 from nia.core.network import MechanismNetwork
-from nia.expression import Binary, Param, Var
+from nia.expression import Binary, Param, Unary, Var
 from nia.memory import MemoryStore
 from nia.research.agenda import ResearchAgenda, ResearchQuestion
 from nia.research.execution import ResearchExecutor
@@ -33,6 +33,39 @@ def _mechanism(mid: str, inputs: list[str], output: str,
         validity_conditions=[ValidityCondition.in_range(inputs[0], 0.0, 10.0)],
         abstraction_level=level, derived_from=list(derived_from or []),
         unit_map=dict(unit_map or {}))
+
+
+def test_limitations_and_counter_evidence_are_deduplicated_and_capped():
+    mechanism = _mechanism("m", ["x"], "y")
+    mechanism.add_limitation("same")
+    mechanism.add_limitation("same")
+    assert mechanism.limitations.count("same") == 1
+    mechanism.add_counter_evidence("ev")
+    mechanism.add_counter_evidence("ev")
+    assert mechanism.counter_evidence.count("ev") == 1
+    for index in range(250):
+        mechanism.add_limitation(f"limitation {index}")
+    assert len(mechanism.limitations) <= 200
+    for index in range(250):
+        mechanism.add_counter_evidence(f"evidence {index}")
+    assert len(mechanism.counter_evidence) <= 200
+
+
+def test_finite_on_validity_grid_rejects_a_nan_boundary():
+    nan_law = Law("nan_law", ["x"], ["y"],
+                  {"y": Unary("sqrt", Var("x"))}, {})
+    nan_mechanism = Mechanism(
+        id="nan", name="nan", domain="toy",
+        entities=[Entity("x"), Entity("y")], laws=[nan_law],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", -1.0, 1.0)])
+    finite, detail = nan_mechanism.finite_on_validity_grid()
+    assert not finite
+    assert "not finite" in detail
+    good = _mechanism("good", ["x"], "y")
+    finite, detail = good.finite_on_validity_grid()
+    assert finite
+    assert "finite at" in detail
 
 
 def test_mechanism_diff_reports_parameter_and_law_changes():

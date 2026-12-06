@@ -37,7 +37,7 @@
       "details": {
         "adjusted_effect": 1.0037576092944245,
         "naive_effect": 1.3335066771272945,
-        "std_error": 0.012763408268892077,
+        "std_error": 0.012763408268892076,
         "true_effect": 1.0
       },
       "metric": "adjusted_effect_error",
@@ -272,8 +272,8 @@
         "summary": {
           "failed": 0,
           "pass_rate": 1.0,
-          "passed": 7,
-          "total": 7
+          "passed": 8,
+          "total": 8
         },
         "tasks": [
           {
@@ -298,6 +298,21 @@
             "passed": true,
             "threshold": 0.05,
             "value": 0.0023178292929618705
+          },
+          {
+            "details": {
+              "evidence": {
+                "X": 0.666603815778276,
+                "Y": 1.3060988231535013
+              },
+              "fitted_mean": 1.5443032307143696,
+              "true_mean": 1.5430219343517406
+            },
+            "metric": "counterfactual_mean_error",
+            "name": "invertible_counterfactual",
+            "passed": true,
+            "threshold": 0.05,
+            "value": 0.0012812963626289697
           },
           {
             "details": {

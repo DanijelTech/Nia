@@ -6,7 +6,7 @@ from nia.core.evidence import Evidence
 from nia.core.mechanism import (
     Entity, Law, Mechanism, Prediction, ValidityCondition,
 )
-from nia.expression import Binary, Param, Var
+from nia.expression import Binary, Param, Unary, Var
 from nia.uncertainty import Gaussian
 from nia.core.network import MechanismNetwork
 from nia.data.adapters import SimulationAdapter
@@ -631,3 +631,25 @@ def test_executor_resolves_level_conflict_as_counter_evidence():
                for item in child.counter_evidence)
     evidence = memory.get_evidence(outcome.evidence_id)
     assert evidence.context["source"] == "cross_level_conflict"
+
+
+def test_structural_falsification_invalidates_a_nonfinite_mechanism():
+    law = Law("sqrt_law", ["x"], ["y"],
+              {"y": Unary("sqrt", Var("x"))}, {})
+    mechanism = Mechanism(
+        id="nan_boundary", name="nan_boundary", domain="toy",
+        entities=[Entity("x"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", -1.0, 1.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    executor = ResearchExecutor(network, memory)
+    outcome = executor.execute(ResearchQuestion(
+        "falsify_aggressively", "nan_boundary", 0.8, ""))
+    assert outcome.status == "refuted"
+    assert mechanism.status == "invalidated"
+    assert mechanism.counter_evidence
+    assert any("boundary prediction is not finite" in limitation
+               for limitation in mechanism.limitations)

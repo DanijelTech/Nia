@@ -625,6 +625,49 @@ class Mechanism:
                         f"symmetry {symmetry.id!r} references non-entity {name!r}")
         return problems
 
+    def add_limitation(self, text: str, max_items: int = 200) -> None:
+        """Append a unique limitation and keep the audit list bounded."""
+        if max_items < 1:
+            raise ValueError("max_items must be positive")
+        if text and text not in self.limitations:
+            self.limitations.append(text)
+        if len(self.limitations) > max_items:
+            del self.limitations[: len(self.limitations) - max_items]
+
+    def add_counter_evidence(self, item: str, max_items: int = 200) -> None:
+        """Append unique counter-evidence and keep the audit list bounded."""
+        if max_items < 1:
+            raise ValueError("max_items must be positive")
+        if item and item not in self.counter_evidence:
+            self.counter_evidence.append(item)
+        if len(self.counter_evidence) > max_items:
+            del self.counter_evidence[: len(self.counter_evidence) - max_items]
+
+    def finite_on_validity_grid(self) -> tuple[bool, str]:
+        """Check that every output is finite on the declared validity grid.
+
+        ``design_points`` builds the grid from the mechanism's own range or
+        positive conditions.  A mechanism that produces ``nan`` or ``inf`` at
+        its declared boundary is not a valid mechanism, even if it fitted the
+        interior training rows.
+        """
+        from .compression import design_points
+
+        points = design_points(self)
+        if not points:
+            return False, (
+                "no design point could be built from the validity conditions")
+        for point in points:
+            try:
+                result = self.predict(point, strict=True)
+            except (ValueError, KeyError, ZeroDivisionError,
+                    FloatingPointError) as exc:
+                return False, f"prediction failed at {point}: {exc}"
+            for name, value in result.values.items():
+                if not np.isfinite(value):
+                    return False, f"{name} is not finite at {point}"
+        return True, f"finite at {len(points)} design point(s)"
+
     def diff(self, other: "Mechanism") -> MechanismDiff:
         """Return a structured difference without mutating either mechanism."""
         left_entities = {entity.name for entity in self.entities}

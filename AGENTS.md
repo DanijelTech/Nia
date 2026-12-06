@@ -388,7 +388,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 532 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 536 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -693,7 +693,9 @@ harder dataset where the simple grammar honestly fails the tolerance.
   `release_branch()` only when a deliberate new budget is granted. Do not
   silently reset a branch inside the scheduler.
 - `ResearchScheduler` cancels stale queued questions in one `queue_hygiene`
-  step per cycle and caps agenda enqueue at `max_steps` by default. The agenda
+  step per cycle and caps *new* agenda enqueues at `max_steps` by default,
+  scanning past blocked/duplicate questions so one blocked repair cannot
+  starve the rest of the agenda. The agenda
   is the only source of queued research questions; observation findings are
   logged, not enqueued. Keep question `details` stable for a persistent state
   (for example `{"counter_evidence": True}`), otherwise a changing list creates
@@ -906,6 +908,24 @@ harder dataset where the simple grammar honestly fails the tolerance.
   `record` claims with `candidate=True`, confidence 0.3 and a bounded unit
   vocabulary.  It never executes content, never uses an LLM and never installs
   a mechanism.
+- The data-only pipeline sets `causal_edges=[]`.  A law input is a functional
+  dependence, not a causal claim; do not reintroduce causal edges from
+  observational data.
+- `Mechanism.finite_on_validity_grid()` is mandatory before installing an
+  induced mechanism.  A law such as `sqrt(x)` over a range containing negative
+  values, or `log(x)` at `x=0`, is rejected instead of stored as active.
+- `Mechanism.add_limitation()` and `add_counter_evidence()` deduplicate and cap
+  their lists.  Repeated identical falsification messages must not grow the
+  mechanism without bound.
+- A structural defect from aggressive falsification invalidates the mechanism
+  and its dependents.  It must not remain active and be re-falsified every
+  cycle.
+- The per-cycle aggressive falsification is round-robin over active mechanisms
+  with predictions, not "most evidence wins": the latter is a positive-feedback
+  loop that selects the same mechanism forever.
+- `ResearchScheduler._enqueue_agenda()` scans past blocked or duplicate
+  questions until it has enqueued `max_agenda_questions` new tasks.  A blocked
+  top repair must not starve the rest of the agenda.
 
 
 ## Evolution workflow
@@ -1040,8 +1060,11 @@ resource-triggered at 80% of the disk/RAM budget.  The agenda includes
 `evolve_mechanisms`; the executor installs a compressed revision, records a
 level audit, or runs a bounded evolution and installs the improved mechanism
 only when it beats the seed.  Each cycle also runs one aggressive
-falsification of the best-supported mechanism unless the scheduler already
-did so.  Evolution decisions record whether a genome was selected and why it
+falsification in round-robin order over active mechanisms with predictions
+(not always the most-evidenced one, which would be a positive-feedback loop)
+unless the scheduler already did so.  A structural defect invalidates the
+mechanism so it is not re-falsified forever.  Evolution decisions record
+whether a genome was selected and why it
 was rejected.  `nia --status` is read-only; `nia --explain`
 derives a quantity from deeper principles or reports why no agreeing principle
 exists.
