@@ -92,3 +92,29 @@ def test_domain_explorer_uses_browser_without_seeds(tmp_path):
     assert session.metadata["web_queries"] == ["population"]
     assert browser.queries == ["population"]
     memory.close()
+
+
+def test_browser_observer_skips_low_quality_links(tmp_path):
+    class LowQualityBrowser(FakeBrowser):
+        def open(self, url: str) -> tuple[str, str, str]:
+            self.opened.append(url)
+            if url == "https://example.org/pop":
+                html = PAGE_HTML.replace(
+                    '<a href="https://example.org/child">child</a>',
+                    '<a href="https://example.org/login">login</a>'
+                    '<a href="https://example.org/paper.pdf">paper</a>'
+                    '<a href="https://facebook.com/page">social</a>')
+                return html, "Population", url
+            raise RuntimeError(f"unexpected URL {url}")
+
+    memory = MemoryStore(tmp_path / "memory.sqlite")
+    browser = LowQualityBrowser()
+    observer = BrowserObserver(
+        BrowserPolicy(max_pages=5, max_depth=1, same_site_only=False),
+        browser=browser, memory=memory)
+    report = observer.observe(["https://example.org/pop"])
+    assert report.pages
+    assert "https://example.org/login" not in browser.opened
+    assert "https://example.org/paper.pdf" not in browser.opened
+    assert "https://facebook.com/page" not in browser.opened
+    memory.close()

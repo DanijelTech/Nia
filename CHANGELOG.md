@@ -7,6 +7,25 @@ Fixed / Security / Verification"; različice so označene z datumom.
 
 ### Added
 
+- **Domenska indukcija iz več virov.** `MechanismInducer` zdaj inducira iz
+  numeričnih tabel, proznih relacijskih trditev (kvalitativni mehanizmi) in
+  ponovljenih numeričnih proznih trditev (konstantne meritve). Tabelni
+  mehanizmi dobijo dokaz z virom, SHA-256, enotami in številom vrstic.
+- **Znani zakoni kot semantični prior.** `KnownLawMatcher` poskusi idealni
+  plin, Ohm, Kepler, eksponentni razpad, masni zakon in Darcyjev zakon, preden
+  splošna regresija izbere neinterpretabilno kompozicijo.
+- **Metakognitivna strategija domene.** `DomainExplorer.explore_pages()`
+  poskusi znane zakone, numerične tabele in trditve/kvalitativno; ob neuspehu
+  zabeleži `strategy_exhausted` s poskusi in `next_queries`. Proposer doda
+  iskanje, pregled in kvantifikacijo kvalitativnih mehanizmov.
+- **Filtri kakovosti.** Inducer zavrne identitetne zakone, čiste premike,
+  skaliranje z 1, obratne enovhodne dvojnike, nefinitne mejne zakone in
+  modele, ki ne premagajo konstante po BIC. Web-only mehanizmi ne razglašajo
+  vzročnih povezav.
+- **Prozne relacije.** `extract_prose_relations()` deterministično izlušči
+  “X povečuje Y” / “Y pada z X” kot kandidatne kvalitativne trditve.
+- **Brskalnik.** `BrowserObserver` filtrira login/cart/privacy/search/tag/
+  binarne/socialne povezave in omeji število strani na gostitelja.
 - **Faza 3.7 — neaditivna vzročnost.** `nia/causal/invertible.py` z
   `InvertibleSCM` (`X = f(parents, U)`), eksaktno bisekcijsko abdukcijo,
   MCMC abdukcijo z ESS, kontrafaktuali z odstranitvijo šuma interveniranih

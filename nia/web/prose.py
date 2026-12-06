@@ -38,6 +38,29 @@ _PATTERNS = (
         re.IGNORECASE),
 )
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_RELATION_QUANTITY = r"[A-Za-z][A-Za-z0-9 _\-]{1,48}"
+_RELATION_PATTERNS = (
+    re.compile(
+        rf"(?P<subject>{_RELATION_QUANTITY})\s+"
+        rf"(?:increases|raises|elevates|grows with|"
+        rf"is positively (?:correlated|associated) with)\s+"
+        rf"(?!with\b)(?P<object>{_RELATION_QUANTITY})(?![A-Za-z])",
+        re.IGNORECASE),
+    re.compile(
+        rf"(?P<subject>{_RELATION_QUANTITY})\s+"
+        rf"(?:decreases|reduces|lowers|shrinks with|"
+        rf"is negatively (?:correlated|associated) with)\s+"
+        rf"(?!with\b)(?P<object>{_RELATION_QUANTITY})(?![A-Za-z])",
+        re.IGNORECASE),
+    re.compile(
+        rf"(?P<object>{_RELATION_QUANTITY})\s+"
+        rf"(?:increases|rises|grows)\s+with\s+"
+        rf"(?P<subject>{_RELATION_QUANTITY})(?![A-Za-z])", re.IGNORECASE),
+    re.compile(
+        rf"(?P<object>{_RELATION_QUANTITY})\s+"
+        rf"(?:decreases|falls|shrinks)\s+with\s+"
+        rf"(?P<subject>{_RELATION_QUANTITY})(?![A-Za-z])", re.IGNORECASE),
+)
 
 
 def _normalise_quantity(text: str) -> str:
@@ -69,6 +92,72 @@ def _claim(page: WebPage, index: int, quantity: str, value: float,
             "note": "unstructured prose; a candidate claim, not knowledge",
         },
     )
+
+
+def _relation_claim(page: WebPage, index: int, subject: str, obj: str,
+                    sign: str, sentence: str) -> Claim:
+    return Claim(
+        id=f"web:{page.sha256[:16]}:prose_relation:{index}",
+        kind="relation",
+        subject=subject,
+        predicate="prose_relation",
+        object=obj,
+        source=page.url,
+        citation=f"web:{page.url}",
+        license="unknown",
+        sha256=page.sha256,
+        confidence=0.3,
+        details={
+            "expected_sign": sign,
+            "prose": True,
+            "candidate": True,
+            "sentence": sentence[:300],
+            "note": "unstructured prose relation; a candidate claim, not "
+                    "identified causality",
+        },
+    )
+
+
+def extract_prose_relations(page: WebPage, policy: WebPolicy | None = None,
+                            start_index: int = 0,
+                            max_claims: int | None = None) -> list[Claim]:
+    """Extract candidate monotone relations from prose.
+
+    Only explicit verbs and correlation phrases are accepted.  The result is a
+    candidate qualitative relation, never a causal identification.
+    """
+    policy = policy or WebPolicy()
+    if max_claims is None:
+        max_claims = max(0, policy.max_claims_per_page - start_index)
+    if max_claims <= 0 or not page.text_excerpt.strip():
+        return []
+    claims: list[Claim] = []
+    for sentence in _SENTENCE.split(page.text_excerpt.strip()):
+        if len(claims) >= max_claims:
+            break
+        used_spans: list[tuple[int, int]] = []
+        for index, pattern in enumerate(_RELATION_PATTERNS):
+            for match in pattern.finditer(sentence):
+                if len(claims) >= max_claims:
+                    break
+                span = match.span()
+                if any(start < span[1] and span[0] < end
+                       for start, end in used_spans):
+                    continue
+                subject = _normalise_quantity(match.group("subject"))
+                obj = _normalise_quantity(match.group("object"))
+                if not subject or not obj or subject.lower() == obj.lower():
+                    continue
+                if any(char.isdigit() for char in subject + obj):
+                    continue
+                if (len(subject.split()) > 5 or len(obj.split()) > 5):
+                    continue
+                sign = "+" if index in (0, 2) else "-"
+                used_spans.append(span)
+                claims.append(_relation_claim(
+                    page, start_index + len(claims), subject, obj, sign,
+                    sentence))
+    return claims
 
 
 def extract_prose_claims(page: WebPage, policy: WebPolicy | None = None,

@@ -388,7 +388,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 538 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 547 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -789,6 +789,24 @@ harder dataset where the simple grammar honestly fails the tolerance.
   table with fewer than two numeric columns is not a mechanism.  Web-derived
   mechanisms stay candidates until an independent source or measurement
   supports them.
+- The inducer rejects identity-like laws (`y=x`, pure shifts, identity-scaled
+  variables), reverse single-input duplicates, non-finite boundary laws and
+  models that do not beat the constant BIC.  Do not weaken these filters to
+  make a noisy table produce a "mechanism".
+- Web-derived mechanisms set `causal_edges=[]`.  A law input is a functional
+  dependence, not an identified causal direction; do not reintroduce causal
+  edges from web tables or prose.
+- `KnownLawMatcher` is a semantic prior, not proof.  A match must still pass
+  R², BIC, finite-boundary and validity checks, and remains a web candidate.
+- Prose relation claims become qualitative mechanisms; repeated numeric prose
+  claims become constant measurement candidates.  A constant is not a
+  mechanism of its causes and must be quantified/falsified before promotion.
+- `DomainExplorer.explore_pages()` must try known laws, tables and claims and
+  record `strategy_exhausted` with attempts plus `next_queries` when all fail.
+  Do not replace this with a bare `no_mechanisms` gap.
+- Browser observation filters login/cart/privacy/search/tag/binary/social
+  links and caps pages per host.  A page failure is an error entry, not an
+  abort of the whole frontier.
 - `DomainSession` is persisted as `domain_session` in tier 2.  Do not store
   raw web tables or HTML in the session; only mechanisms, questions, gaps and
   links.
@@ -1049,14 +1067,25 @@ the domain name to generate search queries.  Selenium is an optional extra:
 `nia/domain/` turns open-web observation into persistent domain research.
 `DomainSession` stores name, mode, seeds, mechanisms, questions, gaps and
 cross-domain links; `DomainStore` persists it in `MemoryStore`.
-`ClaimTableBuilder` extracts numeric web tables with units;
-`MechanismInducer` fits multiple competing mechanisms, adds validity ranges and
-predictions, and marks them as web-derived candidates.
-`ExperimentProposer` proposes validity probes, mental experiments, structural
-discriminations and measurements.  `PrincipleBuilder` finds shared principles
-across sessions.  `OpenDomainSession` runs bounded domain cycles and saves
-state.  Web-only mechanisms are not promoted to core without independent
-measurement/support.
+`ClaimTableBuilder` extracts numeric web tables with units.
+`KnownLawMatcher` tries a semantic prior first: if column names/units match a
+reference law (ideal gas, Ohm, Kepler, exponential decay, mass action, Darcy),
+that structure is fitted before generic regression.
+`MechanismInducer` induces from three sources: numeric tables, prose relation
+claims (qualitative mechanisms) and repeated numeric prose claims (constant
+measurement candidates).  Table mechanisms carry summarized evidence with
+source URL, SHA-256, units and row count.  It rejects identity-like laws, pure
+shifts, identity-scaled variables, reverse single-input duplicates,
+non-finite boundary laws and models that do not beat the constant BIC.
+Web-derived mechanisms declare no causal edges.
+`DomainExplorer.explore_pages()` runs known laws, numeric tables and
+claims/qualitative induction; if all fail it records `strategy_exhausted` with
+the attempts and explicit `next_queries`.  `ExperimentProposer` proposes
+validity probes, mental experiments, structural discriminations, measurements,
+qualitative quantification and search/review queries.  `PrincipleBuilder`
+finds shared principles across sessions.  `OpenDomainSession` runs bounded
+domain cycles and saves state.  Web-only mechanisms are not promoted to core
+without independent measurement/support.
 
 ## Continuous observability and gap closure
 

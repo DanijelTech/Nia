@@ -62,3 +62,22 @@ def test_web_claims_include_prose_candidates_but_not_as_knowledge():
     result = check_claim(prose[0], {})
     assert result.status == "declared"
     assert "not knowledge" in prose[0].details["note"]
+
+
+def test_prose_sensor_extracts_relation_claims():
+    from nia.web.prose import extract_prose_relations
+
+    page = _page(
+        "Pressure increases temperature. Density decreases flow. "
+        "Flow increases with pressure.")
+    claims = extract_prose_relations(page)
+    extracted = {
+        (claim.subject, claim.object, claim.details["expected_sign"])
+        for claim in claims
+    }
+    assert ("Pressure", "temperature", "+") in extracted
+    assert ("Density", "flow", "-") in extracted
+    assert ("pressure", "Flow", "+") in extracted
+    for claim in claims:
+        assert claim.kind == "relation"
+        assert claim.details["candidate"] is True

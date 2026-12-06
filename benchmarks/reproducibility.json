@@ -56,7 +56,7 @@
     }
   },
   "environment": {
-    "git_commit": "a3711809494263b3e86e163c2d36b183f9be5878",
+    "git_commit": "e51d5556a57d5c99c814588d590b70cb235659e7",
     "machine": "x86_64",
     "nia": "1.0.0",
     "numpy": "2.5.5",

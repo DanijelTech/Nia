@@ -863,14 +863,28 @@ seed URLs, mechanisms, open questions, gaps and cross-domain links;
 `DomainStore` persists it as a `domain_session` item in tier 2.
 
 `ClaimTableBuilder` extracts numeric HTML tables, preserves headers/units and
-requires at least two numeric columns and enough rows.  `MechanismInducer`
-fits multiple competing parametric laws per table, adds validity ranges and
-predictions, and marks every result as a web-derived candidate.  A table that
-cannot produce a valid, falsifiable mechanism is skipped.
+requires at least two numeric columns and enough rows.  `KnownLawMatcher`
+tries a semantic prior before generic regression: if column names and units
+match a reference law (ideal gas, Ohm, Kepler, exponential decay, mass action,
+Darcy), that structure is fitted first.  `MechanismInducer` also induces from
+claims: prose relations become qualitative mechanisms, and repeated numeric
+prose claims become constant measurement candidates.  Every table mechanism
+carries summarized evidence with source URL, SHA-256, units and row count.
 
-`ExperimentProposer` proposes validity probes, mental/counterfactual
-questions, structural discrimination points and measurements.  `PrincipleBuilder`
-looks for shared structure and exact expression alignment across sessions and
+The inducer rejects identity-like laws (a bare variable, a pure shift, an
+identity-scaled variable), reverse duplicate single-input laws, non-finite
+boundary laws and models that do not beat the constant BIC.  Web-derived
+mechanisms declare no causal edges; a law input is a functional dependence,
+not an identified causal effect.
+
+`DomainExplorer.explore_pages()` runs three strategies in order: known-law
+matching, numeric tables, and claims/qualitative induction.  If all three
+produce no mechanism it records a `strategy_exhausted` gap with the attempts
+and writes explicit `next_queries` instead of a bare `no_mechanisms` message.
+`ExperimentProposer` then proposes validity probes, mental/counterfactual
+questions, structural discrimination points, measurements, qualitative
+quantification and targeted search/review queries.  `PrincipleBuilder` looks
+for shared structure and exact expression alignment across sessions and
 records cross-domain links.  `OpenDomainSession` runs bounded scheduler cycles,
 appends proposals, audits the hierarchy and saves the session.
 
@@ -893,6 +907,10 @@ DuckDuckGo or Google; redirect URLs are decoded to the target.  Containers use
 explicit `--no-sandbox --disable-dev-shm`.  `BrowserObserver` turns search results into a frontier, opens pages,
 feeds rendered HTML through the existing `WebPage`/claim/concept extraction,
 follows links within depth/breadth and stores only bounded claims/concepts.
+It filters non-content URLs (login, cart, privacy, search, tag/category,
+binary/media suffixes, social-media hosts) and caps pages per host, so one
+site cannot monopolise the budget.  A failed page is recorded in `errors` and
+does not abort the remaining frontier.
 `--enter-domain` without `--seed` generates queries from the domain name.
 
 Selenium is an optional extra (`.[browser]`).  When it is missing,

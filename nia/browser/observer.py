@@ -20,6 +20,40 @@ from .search import SearchResult
 from .selenium_browser import SeleniumBrowser
 
 
+_SKIP_HOSTS = frozenset({
+    "facebook.com", "www.facebook.com", "twitter.com", "www.twitter.com",
+    "x.com", "instagram.com", "www.instagram.com", "linkedin.com",
+    "www.linkedin.com", "youtube.com", "www.youtube.com", "tiktok.com",
+    "www.tiktok.com", "pinterest.com", "www.pinterest.com",
+})
+_SKIP_PATH_PARTS = (
+    "/login", "/signin", "/signup", "/register", "/account", "/cart",
+    "/checkout", "/privacy", "/terms", "/cookie", "/search", "/tag/",
+    "/category/", "/author/", "/feed", "/rss",
+)
+_SKIP_SUFFIXES = (
+    ".pdf", ".zip", ".gz", ".tar", ".jpg", ".jpeg", ".png", ".gif",
+    ".webp", ".svg", ".mp4", ".mp3", ".avi", ".mov",
+)
+
+
+def _useful_link(link: str, seed_hosts: set[str | None],
+                 same_site_only: bool) -> bool:
+    parsed = urllib.parse.urlsplit(link)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+    if parsed.hostname in _SKIP_HOSTS:
+        return False
+    if same_site_only and parsed.hostname not in seed_hosts:
+        return False
+    path = parsed.path.lower()
+    if any(part in path for part in _SKIP_PATH_PARTS):
+        return False
+    if any(path.endswith(suffix) for suffix in _SKIP_SUFFIXES):
+        return False
+    return True
+
+
 @dataclass
 class BrowserObservationReport:
     queries: list[str] = field(default_factory=list)
@@ -91,13 +125,26 @@ class BrowserObserver:
         limit = max_pages or self.policy.max_pages
         depth_limit = self.policy.max_depth if max_depth is None else max_depth
         seed_hosts = {urllib.parse.urlsplit(url).hostname for url in normalized}
-        queue: deque[tuple[str, int]] = deque((url, 0) for url in normalized)
+        usable_seeds = [url for url in normalized
+                        if _useful_link(url, seed_hosts, False)]
+        if not usable_seeds:
+            report.errors.append({
+                "url": normalized[0],
+                "error": "no usable seed URL after quality filtering"})
+            return report
+        queue: deque[tuple[str, int]] = deque((url, 0) for url in usable_seeds)
         seen: set[str] = set()
+        per_host_limit = max(2, limit // max(len(seed_hosts), 1))
+        host_counts: dict[str | None, int] = {}
         while queue and len(report.pages) < limit:
             url, depth = queue.popleft()
             if url in seen:
                 continue
             seen.add(url)
+            host = urllib.parse.urlsplit(url).hostname
+            if host_counts.get(host, 0) >= per_host_limit:
+                continue
+            host_counts[host] = host_counts.get(host, 0) + 1
             try:
                 source, _title, final_url = self.browser.open(url)
                 page = self._process(url, source, final_url, report)
@@ -109,8 +156,8 @@ class BrowserObserver:
             for link in page.links:
                 if link in seen:
                     continue
-                host = urllib.parse.urlsplit(link).hostname
-                if self.policy.same_site_only and host not in seed_hosts:
+                if not _useful_link(link, seed_hosts,
+                                    self.policy.same_site_only):
                     continue
                 queue.append((link, depth + 1))
         return report

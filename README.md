@@ -781,11 +781,24 @@ python -m nia --domain-status phase_transitions_2026-12-05
 - `DomainStore` — shranjevanje v `MemoryStore`, nalaganje in nadaljevanje.
 - `ClaimTableBuilder` — iz HTML/JSON-LD tabel zgradi numerične tabele z
   enotami iz glav.
-- `MechanismInducer` — iz vsake tabele inducira **več konkurenčnih
-  mehanizmov** z validacijskimi mejami, napovedmi in omejitvijo
-  “web-derived candidate”.
+- `KnownLawMatcher` — pred splošno regresijo poskusi znane zakone (idealni
+  plin, Ohm, Kepler, eksponentni razpad, masni zakon, Darcy), če se imena in
+  enote stolpcev ujemajo.
+- `MechanismInducer` — inducira iz **numeričnih tabel, trditev in
+  kvalitativnih odnosov**: tabele dajo kvantitativne zakone, prozne relacije
+  kvalitativne mehanizme, ponovljene numerične trditve pa konstante meritve.
+  Vsak tabelni mehanizem dobi dokaz z virom, SHA-256, enotami in številom vrstic.
+- **Filtri kakovosti** — inducer zavrne identitetne zakone (`y=x`, čisti
+  premik, skaliranje z 1), obratne dvojnike enovhodnih zakonov, nefinitne
+  zakone na meji veljavnosti in modele, ki ne premagajo konstante po BIC.
+  Web-only mehanizmi ne razglašajo vzročnih povezav.
+- `DomainExplorer.explore_pages()` — poskusi tri strategije v vrstnem redu:
+  znani zakoni → numerične tabele → trditve/kvalitativno. Če vse odpovejo,
+  zabeleži `strategy_exhausted` z poskusi in `next_queries`, namesto da bi se
+  samo predal.
 - `ExperimentProposer` — predlaga mejne probe, miselne eksperimente,
-  strukturne diskriminacije in meritve.
+  strukturne diskriminacije, meritve, kvantifikacijo kvalitativnih mehanizmov
+  ter ciljna iskanja/preglede, ko je indukcija izčrpana.
 - `PrincipleBuilder` — išče skupne principe med domenami in zabeleži
   meddomenske povezave.
 - `OpenDomainSession` — požene omejen domenski krog, zabeleži predloge in
@@ -1075,7 +1088,7 @@ vizijo:
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 538 testov, vključno s Hypothesis
+python -m pytest -q                  # 547 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -1231,7 +1244,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 538 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 547 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.

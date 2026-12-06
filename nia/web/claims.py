@@ -11,7 +11,7 @@ from typing import Any
 from ..observation.claims import Claim
 from .html import WebPage
 from .policy import WebPolicy
-from .prose import extract_prose_claims
+from .prose import extract_prose_claims, extract_prose_relations
 
 
 def _claim(page: WebPage, index: int, predicate: str, value: Any,
@@ -91,5 +91,8 @@ def extract_web_claims(page: WebPage,
              "note": "unstructured text; not a mechanism"}))
     if len(claims) < policy.max_claims_per_page:
         claims.extend(extract_prose_claims(
+            page, policy, start_index=len(claims)))
+    if len(claims) < policy.max_claims_per_page:
+        claims.extend(extract_prose_relations(
             page, policy, start_index=len(claims)))
     return claims[:policy.max_claims_per_page]

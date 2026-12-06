@@ -57,6 +57,20 @@ class ExperimentProposer:
                         "falsifying condition derived from the mechanism",
                         0.85, condition.to_dict()))
                     break
+            if (mechanism.qualitative_relations
+                    and not mechanism.algebraic_outputs()):
+                key = ("quantify", mechanism.id)
+                if key not in seen:
+                    seen.add(key)
+                    proposals.append(ExperimentProposal(
+                        "quantify", mechanism.id,
+                        "measure the related quantities to quantify "
+                        f"{mechanism.id}",
+                        "qualitative relation has no quantitative law yet",
+                        0.8,
+                        {"relations": [
+                            relation.to_dict()
+                            for relation in mechanism.qualitative_relations]}))
             if mechanism.predictions:
                 prediction = mechanism.predictions[0]
                 inputs = dict(prediction.inputs)
@@ -104,10 +118,33 @@ class ExperimentProposer:
                     f"{first.id} from {second.id}",
                     "structural expected information gain",
                     0.9, discrimination.points[0].to_dict()))
+        for query in session.metadata.get("next_queries", []):
+            if len(proposals) >= self.max_proposals:
+                break
+            key = ("search", str(query))
+            if key in seen:
+                continue
+            seen.add(key)
+            proposals.append(ExperimentProposal(
+                "search", str(query),
+                f"search for {query}",
+                "induction strategies were exhausted; gather a different "
+                "source instead of repeating the same pages",
+                0.95, {"query": str(query)}))
         for gap in session.gaps:
             if len(proposals) >= self.max_proposals:
                 break
             target = str(gap.get("target", session.id))
+            if gap.get("kind") == "strategy_exhausted":
+                key = ("review", session.name)
+                if key not in seen:
+                    seen.add(key)
+                    proposals.append(ExperimentProposal(
+                        "review", session.name,
+                        f"read a review article about {session.name}",
+                        "numeric-table and claim induction failed; seek "
+                        "definitions and known laws in a review source",
+                        0.9, {"gap": dict(gap)}))
             key = ("measure", target)
             if key in seen:
                 continue
