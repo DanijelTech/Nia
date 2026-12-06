@@ -388,7 +388,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 536 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 538 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -926,6 +926,16 @@ harder dataset where the simple grammar honestly fails the tolerance.
 - `ResearchScheduler._enqueue_agenda()` scans past blocked or duplicate
   questions until it has enqueued `max_agenda_questions` new tasks.  A blocked
   top repair must not starve the rest of the agenda.
+- `RemoteSourceResolver` resolves `probe_validity_boundary` as well as
+  evidence/prediction/repair/uncertainty/falsification.  Without it the probe
+  blocks even though a matching source exists.
+- `derive_predictions` details carry `{"revision": mechanism.revision}`.
+  After a repair the task id must change, otherwise the old completed task
+  suppresses derivation forever and the mechanism stays without predictions.
+- `cross_domain_unification` requires a substantive shared signal: a common
+  law form other than `symbolic`, a common expression shape, a common
+  dimensionless signature, or a measured common qualitative behaviour.  A
+  generic `symbolic` match is not a principle.
 
 
 ## Evolution workflow

@@ -1075,7 +1075,7 @@ vizijo:
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 536 testov, vključno s Hypothesis
+python -m pytest -q                  # 538 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -1231,7 +1231,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 536 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 538 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.

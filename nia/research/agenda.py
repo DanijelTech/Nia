@@ -164,7 +164,7 @@ class ResearchAgenda:
                 questions.append(ResearchQuestion(
                     "derive_predictions", mechanism.id, 0.95 * penalty,
                     f"mechanism {mechanism.id!r} has no falsifiable predictions.{suffix}",
-                    {}))
+                    {"revision": mechanism.revision}))
             elif not mechanism.predictions and mechanism.qualitative_relations:
                 questions.append(ResearchQuestion(
                     "quantify_mechanism", mechanism.id, 0.9,
@@ -336,7 +336,13 @@ class ResearchAgenda:
                 if first.domain == second.domain:
                     continue
                 shared = self.network.find_shared_structure(first.id, second.id)
-                if shared.score >= self.missing_link_threshold:
+                substantive = bool(
+                    shared.common_law_forms - {"symbolic"}
+                    or shared.common_expression_shapes
+                    or shared.common_dimensionless_signatures
+                    or (shared.qualitative_measured
+                        and shared.common_qualitative_behaviors))
+                if shared.score >= self.missing_link_threshold and substantive:
                     if not self.network.has_principle(first.id, second.id):
                         questions.append(ResearchQuestion(
                             "cross_domain_unification", f"{first.id}|{second.id}",

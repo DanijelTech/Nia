@@ -296,3 +296,10 @@ def test_agenda_staleness_requires_memory_and_positive_age():
     with pytest.raises(ValueError):
         ResearchAgenda(network, memory=MemoryStore(),
                        evidence_max_age_seconds=0.0)
+
+
+def test_resolver_serves_validity_boundary_questions():
+    resolver = RemoteSourceResolver(SourceRegistry([_source()]))
+    question = ResearchQuestion(
+        "probe_validity_boundary", "toy_mechanism", 0.6, "test")
+    assert resolver.resolve(question, _mechanism()) is not None

@@ -257,3 +257,20 @@ def test_agenda_does_not_repeat_evolution_after_an_attempt():
     questions = ResearchAgenda(network).questions()
     assert not any(question.kind == "evolve_mechanisms"
                    and question.target == "m" for question in questions)
+
+
+def test_agenda_keys_prediction_derivation_by_mechanism_revision():
+    from nia.research.autonomy import task_id_for_question
+
+    network = MechanismNetwork()
+    mechanism = _mechanism("m")
+    mechanism.predictions = []
+    network.add(mechanism)
+    first = next(question for question in ResearchAgenda(network).questions()
+                 if question.kind == "derive_predictions")
+    assert first.details["revision"] == 1
+    mechanism.revision = 2
+    second = next(question for question in ResearchAgenda(network).questions()
+                  if question.kind == "derive_predictions")
+    assert second.details["revision"] == 2
+    assert task_id_for_question(first) != task_id_for_question(second)

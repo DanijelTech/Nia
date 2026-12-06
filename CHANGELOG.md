@@ -128,6 +128,15 @@ Fixed / Security / Verification"; različice so označene z datumom.
 - **Privzeti obseg gramatike v supervisorju.** `--max-nodes 3` in `--cap 400`
   sta zdaj skladna s testiranim pipelineom in preprečujeta prekomerno
   zapletene zakone.
+- **Blokiran `probe_validity_boundary`.** `RemoteSourceResolver` zdaj rešuje
+  tudi to vprašanje; prej je vsak tak poskus vrnil "requires an observation
+  source".
+- **Ponovno izvajanje `derive_predictions` po popravilu.** Task id vključuje
+  revizijo mehanizma, zato popravljen mehanizem dobi novo vprašanje in ne
+  ostane brez napovedi zaradi starega zaključenega opravila.
+- **Šum pri medpodročni unifikaciji.** Agenda zahteva vsebinsko skupno
+  strukturo (obliko, dimenzijsko signaturo ali kvalitativni podpis), ne le
+  splošne oznake `symbolic`.
 
 ## [1.0.0] - 2026-12-05
 
