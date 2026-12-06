@@ -991,6 +991,32 @@ vocabulary.  The prose claim is never installed as a mechanism, never executed
 and never treated as truth; the mechanism engine must test or falsify it like
 any other web claim.
 
+### 3.40 The eight-step understanding gate
+
+`nia/metacognition/understanding_assessment.py` defines the executable
+`UnderstandingGate`.  A mechanism is `understood` only when all eight steps are
+evidenced:
+
+1. `hypothesis` — competing hypotheses or alternatives are recorded;
+2. `mechanism` — the mechanism is valid, has laws, validity conditions and
+   causal/qualitative/derived structure;
+3. `explanation` — at least one supported prediction and non-zero explanatory
+   depth;
+4. `novel_prediction` — a supported prediction was made before its independent
+   test;
+5. `independent_test` — interventional, transfer or cross-source evidence;
+6. `alternatives` — alternatives were recorded or discriminated;
+7. `reasoning_audit` — steps, assumptions and failure conditions are recorded;
+8. `epistemic_status` — all previous steps hold and no refutation is recorded.
+
+The result is `understood`, `not_understood` or `refuted`; `not_understood` is
+the honest "I do not understand" state.  `support_score` is a support measure,
+not understanding.  `promote_supported()` and `promote_to_core()` require the
+gate by default.  The research loop records the hypothesis, verification
+prediction, intervention, transfer and reasoning-trace evidence, then promotes
+only after `evaluate()`.  `nia.status` and the supervisor report understood,
+not-understood and refuted counts per mechanism.  See ADR-0013.
+
 
 ## 4. Quality gates
 

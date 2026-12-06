@@ -653,3 +653,21 @@ def test_structural_falsification_invalidates_a_nonfinite_mechanism():
     assert mechanism.counter_evidence
     assert any("boundary prediction is not finite" in limitation
                for limitation in mechanism.limitations)
+
+
+def test_executor_records_a_reasoning_audit():
+    mechanism = _gas_mechanism()
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    executor = ResearchExecutor(network, memory)
+    outcome = executor.execute(ResearchQuestion(
+        "audit_reasoning", mechanism.id, 0.45, ""))
+    assert outcome.status == "completed"
+    evidence = memory.get_evidence(outcome.evidence_id)
+    assert evidence.context["source"] == "reasoning_trace"
+    assert evidence.context["steps"]
+    assert evidence.context["failure_conditions"]
+    assert any("reasoning trace recorded" in limitation
+               for limitation in mechanism.limitations)

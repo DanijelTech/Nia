@@ -45,7 +45,7 @@ class ResearchQuestion:
         "change_representation", "compress_for_understanding",
         "cross_level_consistency", "evolve_mechanisms",
         "aggressively_falsify", "probe_validity_boundary",
-        "resolve_level_conflict", "merge_mechanisms",
+        "resolve_level_conflict", "merge_mechanisms", "audit_reasoning",
     })
 
     def __post_init__(self) -> None:
@@ -247,6 +247,16 @@ class ResearchAgenda:
                         "probe the boundary instead of assuming it",
                         {"variable": variable, "output": output,
                          "bounds": bounds}))
+            if (mechanism.status == "active"
+                    and mechanism.evidence_ids
+                    and not any("reasoning trace recorded" in limitation
+                                for limitation in mechanism.limitations)):
+                questions.append(ResearchQuestion(
+                    "audit_reasoning", mechanism.id, 0.45,
+                    f"mechanism {mechanism.id!r} has no reasoning audit; "
+                    "record its assumptions, steps and failure conditions",
+                    {"revision": mechanism.revision}))
+
 
             if mechanism.status == "active" and mechanism.predictions:
                 deepen_score: float | None = None

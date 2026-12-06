@@ -51,6 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  mechanisms: {payload['mechanisms']} "
           f"(active {payload['active_mechanisms']}, "
           f"invalidated {payload['invalidated_mechanisms']})")
+    print(f"  understanding: {payload['mechanisms_understood']} understood, "
+          f"{payload['mechanisms_not_understood']} not understood, "
+          f"{payload['mechanisms_refuted']} refuted")
     print(f"  evidence items: {payload['evidence_items']}")
     print(f"  predictions: {payload['predictions']} "
           f"(supported {payload['supported_predictions']}, "
@@ -66,8 +69,12 @@ def main(argv: list[str] | None = None) -> int:
     print()
     print("mechanisms:")
     for detail in payload["mechanism_details"]:
+        understanding = detail.get("understanding", {})
         print(f"  - {detail['id']} [{detail['status']}] "
-              f"domain={detail['domain']}")
+              f"domain={detail['domain']} "
+              f"understanding={understanding.get('status', '?')}"
+              + (f" missing={understanding.get('missing')}"
+                 if understanding.get("missing") else ""))
         for law in detail["laws"]:
             for output, expression in law["expressions"].items():
                 print(f"      {output} = {expression}")

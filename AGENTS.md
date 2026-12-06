@@ -122,9 +122,9 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 - `nia/metacognition/` — calibration, split/weighted conformal prediction
   (`conformal.py` adds covariate-shift weights, mechanism-level intervals and
   explicit epistemic/aleatoric variance decomposition), novelty, conflict,
-  `understanding_assessment.py` (support signals, explanatory depth),
-  `self_model.py` (known gaps), `unknown_detector.py` and the read-only
-  `growth.py` understanding snapshot.
+  `understanding_assessment.py` (support signals, explanatory depth and the
+  mandatory eight-step `UnderstandingGate`), `self_model.py` (known gaps),
+  `unknown_detector.py` and the read-only `growth.py` understanding snapshot.
 - `nia/consistency/` — claim and prediction agreement checks.
 - `nia/logging/` — `VerboseJournal` with a human log and a JSONL sidecar for
   every research step.
@@ -265,6 +265,12 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 15. **Prose is a sensor, not knowledge.** A prose claim is a candidate. No
     prose reader may install a mechanism, execute page content or be treated
     as a reasoning core.
+16. **Understanding is gated by eight steps.** Prediction, calibration and a
+    good fit are never sufficient. A mechanism is `understood` only when the
+    `UnderstandingGate` records hypothesis, mechanism, explanation, novel
+    prediction, independent test, alternatives, reasoning audit and a
+    non-refuted epistemic status. Otherwise it stays `not_understood` or
+    `refuted`. Promotion to specialised/core memory requires the gate.
 
 ## Conventions
 
@@ -388,7 +394,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 547 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 556 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -407,6 +413,13 @@ bimolecular mass-action reference domain; the agenda adds
 mechanism lifecycle; `benchmarks/external_bench.py` adds independent
 real-data evaluation; and `nia/web/prose.py` adds a deterministic prose
 sensor that only emits candidate claims.
+
+Phase 3.8 adds the mandatory eight-step `UnderstandingGate`: hypothesis,
+mechanism, explanation, novel prediction, independent test, alternatives,
+reasoning audit and a non-refuted epistemic status.  The research loop records
+those evidence items, promotes only after `evaluate()`, and the status and
+supervisor report `understood` / `not_understood` / `refuted` per mechanism.
+`support_score` is explicitly not understanding.  See ADR-0013.
 
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
@@ -673,9 +686,20 @@ harder dataset where the simple grammar honestly fails the tolerance.
   re-points provenance links to the summary and rewrites predictions to cite
   it. The global `max_evidence_items` cap may remove only unreferenced,
   non-summary evidence. VACUUM is intentional: forgetting must release pages.
-- Promotion (`promote_supported`, `promote_to_core`) requires understanding
-  support, not just an evidence count. `require_support=False` is only for
-  inspecting legacy stores; do not use it to promote a prediction-only model.
+- Promotion (`promote_supported`, `promote_to_core`) requires the eight-step
+  `UnderstandingGate`, not just an evidence count. `require_support=False` and
+  `require_understanding=False` are only for inspecting legacy stores; do not
+  use them to promote a prediction-only model.
+- `UnderstandingGate` returns `understood`, `not_understood` or `refuted`.
+  `not_understood` is the honest "I do not understand" state, not an error.
+  `support_score` is not understanding; `understanding_score` is only a
+  compatibility alias for `support_score`.
+- The research loop records hypothesis, verification-prediction, intervention,
+  transfer and reasoning-trace evidence, then promotes only after `evaluate()`
+  through the gate. Do not move promotion back into `update()` before the
+  intervention and reasoning evidence exist.
+- `audit_reasoning` records assumptions, steps and failure conditions. It does
+  not make a mechanism understood; the gate still decides.
 - `evaluate_model()` requires `support_sources` and computes explanatory depth
   from them. The default weights make causal/interventional/transfer/
   consistency terms heavier than prediction, and the prediction weight is
@@ -1175,6 +1199,7 @@ ODE fitting path stays wired and testable.
 | models | `tests/test_models.py` |
 | exploration | `tests/test_exploration.py` |
 | metacognition | `tests/test_metacognition.py` |
+| understanding gate | `tests/test_understanding.py` |
 | consistency | `tests/test_consistency.py` |
 | memory | `tests/test_memory.py` |
 | objective | `tests/test_objective.py` |

@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 547 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 556 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -88,7 +88,7 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 547 passed |
+| Testi | 556 passed |
 | Čas testov | ~60 s |
 | Koda `nia/` | ~27.520 vrstic |
 | Testi `tests/` | ~9.424 vrstic |
@@ -462,6 +462,40 @@ negotovost pod premikom, širša gramatika, nova raziskovalna vprašanja,
 - vsi obstoječi benchmarki ostanejo zeleni — *izpolnjeno*.
 
 **Odvisnosti:** Faza 3.5, W1–W3, W7, W9.
+
+
+### Faza 3.8 — Vrata razumevanja
+
+**Status:** izvedeno.
+
+**Cilj:** spremeniti, kaj NIA sploh sme imenovati razumevanje. Obstajati mora
+en sam obvezen in preverljiv proces, ne le ločena orodja za vzročnost,
+kontrafaktuale in razlago.
+
+**Dobavnine:**
+- [x] `UnderstandingGate` z osmimi koraki: hipoteza, mehanizem, razlaga,
+  nova napoved, neodvisni preizkus, alternative, revizija sklepanja in
+  epistemski status.
+- [x] Rezultat `understood` / `not_understood` / `refuted`; `not_understood`
+  je pošteno stanje “ne razumem”.
+- [x] `support_score` ločen od razumevanja; `understanding_score` ostaja le
+  združljivostni alias.
+- [x] `promote_supported` in `promote_to_core` privzeto zahtevata gate.
+- [x] Raziskovalni krog zabeleži hipoteze, verifikacijsko napoved, intervencijo,
+  prenos in razlogovalno sled ter promovira šele po `evaluate()`.
+- [x] `audit_reasoning` zabeleži predpostavke, korake in pogoje odpovedi.
+- [x] `nia --status` in supervisor poročata `understood`/`not_understood`/
+  `refuted` po mehanizmih.
+- [x] ADR-0013 in posodobljeni AGENTS/ARCHITECTURE/README/CHANGELOG.
+
+**Izhodni pogoj:**
+- predikcijski model se ne promovira kot razumljen — *testirano*;
+- vsak mehanizem ima ekspliciten status in seznam manjkajočih korakov —
+  *testirano*;
+- krog idealnega plina prestane gate in se promovira — *testirano*;
+- vsi obstoječi benchmarki ostanejo zeleni — *izpolnjeno*.
+
+**Odvisnosti:** Faza 3.7, W1, W7, W9.
 
 
 ### Faza 4 — Kompresija in konsolidacija razumevanja (5 tednov)
@@ -1001,7 +1035,7 @@ sočasni dostop).
 | Domenski strokovnjak | validacija pomena in mej modelov (občasno) |
 
 Če je razvijalec en sam, je vrstni red faz obvezen: 0 → 1 → 2 → 3 → 3.5 →
-3.7 → 4 → 6 → 7 → 8. Faza 5 ter W5/W6 se aktivirata šele ob izmerjenem
+3.7 → 3.8 → 4 → 6 → 7 → 8. Faza 5 ter W5/W6 se aktivirata šele ob izmerjenem
 triggerju.
 Vzporedno se lahko izvajata le W9 (benchmarki) in W10
 (dokumentacija).
@@ -1020,6 +1054,7 @@ Vzporedno se lahko izvajata le W9 (benchmarki) in W10
 | ADR-0008 | Izdajna vrata in reproducibilnost | sprejeto: funkcionalni digesti, release_check, tag CI | Faza 8 — zaključeno |
 | ADR-0009 | Neaditivni invertibilni SCM in MCMC | sprejeto: `InvertibleSCM`, eksaktna/MCMC abdukcija, nelinearna občutljivost (`docs/adr/ADR-0009-nonadditive-scm.md`) | Faza 3.7 — zaključeno |
 | ADR-0012 | Epistemska, gramatična in evalvacijska razširitev | sprejeto: uteženo konformno, masni zakon, nove agende, lifecycle, external bench, proza-senzor (`docs/adr/ADR-0012-epistemic-grammar-and-evaluation.md`) | Faza 3.7 — zaključeno |
+| ADR-0013 | Osemstopenjska vrata razumevanja | sprejeto: `UnderstandingGate`, stroga promocija, revizija sklepanja, `understood`/`not_understood`/`refuted` (`docs/adr/ADR-0013-understanding-gate.md`) | Faza 3.8 — zaključeno |
 
 ## 11. Prvi sprint (2 tedna)
 

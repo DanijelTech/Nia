@@ -77,6 +77,7 @@ class ResearchResult:
     shared_structure: dict[str, Any] | None = None
     unification: dict[str, Any] | None = None
     cross_domain_transfer: dict[str, Any] | None = None
+    understanding: dict[str, Any] | None = None
     next_question: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -93,6 +94,7 @@ class ResearchResult:
             "shared_structure": self.shared_structure,
             "unification": self.unification,
             "cross_domain_transfer": self.cross_domain_transfer,
+            "understanding": self.understanding,
             "next_question": self.next_question,
         }
 
@@ -158,6 +160,10 @@ class ResearchLoop:
         self._shared: SharedStructure | None = None
         self._unification: dict[str, Any] | None = None
         self._cross_domain_transfer: dict[str, Any] | None = None
+        self._hypothesis_evidence_id: str | None = None
+        self._verification_prediction: Prediction | None = None
+        self._verification_supported = False
+        self._understanding: dict[str, Any] | None = None
         self._next_question: dict[str, Any] | None = None
 
     def _step(self, name: str, summary: str, details: dict[str, Any]) -> None:
@@ -305,6 +311,22 @@ class ResearchLoop:
                         "r2": m.r2, "bic": m.bic,
                         "posterior": float(self._posterior[i])}
                        for i, m in enumerate(top)]})
+        hypothesis_evidence = Evidence(
+            id=f"ev_{self.domain.name}_hypotheses",
+            source="research_loop",
+            description="competing hypotheses and their selection rationale",
+            data={},
+            context={
+                "source": "hypothesis_search",
+                "alternatives": [str(model.expr) for model in top],
+                "posterior": [float(value) for value in self._posterior],
+                "selection": "BIC ranking plus posterior weighting",
+                "assumption": (
+                    "the bounded symbolic grammar is an approximation, not a "
+                    "claim that the true law is in the grammar"),
+            })
+        self.memory.put_evidence(hypothesis_evidence)
+        self._hypothesis_evidence_id = hypothesis_evidence.id
 
     def _matrix(self, data: dict[str, np.ndarray]) -> np.ndarray:
         return np.column_stack([data[k] for k in self.domain.inputs])
@@ -400,6 +422,8 @@ class ResearchLoop:
             interval={self.domain.output: (float(mu[0] - 1.96 * sd[0]),
                                            float(mu[0] + 1.96 * sd[0]))})
         supported = prediction.check({self.domain.output: float(np.mean(y))})
+        self._verification_prediction = prediction
+        self._verification_supported = supported
         self._verification = obs
         self._step("verify",
                    f"experiment confirmed the leading hypothesis={supported}; "
@@ -417,7 +441,10 @@ class ResearchLoop:
         final_model = refit_symbolic_model(best, {k: full[k] for k in self.domain.inputs},
                                            full[self.domain.output])
         self._final_model = final_model
-        mechanism = self._build_mechanism(final_model, [f"ev_{self.domain.name}_train"])
+        evidence_ids = [f"ev_{self.domain.name}_train"]
+        if self._hypothesis_evidence_id is not None:
+            evidence_ids.append(self._hypothesis_evidence_id)
+        mechanism = self._build_mechanism(final_model, evidence_ids)
         report = falsify(mechanism, self.domain, n_candidates=800, rng=self.rng)
         data_report = falsify_against_data(mechanism, self._holdout,
                                            self.domain.output, threshold=0.10)
@@ -475,6 +502,15 @@ class ResearchLoop:
         self.memory.put_evidence(ev)
         if ev.id not in self._mechanism.evidence_ids:
             self._mechanism.evidence_ids.append(ev.id)
+        if self._verification_prediction is not None:
+            self._verification_prediction.status = (
+                "supported" if self._verification_supported else "refuted")
+            self._verification_prediction.supporting_evidence = [ev.id]
+            existing = {prediction.statement
+                        for prediction in self._mechanism.predictions}
+            if self._verification_prediction.statement not in existing:
+                self._mechanism.predictions.append(
+                    self._verification_prediction)
         compression = self._mechanism.compressed()
         if compression.accepted:
             self._mechanism = compression.mechanism
@@ -485,7 +521,7 @@ class ResearchLoop:
         salience = 1.0 + float(np.max(self._posterior))
         self.memory.put_mechanism(self._mechanism, tier=3, salience=salience,
                                   provenance=self.domain.name)
-        promoted = self.memory.promote_supported(min_evidence=1)
+        promoted: list[str] = []
         self.memory.enforce_budget(self.governor)
         gt_claims = self._gt.parameter_distributions()
         discovered_params = list(self._mechanism.parameter_distributions())
@@ -530,7 +566,7 @@ class ResearchLoop:
         if not unit_report.is_consistent:
             self._mechanism.limitations.append("unit consistency check failed")
         self._step("update",
-                   f"stored mechanism {self._mechanism.id!r} (promoted={self._mechanism.id in promoted}); "
+                   f"stored mechanism {self._mechanism.id!r} (promotion deferred to the understanding gate); "
                    f"consistency with independent reference = {self._consistency.is_consistent}",
                    {"mechanism_id": self._mechanism.id,
                     "complexity": self._mechanism.complexity(),
@@ -622,6 +658,40 @@ class ResearchLoop:
             self.memory.put_evidence(transfer_evidence)
             if transfer_evidence.id not in self._mechanism.evidence_ids:
                 self._mechanism.evidence_ids.append(transfer_evidence.id)
+        try:
+            failure_conditions = [
+                condition.to_dict()
+                for condition in self._mechanism.generate_falsifying_conditions()
+                .conditions
+            ]
+        except (ValueError, KeyError):
+            failure_conditions = []
+        reasoning = Evidence(
+            id=f"ev_{self.domain.name}_reasoning",
+            source="research_loop",
+            description="reasoning trace, assumptions and failure conditions",
+            data={},
+            context={
+                "source": "reasoning_trace",
+                "steps": [{"name": step.name, "summary": step.summary}
+                          for step in self._steps],
+                "assumptions": [
+                    "observational data; causal edges are structural hypotheses",
+                    "the bounded symbolic grammar approximates, but does not "
+                    "guarantee, the true law",
+                    "validity conditions are the declared domain bounds",
+                    "active falsification uses the domain simulation as an "
+                    "oracle, not as independent field evidence",
+                ],
+                "method": (
+                    "ICP/PC -> competing symbolic hypotheses -> invariance -> "
+                    "expected information gain -> verify -> falsify -> "
+                    "consistency -> cross-domain transfer"),
+                "failure_conditions": failure_conditions,
+            })
+        self.memory.put_evidence(reasoning)
+        if reasoning.id not in self._mechanism.evidence_ids:
+            self._mechanism.evidence_ids.append(reasoning.id)
         inconsistency = self._consistency.penalty()
         best = self._final_model
         xh = self._matrix(holdout)
@@ -677,6 +747,25 @@ class ResearchLoop:
         """Current consistency report from the last update stage."""
         return self._consistency
 
+    def _promote_understanding(self) -> None:
+        """Apply the eight-step gate and promote only an understood mechanism."""
+        from ..metacognition.understanding_assessment import UnderstandingGate
+
+        assert self._mechanism is not None and self._posterior is not None
+        salience = 1.0 + float(np.max(self._posterior))
+        self.memory.put_mechanism(
+            self._mechanism, tier=3, salience=salience,
+            provenance=self.domain.name)
+        assessment = UnderstandingGate(self.memory).assess(self._mechanism)
+        promoted = self.memory.promote_supported(min_evidence=1)
+        self._understanding = assessment.to_dict()
+        self._understanding["promoted"] = promoted
+        self._step(
+            "understanding",
+            f"status={assessment.status}; missing={list(assessment.missing)}; "
+            f"promoted={promoted}",
+            self._understanding)
+
     def run(self) -> ResearchResult:
         if self._steps:
             raise RuntimeError(
@@ -691,6 +780,7 @@ class ResearchLoop:
         self.update()
         self.generalize()
         objective = self.evaluate()
+        self._promote_understanding()
         question = ResearchAgenda(self.network, self._consistency).next_question()
         self._next_question = None if question is None else question.to_dict()
         assert self._mechanism is not None
@@ -715,6 +805,7 @@ class ResearchLoop:
                               "explanation": self._shared.explanation},
             unification=self._unification,
             cross_domain_transfer=self._cross_domain_transfer,
+            understanding=self._understanding,
             next_question=self._next_question)
 
     def run_next(self, adapter: ExperimentAdapter | None = None

@@ -272,7 +272,9 @@ class ContinuousResearcher:
             self._last_understanding = dict(assessment)
             self.verbose.record(
                 "metacognition", "assessment", None,
-                f"understanding_score={assessment.get('understanding_score')} "
+                f"support_score={assessment.get('support_score')} "
+                f"understood={assessment.get('mechanisms_understood')} "
+                f"not_understood={assessment.get('mechanisms_not_understood')} "
                 f"prediction_only={assessment.get('prediction_only')}",
                 assessment=assessment)
             gaps = self._self_model()
@@ -320,7 +322,9 @@ class ContinuousResearcher:
         self.verbose.record(
             "metacognition", "step", target,
             f"after {step.get('kind')} ({step.get('status')}): "
-            f"understanding_score={assessment.get('understanding_score')} "
+            f"support_score={assessment.get('support_score')} "
+            f"understood={assessment.get('mechanisms_understood')} "
+            f"not_understood={assessment.get('mechanisms_not_understood')} "
             f"prediction_only={assessment.get('prediction_only')}",
             assessment=assessment,
             step_kind=step.get("kind"),

@@ -126,6 +126,7 @@ class ResearchExecutor:
             "probe_validity_boundary": self._probe_validity_boundary,
             "resolve_level_conflict": self._resolve_level_conflict,
             "merge_mechanisms": self._merge_mechanisms,
+            "audit_reasoning": self._audit_reasoning,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -1689,6 +1690,61 @@ class ResearchExecutor:
             "counter-evidence; a repair question now has a concrete target",
             evidence_id,
             {"conflicts": [match.to_dict() for match in matches]})
+
+    def _audit_reasoning(
+            self, question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        try:
+            plan = mechanism.generate_falsifying_conditions()
+            failure_conditions = [condition.to_dict()
+                                  for condition in plan.conditions]
+        except (ValueError, KeyError):
+            failure_conditions = []
+        steps = [
+            {"step": "structure",
+             "detail": (
+                 f"{len(mechanism.laws)} law(s), "
+                 f"{len(mechanism.entities)} entity/entities, "
+                 f"{len(mechanism.causal_edges)} causal edge(s), "
+                 f"{len(mechanism.qualitative_relations)} qualitative "
+                 "relation(s)")},
+            {"step": "validity",
+             "detail": [condition.description
+                        for condition in mechanism.validity_conditions]},
+            {"step": "evidence", "detail": list(mechanism.evidence_ids)},
+            {"step": "predictions",
+             "detail": [prediction.to_dict()
+                        for prediction in mechanism.predictions]},
+            {"step": "limitations", "detail": list(mechanism.limitations)},
+            {"step": "counter_evidence",
+             "detail": list(mechanism.counter_evidence)},
+        ]
+        audit = {
+            "source": "reasoning_trace",
+            "mechanism": mechanism.id,
+            "revision": mechanism.revision,
+            "steps": steps,
+            "assumptions": [
+                "the mechanism structure is the current best explanation, "
+                "not a proven truth",
+                "causal edges are structural hypotheses unless intervention "
+                "evidence exists",
+                "validity conditions bound the claim",
+            ],
+            "failure_conditions": failure_conditions,
+            "decision": (
+                "the mechanism is audited, not automatically understood; the "
+                "eight-step gate still decides"),
+        }
+        evidence_id = self._record_context_evidence(
+            mechanism, f"reasoning audit for {mechanism.id}", audit,
+            suffix="reasoning")
+        mechanism.add_limitation("reasoning trace recorded")
+        self._persist_mechanism(mechanism)
+        return ResearchOutcome(
+            question, "completed",
+            f"recorded a reasoning trace for {mechanism.id}",
+            evidence_id, audit)
 
     def _merge_mechanisms(
             self, question: ResearchQuestion) -> ResearchOutcome:

@@ -697,6 +697,32 @@ Baseline ne pade na vseh nalogah zato, ker je “napoved” napačna definicija
 uspeha; pade zato, ker ne zna intervenirati, abducirati, komponirati,
 prenesti ali priznati nevednosti.
 
+### Kdaj NIA sme reči “razumem”
+
+Od Faze 3.8 je razumevanje **izvršljiva vrata**, ne ocena. Mehanizem je
+`understood` samo, ko je izpolnjenih vseh osem korakov:
+
+1. **hipoteza** — zapisane so konkurenčne hipoteze ali alternative;
+2. **mehanizem** — ekspliciten, veljaven mehanizem z zakoni, pogoji veljavnosti
+   in strukturo;
+3. **razlaga** — vsaj ena podprta napoved in neničelna razlagalna globina;
+4. **nova napoved** — napoved je bila podprta z neodvisnim dokazom;
+5. **neodvisni preizkus** — intervencijski, prenosni ali cross-source dokaz;
+6. **alternative** — alternative so zapisane ali diskriminirane;
+7. **revizija sklepanja** — koraki, predpostavke in pogoji odpovedi so zapisani;
+8. **epistemski status** — vsi prejšnji koraki držijo in ni ovržbe.
+
+Rezultat je `understood`, `not_understood` ali `refuted`. `not_understood` je
+pošteno stanje “ne razumem”, ne napaka. `support_score` ni razumevanje;
+`understanding_score` je le združljivostni alias zanj.
+
+Promocija v specializirani in temeljni pomnilnik zahteva ta gate. Raziskovalni
+krog zabeleži iskanje hipotez, verifikacijsko napoved, intervencijo, prenos in
+razlogovalno sled ter promovira šele po `evaluate()`. `nia --status` in
+supervisor poročata `understood`, `not_understood` in `refuted` po mehanizmih.
+Odločitev je v `docs/adr/ADR-0013-understanding-gate.md`.
+
+
 ### Neprekinjena observabilnost in revizija
 
 Faza 15 zapira preostale vrzeli v neprekinjenem toku:
@@ -1088,7 +1114,7 @@ vizijo:
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 547 testov, vključno s Hypothesis
+python -m pytest -q                  # 556 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -1244,7 +1270,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 547 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 556 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.

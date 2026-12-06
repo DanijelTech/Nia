@@ -16,7 +16,8 @@ def test_full_loop_on_ideal_gas():
 
     names = [step.name for step in result.steps]
     assert names == ["observe", "analyze", "hypothesize", "test_invariance",
-                     "plan", "verify", "critique", "update", "generalize", "evaluate"]
+                     "plan", "verify", "critique", "update", "generalize",
+                     "evaluate", "understanding"]
 
     mechanism = result.discovered_mechanism
     assert mechanism is not None
@@ -37,6 +38,8 @@ def test_full_loop_on_ideal_gas():
     assert result.cross_domain_transfer["transferred"]
     assert result.cross_domain_transfer["transfer_error"] < 0.05
 
+    assert result.understanding is not None
+    assert result.understanding["status"] == "understood"
     assert mechanism.id in loop.network
     assert loop.memory.get_mechanism(mechanism.id).id == mechanism.id
     assert loop.memory.count_by_tier().get(2, 0) >= 1

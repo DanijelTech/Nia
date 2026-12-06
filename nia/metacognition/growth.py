@@ -16,6 +16,7 @@ import numpy as np
 from ..core.mechanism import Mechanism
 from ..core.network import MechanismNetwork
 from ..memory.store import MemoryStore
+from .understanding_assessment import UnderstandingGate
 
 
 @dataclass
@@ -30,6 +31,9 @@ class UnderstandingSnapshot:
     untested_predictions: int
     inconclusive_predictions: int
     mean_parameter_relative_uncertainty: float | None
+    mechanisms_understood: int = 0
+    mechanisms_not_understood: int = 0
+    mechanisms_refuted: int = 0
     domains: dict[str, int] = field(default_factory=dict)
     mechanism_details: list[dict[str, Any]] = field(default_factory=list)
 
@@ -46,6 +50,9 @@ class UnderstandingSnapshot:
             "inconclusive_predictions": self.inconclusive_predictions,
             "mean_parameter_relative_uncertainty":
                 self.mean_parameter_relative_uncertainty,
+            "mechanisms_understood": self.mechanisms_understood,
+            "mechanisms_not_understood": self.mechanisms_not_understood,
+            "mechanisms_refuted": self.mechanisms_refuted,
             "domains": dict(self.domains),
             "mechanism_details": list(self.mechanism_details),
         }
@@ -58,7 +65,9 @@ def _parameter_summary(distribution: Any) -> dict[str, float]:
     }
 
 
-def _mechanism_summary(mechanism: Mechanism) -> dict[str, Any]:
+def _mechanism_summary(mechanism: Mechanism,
+                       understanding: dict[str, Any] | None = None
+                       ) -> dict[str, Any]:
     laws = []
     for law in mechanism.laws:
         laws.append({
@@ -85,6 +94,7 @@ def _mechanism_summary(mechanism: Mechanism) -> dict[str, Any]:
         "predictions": [{"statement": prediction.statement,
                          "status": prediction.status}
                         for prediction in mechanism.predictions],
+        "understanding": dict(understanding or {}),
         "limitations": list(mechanism.limitations),
     }
 
@@ -136,6 +146,14 @@ def understanding_snapshot(network: MechanismNetwork | None,
     domains: dict[str, int] = {}
     for mechanism in mechanisms:
         domains[mechanism.domain] = domains.get(mechanism.domain, 0) + 1
+    gate = UnderstandingGate(memory)
+    assessments = [gate.assess(mechanism) for mechanism in mechanisms]
+    understood = sum(1 for assessment in assessments
+                     if assessment.status == "understood")
+    not_understood = sum(1 for assessment in assessments
+                         if assessment.status == "not_understood")
+    refuted_mechanisms = sum(1 for assessment in assessments
+                             if assessment.status == "refuted")
     return UnderstandingSnapshot(
         mechanisms=len(mechanisms),
         active_mechanisms=active,
@@ -148,7 +166,12 @@ def understanding_snapshot(network: MechanismNetwork | None,
         inconclusive_predictions=inconclusive,
         mean_parameter_relative_uncertainty=(
             float(np.mean(uncertainties)) if uncertainties else None),
+        mechanisms_understood=understood,
+        mechanisms_not_understood=not_understood,
+        mechanisms_refuted=refuted_mechanisms,
         domains=domains,
-        mechanism_details=[_mechanism_summary(mechanism)
-                           for mechanism in mechanisms],
+        mechanism_details=[
+            _mechanism_summary(mechanism, assessment.to_dict())
+            for mechanism, assessment in zip(mechanisms, assessments)
+        ],
     )

@@ -367,16 +367,21 @@ class MemoryStore:
         self,
         min_evidence: int = 1,
         require_support: bool = True,
+        require_understanding: bool = True,
     ) -> list[str]:
-        """Promote working mechanisms that are verified, not merely fitted.
+        """Promote working mechanisms that pass the understanding gate.
 
         A refuted prediction, counter-evidence or a non-active status keeps the
         mechanism in working memory.  With ``require_support`` (the default) at
         least one evidence source must be causal, interventional, transfer,
-        derivation or compression support; a prediction-only mechanism stays
-        in working memory.
+        derivation or compression support.  With ``require_understanding``
+        (the default) the full eight-step gate must also return ``understood``;
+        a prediction-only mechanism stays in working memory.
         """
+        from ..metacognition.understanding_assessment import UnderstandingGate
+
         promoted = []
+        gate = UnderstandingGate(self)
         for item in self.items_in_tier(3):
             if item.kind != "mechanism":
                 continue
@@ -392,6 +397,13 @@ class MemoryStore:
                 continue
             if require_support and not self._has_understanding_support(payload):
                 continue
+            if require_understanding:
+                try:
+                    mechanism = Mechanism.from_dict(payload)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if not gate.assess(mechanism).understood:
+                    continue
             self.promote(item.id, 2)
             promoted.append(item.id)
         return promoted
@@ -401,6 +413,7 @@ class MemoryStore:
         item_id: str,
         min_salience: float = 2.0,
         require_support: bool = True,
+        require_understanding: bool = True,
     ) -> MemoryItem:
         item = self.get(item_id)
         if item.kind != "mechanism":
@@ -421,6 +434,17 @@ class MemoryStore:
             raise ValueError(
                 "core promotion requires causal, interventional, transfer, "
                 "derivation or compression support")
+        if require_understanding:
+            from ..metacognition.understanding_assessment import (
+                UnderstandingGate,
+            )
+
+            mechanism = Mechanism.from_dict(item.payload)
+            assessment = UnderstandingGate(self).assess(mechanism)
+            if not assessment.understood:
+                raise ValueError(
+                    "core promotion requires the eight-step understanding gate; "
+                    f"missing: {', '.join(assessment.missing)}")
         return self.promote(item_id, 1)
 
     def deduplicate(self, tier: int | None = None) -> list[str]:

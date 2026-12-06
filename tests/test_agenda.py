@@ -274,3 +274,11 @@ def test_agenda_keys_prediction_derivation_by_mechanism_revision():
                   if question.kind == "derive_predictions")
     assert second.details["revision"] == 2
     assert task_id_for_question(first) != task_id_for_question(second)
+
+
+def test_agenda_requests_a_reasoning_audit():
+    network = MechanismNetwork()
+    network.add(_mechanism("m", evidence=["ev"]))
+    questions = ResearchAgenda(network).questions()
+    assert any(question.kind == "audit_reasoning"
+               and question.target == "m" for question in questions)

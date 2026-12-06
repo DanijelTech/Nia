@@ -58,7 +58,7 @@ def test_promotion_and_capacity():
     assert len(evicted) == 2
     assert len(store.items_in_tier(3)) == 1
     assert len(store.items_in_tier(2)) == 2
-    promoted = store.promote_supported(min_evidence=1)
+    promoted = store.promote_supported(min_evidence=1, require_understanding=False)
     assert promoted
 
 
@@ -73,7 +73,7 @@ def test_promote_supported_rejects_refuted_or_counter_evidenced_mechanisms():
         **base, "predictions": [{"status": "refuted"}]})
     store.put("counter", 3, "mechanism", "counter", {
         **base, "counter_evidence": ["e2"], "predictions": []})
-    promoted = store.promote_supported(min_evidence=1)
+    promoted = store.promote_supported(min_evidence=1, require_understanding=False)
     assert promoted == ["ok"]
     assert store.get("ok").tier == 2
     assert store.get("refuted").tier == 3
@@ -125,7 +125,7 @@ def test_promote_to_core_requires_salience_and_tier():
         store.promote_to_core("unevidenced")
     with pytest.raises(ValueError):
         store.promote_to_core("counter")
-    assert store.promote_to_core("high").tier == 1
+    assert store.promote_to_core("high", require_understanding=False).tier == 1
 
 
 def test_stats():

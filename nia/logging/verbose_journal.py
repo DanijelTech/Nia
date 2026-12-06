@@ -106,6 +106,9 @@ class VerboseJournal:
     def understanding(self, payload: dict[str, Any]) -> VerboseRecord:
         human = (
             f"mechanisms={payload.get('mechanisms')} "
+            f"understood={payload.get('mechanisms_understood')} "
+            f"not_understood={payload.get('mechanisms_not_understood')} "
+            f"refuted_mechanisms={payload.get('mechanisms_refuted')} "
             f"evidence={payload.get('evidence_items')} "
             f"predictions={payload.get('predictions')} "
             f"supported={payload.get('supported_predictions')} "

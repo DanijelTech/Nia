@@ -7,6 +7,16 @@ Fixed / Security / Verification"; različice so označene z datumom.
 
 ### Added
 
+- **Osemstopenjska vrata razumevanja.** `UnderstandingGate` zahteva hipotezo,
+  ekspliciten mehanizem, razlago, novo napoved, neodvisni preizkus,
+  alternative, revizijo sklepanja in neovržen epistemski status. Rezultat je
+  `understood`, `not_understood` ali `refuted`; `support_score` ni
+  razumevanje. `promote_supported` in `promote_to_core` privzeto zahtevata
+  gate. Raziskovalni krog zabeleži dokaze in promovira šele po `evaluate()`.
+  `nia --status` in supervisor poročata `understood`/`not_understood`/
+  `refuted`. ADR-0013.
+- **Revizija sklepanja.** `audit_reasoning` zabeleži predpostavke, korake in
+  pogoje odpovedi; gate še vedno odloča o razumevanju.
 - **Domenska indukcija iz več virov.** `MechanismInducer` zdaj inducira iz
   numeričnih tabel, proznih relacijskih trditev (kvalitativni mehanizmi) in
   ponovljenih numeričnih proznih trditev (konstantne meritve). Tabelni

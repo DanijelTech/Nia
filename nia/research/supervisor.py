@@ -211,10 +211,14 @@ class Supervisor:
                     self._notify("understanding", snapshot.to_dict())
                     mean = snapshot.mean_parameter_relative_uncertainty
                     logger.info(
-                        "understanding: mechanisms=%d evidence=%d "
+                        "understanding: mechanisms=%d understood=%d "
+                        "not_understood=%d refuted_mechanisms=%d evidence=%d "
                         "predictions=%d supported=%d refuted=%d untested=%d "
                         "inconclusive=%d mean_rel_uncertainty=%s",
-                        snapshot.mechanisms, snapshot.evidence_items,
+                        snapshot.mechanisms, snapshot.mechanisms_understood,
+                        snapshot.mechanisms_not_understood,
+                        snapshot.mechanisms_refuted,
+                        snapshot.evidence_items,
                         snapshot.predictions, snapshot.supported_predictions,
                         snapshot.refuted_predictions,
                         snapshot.untested_predictions,
