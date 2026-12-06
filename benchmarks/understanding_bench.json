@@ -15,16 +15,16 @@
         "baseline_slope": 3.952786725045343,
         "true_slope": 3.0
       },
-      "mechanism_metric": 0.01856064032628762,
+      "mechanism_metric": 0.018560640326287747,
       "mechanism_passed": true,
       "name": "intervention_extrapolation"
     },
     {
-      "baseline_metric": 0.21088079196284812,
+      "baseline_metric": 0.21088079196284787,
       "baseline_passed": false,
       "category": "understanding",
       "detail": {
-        "baseline_value": 7.891192080371533,
+        "baseline_value": 7.891192080371535,
         "mechanism_value": 10.087309451649993,
         "true_value": 10.000000000000018
       },

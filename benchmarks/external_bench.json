@@ -1,0 +1,46 @@
+{
+  "notes": [],
+  "passed": true,
+  "tasks": [
+    {
+      "beats_constant": true,
+      "conformal_coverage": 0.8571428571428571,
+      "constant_rmse": 21.759574105568607,
+      "coverage_ok": true,
+      "dataset": "trees",
+      "expression": "(a mul (Girth mul Girth))",
+      "falsification_passed": true,
+      "linear_rmse": 4.581350920171937,
+      "mechanism_rmse": 4.000725248750426,
+      "notes": [
+        "small test split: conformal coverage band is widened to [0.75, 0.99]"
+      ],
+      "passed": true,
+      "r2": 0.9651852536966841,
+      "rows": 31,
+      "target": "Volume",
+      "within_linear_tolerance": true
+    },
+    {
+      "beats_constant": true,
+      "conformal_coverage": 0.8970099667774086,
+      "constant_rmse": 6.930063087420593,
+      "coverage_ok": true,
+      "dataset": "airfoil_self_noise",
+      "expression": "(a mul (displacement_thickness sub 1))",
+      "falsification_passed": false,
+      "linear_rmse": 4.564508394419613,
+      "mechanism_rmse": 6.59285562354632,
+      "notes": [
+        "conformal coverage band is [0.82, 0.98]",
+        "mechanism RMSE exceeds 110% of the independent OLS baseline",
+        "holdout falsification failed; the bounded grammar is inadequate for this dataset"
+      ],
+      "passed": false,
+      "r2": 0.0949202203005608,
+      "rows": 1503,
+      "target": "sound_pressure_level",
+      "within_linear_tolerance": false
+    }
+  ]
+}

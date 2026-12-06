@@ -28,12 +28,12 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | Sposobnost (vizija §4) | Implementacija |
 | --- | --- |
 | 4.1 Zaznavanje zakonitosti in invariantnosti | `nia/discovery/invariance.py`, `nia/discovery/symbolic.py`, `nia/core/network.py` |
-| 4.2 Razumevanje vzročnosti | `nia/causal/graph.py` (d-separacija, backdoor množice), `nia/causal/scm.py` (do-račun, kontrafaktuali), `nia/causal/discovery.py` (PC) |
-| 4.3 Univerzalna načela | `nia/core/network.py` (`find_shared_structure`, vzročni motivi), `nia/discovery/symbolic.py` (`classify_form`) |
+| 4.2 Razumevanje vzročnosti | `nia/causal/graph.py` (d-separacija, backdoor množice), `nia/causal/scm.py` (do-račun, kontrafaktuali), `nia/causal/nonlinear.py`, `nia/causal/invertible.py` (neaditivni SCM, MCMC abdukcija, občutljivost), `nia/causal/discovery.py` (PC) |
+| 4.3 Univerzalna načela | `nia/core/network.py` (`find_shared_structure`, vzročni motivi), `nia/discovery/symbolic.py` (`classify_form`, `mass_action`), `nia/core/invariants.py` (polinomske invariante) |
 | 4.4 Notranji modeli in simulacija | `nia/core/mechanism.py`, `nia/models/dynamical.py` (RK4 ODE, prilagajanje) |
 | 4.5 Samostojno odkrivanje | `nia/research/loop.py`, `nia/research/falsification.py` |
-| 4.6 Metakognicija in prepoznavanje neznanega | `nia/metacognition/` (kalibracija, konformalna napoved, novost, konflikt) |
-| 4.7 Medpodročno povezovanje | `nia/core/network.py` (`cross_domain_links`, `unify`, `build_hierarchy`), `nia/domains/` |
+| 4.6 Metakognicija in prepoznavanje neznanega | `nia/metacognition/` (kalibracija, utežena konformalna napoved pod premikom, epistemična/aleatorična razdelitev, novost, konflikt) |
+| 4.7 Medpodročno povezovanje | `nia/core/network.py` (`cross_domain_links`, `unify`, `build_hierarchy`), `nia/domains/` (idealni plin, elektrika, kemijska kinetika, Darcyjev tok, nihalo) |
 | 4.8 Večnivojsko razumevanje | `Mechanism.abstraction_level`, `derived_from`, `explain_from_deeper_principles`, `detect_inconsistencies_across_levels` |
 | 4.9 Opazovanje sveta | `nia/observation/` (omejeni dokazi, indukcija in ovržba, vprašanja) |
 | 4.10 Kvalitativni mehanizmi | `QualitativeRelation`, `nia/discovery/qualitative.py`, `quantify_mechanism` |
@@ -44,6 +44,9 @@ placeholderjev, stubov ali simuliranih rezultatov.
 | 4.15 Kompetence in reprezentacija | `nia/metacognition/competence.py`, `representation.py`, `gaps.py` |
 | 4.16 Understanding benchmark | `benchmarks/understanding_bench.py` |
 | 4.17 Neprekinjena observabilnost | `ContinuousResearcher`, `VerboseJournal`, `--status`, `--explain` |
+| 4.18 Življenjski cikel mehanizmov | `Mechanism.diff/merge`, `MemoryStore.propagate_confidence`, `MechanismNetwork.propagate_confidence` |
+| 4.19 Neodvisno vrednotenje | `benchmarks/external_bench.py`, `benchmarks/external_baseline.json` |
+| 4.20 Proza kot senzor | `nia/web/prose.py` (deterministične kandidatne trditve, brez LLM) |
 
 ## Izdaja 1.0.0
 
@@ -56,7 +59,8 @@ python -m benchmarks.reproduce --check
 ```
 
 - `benchmarks/release_report.json` beleži vsak prehod (verzija, dokumenti,
-  baseline, NIA-Bench, law, causal, reproducibilnost, pytest, pyflakes, mypy).
+  baseline, NIA-Bench, law, causal, external, reproducibilnost, pytest,
+  pyflakes, mypy).
 - `benchmarks/reproducibility.json` beleži okolje in funkcionalne digeste
   (brez strojno odvisnih časov).
 - `docs/REPRODUCIBILITY.md` opisuje deterministične dele in neodvisno ponovitev.
@@ -89,6 +93,18 @@ Izpiši celotno revizijsko poročilo v JSON:
 
 ```bash
 python -m nia --domain electrical --json
+```
+
+Zaženi krog na kemijski referenčni domeni (bimolekularni masni zakon):
+
+```bash
+python -m nia --domain chemical_kinetics
+```
+
+Zaženi krog na geološki referenčni domeni (Darcyjev zakon):
+
+```bash
+python -m nia --domain darcy_flow
 ```
 
 Prilagodi parametre nihala iz simulirane trajektorije:
@@ -978,9 +994,9 @@ Faza 3 doda:
 - `nia/causal/identification.py` — front-door množice, instrumentalne
   spremenljivke, linearni front-door/Wald IV estimatorja in meje
   občutljivosti za linearni model.
-- `benchmarks/causal_bench.py` — 7 nalog: nelinearna intervencija,
-  nelinearni kontrafaktual, front-door/IV identifikacija, front-door/IV
-  ocena in meje občutljivosti.
+- `benchmarks/causal_bench.py` — 8 nalog: nelinearna intervencija,
+  nelinearni kontrafaktual, neaditivni invertibilni kontrafaktual, front-door/IV
+  identifikacija, front-door/IV ocena in meje občutljivosti.
 
 ```bash
 python -m benchmarks.causal_bench
@@ -1019,10 +1035,47 @@ python -m benchmarks.law_bench
 | exponential decay | `y = y0·exp(-k t)`, `y0 ≈ 3`, `k ≈ 0.7`, enote |
 | pendulum | SINDy: `θ' = ω`, `ω' = -(g/L)sin θ - c ω` |
 
+## Epistemska zrelost, širša gramatika in neodvisno vrednotenje
+
+Faza 3.7 zapira vrzeli, ki niso bile vzročne narave, ne da bi spremenila
+vizijo:
+
+- **Neaditivna vzročnost.** `nia/causal/invertible.py` predstavlja
+  `X = f(parents, U)`, kjer je `f` monotona v `U`. Eksaktna abdukcija z
+  bisekcijo je na voljo, ko so opazovana vsa vozlišča; pri delni evidenci
+  `mcmc_abduction` vrne posteriorni vzorec, sprejemno stopnjo in ESS.
+  `latent_confounder_sensitivity` doda eksplicitno latentno vozlišče in
+  poroča opazovalni nagib, intervencijski učinek in njuno razliko.
+- **Kalibracija pod premikom.** `nia/metacognition/conformal.py` doda uteženo
+  split-conformal napoved z razmerjem gostot, `MechanismConformal` za
+  izvršljive mehanizme in eksplicitno razdelitev na epistemično
+  (parameter) in aleatorično (šum) negotovost.
+- **Širša gramatika.** `fit_mass_action` odkrije celoštevilski masni zakon
+  `rate = k Π c_i^{n_i}`, `discover_polynomial_invariants` najde invariante,
+  kot je `x² + v² = const`, SINDy pa lahko uporabi robustni lokalni
+  polinomski odvod namesto centralnih razlik.
+- **Kemijska in geološka domena.** `nia/domains/chemistry.py` doda
+  bimolekularni masni zakon `rate = k [A][B]` z enotami koncentracije in
+  hitrostne konstante; `nia/domains/geology.py` doda Darcyjev zakon
+  `Q = K A i`. Zaženi ju z `--domain chemical_kinetics` oziroma
+  `--domain darcy_flow`.
+- **Nova vprašanja in življenjski cikel.** Agenda doda
+  `probe_validity_boundary`, `resolve_level_conflict` in `merge_mechanisms`;
+  `Mechanism.diff/merge` in `propagate_confidence` omogočata varen diff,
+  združevanje in širjenje zaupanja skozi odvisnike.
+- **Neodvisno vrednotenje.** `benchmarks/external_bench.py` oceni mehanizem na
+  held-out delitvi priloženih resničnih meritev proti konstantni in OLS osnovi.
+  `trees` mora prestati vse kriterije; `airfoil` se pošteno poroča kot
+  omejitev gramatike.
+- **Proza kot senzor.** `nia/web/prose.py` deterministično izlušči eksplicitne
+  numerične trditve iz omejenega odseka besedila. Vsaka trditev je kandidat z
+  `candidate=True`; senzor ne uporablja LLM in ne vstavi mehanizma.
+
+
 ## Testiranje in kakovost
 
 ```bash
-python -m pytest -q                  # 485 testov, vključno s Hypothesis
+python -m pytest -q                  # 532 testov, vključno s Hypothesis
 python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks        # strict iz pyproject.toml
 python -m benchmarks.run             # zapiše benchmarks/baseline.json
@@ -1031,6 +1084,8 @@ python -m benchmarks.profile         # zapiše benchmarks/PROFILING.md
 python -m benchmarks.nia_bench       # zapiše benchmarks/nia_bench.json
 python -m benchmarks.law_bench       # zapiše benchmarks/law_bench.json
 python -m benchmarks.causal_bench    # zapiše benchmarks/causal_bench.json
+python -m benchmarks.external_bench  # neodvisno vrednotenje na resničnih meritvah
+python -m benchmarks.external_bench --check  # primerja s committed pragovi
 ```
 
 CI (`.github/workflows/ci.yml`) izvaja pytest, pyflakes in mypy na Python
@@ -1087,9 +1142,10 @@ gotovost:
   če indukcija ne prestane holdout falsifikacije, mehanizma ne vstavi, ampak
   zabeleži `observation_gap`. Ne shranjuje surovih podatkov in ne brska po
   spletu.
-- **Simbolična gramatika.** Indukcija išče izraze do nastavljivega proračuna
-  vozlišč z eno multiplikativno konstanto. Ne more odkriti poljubnih
-  večparametrskih zaprtih oblik, kot je `a·sin(b·x)`.
+- **Simbolična gramatika.** Indukcija išče po omejeni, interpretabilni
+  knjižnici (potence, produkti potenc, masni zakon, eksponentne, sinusoidne,
+  afine/kvadratne in razmerja). Ne pokrije poljubnega prostora izrazov ali
+  poljubnih nelinearnih ODE knjižnic.
 - **PC odkrivanje.** Testi pogojne neodvisnosti uporabljajo Fisher-z
   parcialne korelacije, ki predpostavljajo linearno-Gaussovo odvisnost. PC
   vrne delno usmerjen graf; smeri, ki jih podatki ne morejo določiti,
@@ -1099,9 +1155,10 @@ gotovost:
   je lahko nedoločeno; raziskovalni krog to poroča in se vrne na PC
   asociacije kot *kandidate* starše, ki se nato preizkusijo z intervencijo.
 - **Vzročni modeli.** `LinearGaussianSCM` daje eksaktne intervencije in
-  kontrafaktuale le za linearno-Gaussove mehanizme. Funkcijski mehanizmi
-  podpirajo stiskanje z `do`, vendar nelinearna identifikacija kontrafaktualov
-  ni eksaktna.
+  kontrafaktuale za linearno-Gaussove mehanizme. `InvertibleSCM` ponuja
+  eksaktno abdukcijo pri polni evidenci in MCMC posterior pri delni; nobena
+  od teh poti ni splošna identifikacija poljubnega nelinearnega sistema z
+  neznanim confounderjem.
 - **Dinamično prilagajanje.** Ocena parametrov ODE je lokalna nelinearna
   metoda najmanjših kvadratov; ni garancije globalnega optimuma.
 - **Iskanje po pomnilniku.** Iskanje je leksikalno (IDF-uteženo), ne gosto
@@ -1116,24 +1173,36 @@ gotovost:
 - **Preprosta gramatika na resničnih podatkih.** Ista omejena simbolična
   gramatika se uporablja tudi na resničnih meritvah; na kompleksnih datasetih
   (npr. airfoil) lahko pošteno odpove. To je rezultat, ne skriti fallback.
-- **NIA-Bench.** To je 11-nalogni NIA-Bench, ne še javni benchmark z
-  neodvisnimi zunanjimi datasetti in zgodovinskimi regresijskimi pragovi.
-- **Parametrična indukcija.** Faza 2 išče po omejeni knjižnici šablonov
-  (potence, produkti potenc, eksponentne, sinusoidne, afine/kvadratne in
-  razmerja), ne po poljubnem prostoru izrazov. Večparametrsko nelinearno
-  prilagajanje je lokalno in nima garancije globalnega optimuma.
+- **NIA-Bench.** To je 11-nalogni interni NIA-Bench. Neodvisni
+  `benchmarks/external_bench.py` doda held-out resnične meritve in committed
+  pragove, a še ni javni benchmark z zunanjo recenzijo in večjim korpusom.
+- **Parametrična indukcija.** Išče po omejeni knjižnici šablonov
+  (potence, produkti potenc, celoštevilski masni zakon, eksponentne,
+  sinusoidne, afine/kvadratne in razmerja), ne po poljubnem prostoru izrazov.
+  Večparametrsko nelinearno prilagajanje je lokalno in nima garancije
+  globalnega optimuma.
 - **Enote.** Numerične konstante so pri analizi enot brezdimenzijske; parametri
   morajo imeti eksplicitno deklarirane enote, sicer analiza ni smiselna.
-- **SINDy.** Odkritje ODE temelji na centralnih diferenčnih odvodih in izbrani
-  knjižnici (polinomi in `sin`). Na zelo šumnih, togih ali redkih časovnih
-  vrstah lahko odpove; rezultat je treba preveriti z neodvisno simulacijo.
-- **Nelinearni SCM.** Faza 3 pokrije aditivno-šumni nelinearni SCM z
-  Gaussovim šumom. Neaditivni šum, splošna abdukcija in MCMC so odloženi.
-  Importance sampling lahko pri ekstremni evidenci vrne nizek ESS; guard to
-  zazna in zahteva več vzorcev.
+- **SINDy.** Odkritje ODE uporabi centralne razlike ali robustni lokalni
+  polinomski odvod in izbrano knjižnico (polinomi in `sin`). Na zelo šumnih,
+  togih ali redkih časovnih vrstah lahko odpove; rezultat je treba preveriti z
+  neodvisno simulacijo.
+- **Nelinearni SCM.** Aditivno-šumni SCM uporablja importance sampling;
+  neaditivni `InvertibleSCM` uporablja bisekcijo pri polni evidenci in MCMC
+  pri delni. MCMC je počasnejši in zahteva `u_bounds`, ki zajame relevantno
+  območje šuma. Občutljivostna analiza je mrežna in ni analitična meja.
 - **Identifikacija.** Front-door in IV se preverjata grafično; linearni
   front-door/Wald estimatorja sta diagnostična, ne splošna nelinearna
   identifikacija. Meje občutljivosti veljajo za linearni model.
+- **Proza.** `nia/web/prose.py` je deterministični senzor z omejenim
+  besednjakom enot; ne razume prostega jezika in ne vstavi mehanizma. Prozne
+  trditve so kandidati, ki jih je treba preizkusiti ali ovreči.
+- **Dolgotrajni zagon.** Supervisor, razporejevalnik, obnovitev in MTTR so
+  implementirani, a validiran 7-dnevni neprekinjen zagon na resničnem okolju
+  še ni izveden.
+- **Geologija in drugi viri.** Katalog pokriva astronomijo, podnebje, družbo,
+  ekonomijo, demografijo, biologijo in kemijo; geološka referenčna domena
+  `DarcyDomain` obstaja, geološki oddaljeni viri pa še niso vključeni.
 - **Pomen "razumevanja".** Trditev NIA je operacionalna: gradi izvršljive,
   ovržljive modele, ki podpirajo intervencije. Ne trdi zavesti, čutečnosti
   ali splošne inteligence.
@@ -1162,7 +1231,7 @@ prestane aktivno falsifikacijo, se prenese med okolji, poveže skupno
 strukturo `ratio_law` in poroča kalibrirano negotovost.
 
 Faza 0 (stabilizacija in baseline) je izvedena in lokalno preverjena:
-`mypy --strict`, `pyflakes`, 228 testov vključno s Hypothesis property testi,
+`mypy --strict`, `pyflakes`, 532 testov vključno s Hypothesis property testi,
 ponovljiv baseline (`benchmarks/baseline.json`), profiling poročilo in
 ADR-0001. CI workflow za Python 3.11–3.13 je pripravljen; prvi zagon na
 GitHubu potrdi celotno matriko.
@@ -1180,6 +1249,14 @@ nihalo).
 Faza 3 je izvedena: aditivno-šumni nelinearni SCM, multi-start penalizirana
 abdukcija, importance-sampling kontrafaktuali, front-door/IV identifikacija in
 meje občutljivosti.
+
+Faza 3.7 je izvedena: neaditivni invertibilni SCM z MCMC abdukcijo,
+utežena konformalna napoved pod premikom in epistemična/aleatorična
+razdelitev, celoštevilski masni zakon, polinomske invariante, robustni SINDy
+odvodi, kemijska domena, nova vprašanja agende, `Mechanism.diff/merge`,
+propagacija zaupanja, neodvisni external benchmark in deterministični
+proza-senzor. Neodvisni benchmark na `trees` prestane vse kriterije; `airfoil`
+se pošteno poroča kot omejitev gramatike.
 
 Sledi uskladitev z vrhovno vizijo: `docs/VISION.md` je zakon; mreža mehanizmov
 ima revizije, arhiv, propagacijo invalidacije in simbolično abstrakcijo;

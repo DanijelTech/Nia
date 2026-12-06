@@ -377,6 +377,16 @@ class MechanismNetwork:
     def by_domain(self, domain: str) -> list[Mechanism]:
         return [m for m in self._mechanisms.values() if m.domain == domain]
 
+    def merge_mechanisms(self, first_id: str, second_id: str, *,
+                         name: str | None = None,
+                         domain: str | None = None) -> Mechanism:
+        """Merge two connected mechanisms and install the result."""
+        first = self.get(first_id)
+        second = self.get(second_id)
+        merged = first.merge(second, name=name, domain=domain)
+        self.add(merged)
+        return merged
+
     # -- composition ---------------------------------------------------------
     def compose(
         self,
@@ -755,6 +765,41 @@ class MechanismNetwork:
         if reason and reason not in target.limitations:
             target.limitations.append(f"invalidated: {reason}")
         return [mechanism_id, *self._invalidate_dependents(mechanism_id, reason)]
+
+    def propagate_confidence(self, mechanism_id: str, memory: Any,
+                             evidence_id: str, *, supports: bool = True,
+                             amount: float = 0.1,
+                             decay: float = 0.5) -> dict[str, float]:
+        """Propagate one evidence record's trust update through dependents.
+
+        The named mechanism receives the full update; each dependent receives
+        a decayed update because it inherits only part of the evidence.  Items
+        absent from memory are skipped and the returned map records exactly
+        which mechanisms were updated.
+        """
+        if amount < 0.0:
+            raise ValueError("amount must be non-negative")
+        if not 0.0 <= decay <= 1.0:
+            raise ValueError("decay must lie in [0, 1]")
+        self.get(mechanism_id)
+        updated: dict[str, float] = {}
+        visited: set[str] = set()
+
+        def visit(current_id: str, delta: float) -> None:
+            if current_id in visited:
+                return
+            visited.add(current_id)
+            try:
+                updated[current_id] = memory.propagate_confidence(
+                    current_id, evidence_id, supports=supports,
+                    amount=abs(delta))
+            except KeyError:
+                pass
+            for dependent in self._direct_dependents(current_id):
+                visit(dependent, abs(delta) * decay)
+
+        visit(mechanism_id, amount)
+        return updated
 
     def replace(self, old_id: str, new_mechanism: Mechanism,
                 reason: str = "", invalidate_dependents: bool = True) -> list[str]:

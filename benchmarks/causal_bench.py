@@ -10,11 +10,12 @@ from typing import Any
 import numpy as np
 
 from nia.causal import (
-    CausalGraph, NonlinearSCM, fit_nonlinear_scm, front_door_effect_from_data,
-    front_door_sets, instrumental_variable_effect, instrumental_variables,
+    CausalGraph, InvertibleSCM, NonlinearSCM, fit_invertible_scm,
+    fit_nonlinear_scm, front_door_effect_from_data, front_door_sets,
+    instrumental_variable_effect, instrumental_variables,
     linear_omitted_bias_bounds,
 )
-from nia.expression import Const, Unary, Var
+from nia.expression import Binary, Const, Unary, Var
 
 
 @dataclass
@@ -87,6 +88,40 @@ def _nonlinear_counterfactual(seed: int) -> CausalTaskResult:
         {"true_mean": truth["Y"], "fitted_mean": estimate["Y"]})
 
 
+def _invertible_scm() -> InvertibleSCM:
+    graph = CausalGraph(["X", "Y"], {("X", "Y")})
+    return InvertibleSCM(
+        graph,
+        {
+            "X": Unary("exp", Var("U")),
+            "Y": Binary(
+                "mul",
+                Unary("exp", Binary("mul", Const(0.5), Var("X"))),
+                Unary("exp", Var("U")),
+            ),
+        },
+        {"X": 0.3, "Y": 0.1},
+    )
+
+
+def _invertible_counterfactual(seed: int) -> CausalTaskResult:
+    rng = np.random.default_rng(seed)
+    true = _invertible_scm()
+    data = true.sample(3000, rng)
+    fitted = fit_invertible_scm(
+        data, true.graph, noise_kind="multiplicative")
+    observed = true.sample(1, rng)
+    evidence = {"X": float(observed["X"][0]), "Y": float(observed["Y"][0])}
+    truth = true.counterfactual_point(evidence, {"X": 1.0})
+    estimate = fitted.counterfactual_point(evidence, {"X": 1.0})
+    error = abs(estimate["Y"] - truth["Y"])
+    return CausalTaskResult(
+        "invertible_counterfactual", "counterfactual_mean_error", error, 0.05,
+        error <= 0.05,
+        {"true_mean": truth["Y"], "fitted_mean": estimate["Y"],
+         "evidence": evidence})
+
+
 def _frontdoor_identification(seed: int) -> CausalTaskResult:
     graph = CausalGraph(
         ["U", "X", "M", "Y"],
@@ -150,6 +185,7 @@ def run_causal_bench(seed: int = 0) -> CausalBenchResult:
     return CausalBenchResult(seed, [
         _nonlinear_intervention(seed),
         _nonlinear_counterfactual(seed),
+        _invertible_counterfactual(seed),
         _frontdoor_identification(seed),
         _iv_identification(seed),
         _frontdoor_effect(seed),

@@ -7,6 +7,31 @@ Fixed / Security / Verification"; različice so označene z datumom.
 
 ### Added
 
+- **Faza 3.7 — neaditivna vzročnost.** `nia/causal/invertible.py` z
+  `InvertibleSCM` (`X = f(parents, U)`), eksaktno bisekcijsko abdukcijo,
+  MCMC abdukcijo z ESS, kontrafaktuali z odstranitvijo šuma interveniranih
+  vozlišč in `latent_confounder_sensitivity` z eksplicitnim latentnim
+  confounderjem. ADR-0009.
+- **Faza 3.7 — epistemska zrelost.** `nia/metacognition/conformal.py` z
+  uteženo konformalno napovedjo pod premikom porazdelitve,
+  `MechanismConformal` in eksplicitno epistemično/aleatorično razdelitvijo;
+  `ParametricModel.predictive_components`.
+- **Faza 3.7 — širša gramatika.** `fit_mass_action` (celoštevilski masni
+  zakon), `discover_polynomial_invariants` (npr. `x² + v² = const`) in
+  `local_polynomial_derivative` za robustni SINDy.
+- **Faza 3.7 — kemijska in geološka domena.** `MassActionDomain`
+  (`python -m nia --domain chemical_kinetics`) z bimolekularnim masnim
+  zakonom in `DarcyDomain` (`python -m nia --domain darcy_flow`) z Darcyjevim
+  zakonom `Q = K A i`, oba s preverjenimi enotami.
+- **Faza 3.7 — agenda in življenjski cikel.** `probe_validity_boundary`,
+  `resolve_level_conflict` in `merge_mechanisms` z resničnimi handlerji;
+  `Mechanism.diff/merge`, `MemoryStore.propagate_confidence` in
+  `MechanismNetwork.propagate_confidence`.
+- **Faza 3.7 — neodvisno vrednotenje.** `benchmarks/external_bench.py` na
+  held-out resničnih meritvah s konstantno/OLS osnovo, konformalno pokritostjo,
+  falsifikacijo in `external_baseline.json`; vključen v `release_check`.
+- **Faza 3.7 — proza kot senzor.** `nia/web/prose.py` deterministično izlušči
+  kandidatne numerične trditve; brez LLM in brez vstavljanja mehanizmov.
 - **Faza 9 — evolucija mehanizmov.** `nia/evolution/` z `MechanismGenome`,
   `MechanismVariator`, `EvolutionArchive`, `LineageStore` in
   `EvolutionEngine`. Mutacija parametrov/veljavnosti/povezav, zamenjava zakona

@@ -4,7 +4,10 @@ import numpy as np
 import pytest
 
 from nia.__main__ import main
-from nia.domains import IdealGasDomain, OhmDomain, PendulumDomain
+from nia.consistency import check_mechanism_units
+from nia.domains import (
+    DarcyDomain, IdealGasDomain, MassActionDomain, OhmDomain, PendulumDomain,
+)
 
 
 def test_ideal_gas_domain():
@@ -40,6 +43,34 @@ def test_ohm_domain():
     domain = OhmDomain()
     gt = domain.ground_truth_mechanism()
     assert gt.predict({"V": 5.0, "R": 10.0}).values["I"] == 0.5
+
+
+def test_mass_action_domain():
+    domain = MassActionDomain()
+    ground_truth = domain.ground_truth_mechanism()
+    prediction = ground_truth.predict({"A": 2.0, "B": 3.0}).values["rate"]
+    assert prediction == pytest.approx(9.0)
+    assert ground_truth.validate() == []
+    report = check_mechanism_units([ground_truth])
+    assert report.is_consistent
+    assert report.checked_laws == 1
+    data = domain.sample(40, np.random.default_rng(0))
+    assert set(data) == {"A", "B", "rate"}
+    assert data["rate"].size == 40
+
+
+def test_darcy_domain():
+    domain = DarcyDomain()
+    ground_truth = domain.ground_truth_mechanism()
+    prediction = ground_truth.predict(
+        {"area": 5.0, "gradient": 0.01}).values["flow"]
+    assert prediction == pytest.approx(5.0e-5)
+    assert ground_truth.validate() == []
+    report = check_mechanism_units([ground_truth])
+    assert report.is_consistent
+    data = domain.sample(40, np.random.default_rng(0))
+    assert set(data) == {"area", "gradient", "flow"}
+    assert data["flow"].size == 40
 
 
 def test_pendulum_domain_trajectory():

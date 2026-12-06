@@ -18,7 +18,7 @@ from scipy.optimize import least_squares
 
 from ..core.mechanism import Law
 from ..expression import Binary, Const, Expr, Param, Unary, Var
-from ..numerics import nearest_psd
+from ..numerics import decompose_predictive_variance, nearest_psd
 from ..uncertainty import Distribution, Gaussian
 
 
@@ -55,9 +55,8 @@ class ParametricModel:
             predicted = np.full(n, float(predicted))
         return predicted
 
-    def predictive_std(self, variables: dict[str, np.ndarray]) -> np.ndarray:
-        dof = max(self.n - len(self.param_names), 1)
-        noise = self.rss / dof
+    def _parameter_gradient(self, variables: dict[str, np.ndarray]) -> np.ndarray:
+        """Central-difference derivative of the prediction per parameter."""
         n = next(iter(variables.values())).size if variables else 1
         gradient = np.zeros((n, len(self.param_names)))
         for j, name in enumerate(self.param_names):
@@ -78,9 +77,21 @@ class ParametricModel:
             grad = (np.asarray(self.expr.evaluate(env_up), dtype=float)
                     - np.asarray(self.expr.evaluate(env_down), dtype=float)) / (2 * step)
             gradient[:, j] = np.broadcast_to(grad, (n,))
-        variance = noise + np.einsum("ij,jk,ik->i", gradient,
-                                     self.param_covariance, gradient)
-        return np.asarray(np.sqrt(np.clip(variance, 1e-18, None)), dtype=float)
+        return gradient
+
+    def predictive_components(self, variables: dict[str, np.ndarray]
+                              ) -> tuple[np.ndarray, np.ndarray]:
+        """Return ``(aleatoric, epistemic)`` predictive variances per row."""
+        dof = max(self.n - len(self.param_names), 1)
+        noise = self.rss / dof
+        gradient = self._parameter_gradient(variables)
+        return decompose_predictive_variance(
+            noise, gradient, self.param_covariance)
+
+    def predictive_std(self, variables: dict[str, np.ndarray]) -> np.ndarray:
+        aleatoric, epistemic = self.predictive_components(variables)
+        variance = np.clip(aleatoric + epistemic, 1e-18, None)
+        return np.asarray(np.sqrt(variance), dtype=float)
 
     def parameter_distributions(self) -> dict[str, Gaussian]:
         return {
@@ -189,6 +200,92 @@ def templates(variable_names: list[str], max_params: int = 3,
             seen.add(key)
             unique.append(template)
     return unique
+
+
+def _integer_power(name: str, order: int) -> Expr | None:
+    if order == 0:
+        return None
+    if order == 1:
+        return Var(name)
+    return Binary("pow", Var(name), Const(float(order)))
+
+
+def _mass_action_expression(names: list[str],
+                            orders: tuple[int, ...]) -> Expr:
+    expression: Expr = Param("p0")
+    for name, order in zip(names, orders):
+        factor = _integer_power(name, order)
+        if factor is not None:
+            expression = Binary("mul", expression, factor)
+    return expression
+
+
+def fit_mass_action(variables: dict[str, np.ndarray], target: np.ndarray,
+                    max_order: int = 3,
+                    max_variables: int = 4) -> ParametricModel:
+    """Fit ``rate = k * product(concentration_i ** order_i)``.
+
+    Orders are non-negative integers, which is the mass-action grammar of
+    chemical kinetics.  The rate constant is linear in the monomial, so each
+    order tuple is solved in closed form and the whole bounded grammar is
+    ranked by BIC.  Non-integer orders belong to the power-law templates and
+    are deliberately not mixed into this model class.
+    """
+    names = list(variables)
+    if not names:
+        raise ValueError("mass-action fit needs at least one variable")
+    if len(names) > max_variables:
+        raise ValueError(
+            f"mass-action grammar is bounded to {max_variables} reactants")
+    if max_order < 1:
+        raise ValueError("max_order must be at least 1")
+    y = np.asarray(target, dtype=float)
+    if y.ndim != 1 or y.size < 2:
+        raise ValueError(
+            "target must be a one-dimensional array with at least two values")
+    columns = [np.asarray(variables[name], dtype=float) for name in names]
+    if any(column.size != y.size for column in columns):
+        raise ValueError("all variables and the target must have the same length")
+    combinations = (max_order + 1) ** len(names) - 1
+    if combinations > 20000:
+        raise ValueError(
+            "mass-action order grid is too large; reduce max_order or variables")
+    best: ParametricModel | None = None
+    for orders in np.ndindex(*(max_order + 1,) * len(names)):
+        if all(order == 0 for order in orders):
+            continue
+        feature = np.ones(y.size)
+        for column, order in zip(columns, orders):
+            if order:
+                feature = feature * column ** order
+        norm = float(feature @ feature)
+        if not np.isfinite(norm) or norm <= 1e-18:
+            continue
+        rate = float(feature @ y) / norm
+        if not np.isfinite(rate):
+            continue
+        predicted = rate * feature
+        residual = y - predicted
+        rss = float(residual @ residual)
+        if not np.isfinite(rss):
+            continue
+        n = y.size
+        dof = max(n - 1, 1)
+        sigma2 = rss / dof
+        covariance = np.array([[max(sigma2 / norm, 1e-18)]])
+        ss_tot = float(np.sum((y - y.mean()) ** 2))
+        r2 = 1.0 - rss / ss_tot if ss_tot > 0.0 else 0.0
+        active = sum(1 for order in orders if order)
+        bic = float(n * np.log(max(rss, 1e-18) / n)
+                    + (active + 1) * np.log(n))
+        candidate = ParametricModel(
+            _mass_action_expression(names, tuple(int(o) for o in orders)),
+            ["p0"], {"p0": rate}, covariance, rss, bic, float(r2), n)
+        if best is None or candidate.bic < best.bic:
+            best = candidate
+    if best is None:
+        raise ValueError("no mass-action monomial could be fitted")
+    return best
 
 
 def _log_linear_initial(x: np.ndarray, y: np.ndarray,
@@ -351,6 +448,18 @@ def parametric_regression(variables: dict[str, np.ndarray], target: np.ndarray,
         if not np.all(np.isfinite(model.predict(variables))):
             continue
         candidates.append(model)
+    # A one-reactant mass-action law is a power law with an integer exponent,
+    # already covered by the template library; adding it twice would only
+    # rename the parameters without adding a new structure.
+    if len(variables) >= 2:
+        try:
+            mass_action = fit_mass_action(
+                variables, target, max_order=max(1, min(max_params, 3)))
+        except (ValueError, np.linalg.LinAlgError):
+            pass
+        else:
+            if np.all(np.isfinite(mass_action.predict(variables))):
+                candidates.append(mass_action)
     candidates.sort(key=lambda model: model.bic)
     return candidates
 

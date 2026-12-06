@@ -12,6 +12,8 @@ For a fixed seed, these are deterministic contracts:
 - `benchmarks/nia_bench.json` task outcomes and metrics,
 - `benchmarks/law_bench.json` law tasks,
 - `benchmarks/causal_bench.json` causal tasks,
+- `benchmarks/external_bench.json` independent real-data tasks and
+  `benchmarks/external_baseline.json` committed thresholds,
 - `benchmarks/reproducibility.json` functional digests and environment.
 
 Wall-clock timings (`timing`, `all_seconds`, `median_seconds`, `p95_seconds`,
@@ -29,6 +31,8 @@ python -m benchmarks.run --check --check-performance
 python -m benchmarks.nia_bench --output /tmp/nia_bench.json
 python -m benchmarks.law_bench --output /tmp/law_bench.json
 python -m benchmarks.causal_bench --output /tmp/causal_bench.json
+python -m benchmarks.external_bench --check \
+  --output /tmp/external_bench.json
 
 # Reproduce functional content and compare with the committed baseline
 python -m benchmarks.reproduce --check
@@ -68,7 +72,7 @@ At the 1.0.0 commit:
 
 - `benchmarks.run --check` passes,
 - `benchmarks.run --check-performance` passes,
-- NIA-Bench 11/11, law bench 5/5, causal bench 7/7,
+- NIA-Bench 11/11, law bench 5/5, causal bench 8/8,
 - `benchmarks.reproduce --check` prints `reproducibility check passed`,
 - `benchmarks.release_check --full` prints `release gates passed`.
 

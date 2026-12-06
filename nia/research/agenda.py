@@ -44,7 +44,8 @@ class ResearchQuestion:
         "quantify_mechanism", "discriminate_mechanisms",
         "change_representation", "compress_for_understanding",
         "cross_level_consistency", "evolve_mechanisms",
-        "aggressively_falsify",
+        "aggressively_falsify", "probe_validity_boundary",
+        "resolve_level_conflict", "merge_mechanisms",
     })
 
     def __post_init__(self) -> None:
@@ -225,6 +226,28 @@ class ResearchAgenda:
                     f"mechanism {mechanism.id!r} has predictions and evidence; "
                     "try bounded evolutionary improvement",
                     {}))
+            if (mechanism.status == "active"
+                    and mechanism.algebraic_outputs()
+                    and not any("validity boundary probed" in limitation
+                                for limitation in mechanism.limitations)):
+                bounds: dict[str, list[float]] = {}
+                for condition in mechanism.validity_conditions:
+                    if (condition.kind == "range"
+                            and condition.low is not None
+                            and condition.high is not None
+                            and condition.variable in mechanism.external_inputs()):
+                        bounds[condition.variable] = [
+                            float(condition.low), float(condition.high)]
+                if bounds:
+                    variable = sorted(bounds)[0]
+                    output = sorted(mechanism.algebraic_outputs())[0]
+                    questions.append(ResearchQuestion(
+                        "probe_validity_boundary", mechanism.id, 0.6,
+                        f"mechanism {mechanism.id!r} declares a validity box; "
+                        "probe the boundary instead of assuming it",
+                        {"variable": variable, "output": output,
+                         "bounds": bounds}))
+
             if mechanism.status == "active" and mechanism.predictions:
                 deepen_score: float | None = None
                 deepen_reason = ""
@@ -253,6 +276,29 @@ class ResearchAgenda:
                          "abstraction_level": mechanism.abstraction_level,
                          "derived_from": list(mechanism.derived_from)}))
 
+        try:
+            level_report = self.network.detect_inconsistencies_across_levels()
+        except (ValueError, KeyError):
+            level_report = None
+        if level_report is not None and level_report.inconsistencies:
+            conflict_targets: set[str] = set()
+            for inconsistency in level_report.inconsistencies:
+                conflict_targets.add(inconsistency.child_id)
+                questions.append(ResearchQuestion(
+                    "resolve_level_conflict", inconsistency.child_id, 0.95,
+                    f"child {inconsistency.child_id!r} disagrees with parent "
+                    f"{inconsistency.parent_id!r} on {inconsistency.output!r} "
+                    f"(relative error {inconsistency.relative_error:.3g})",
+                    {"parent": inconsistency.parent_id,
+                     "output": inconsistency.output,
+                     "relative_error": inconsistency.relative_error}))
+            questions = [
+                question for question in questions
+                if not (question.kind == "cross_level_consistency"
+                        and question.target in conflict_targets)
+            ]
+
+
         if not self.consistency.is_consistent:
             for conflict in self.consistency.conflicts:
                 questions.append(ResearchQuestion(
@@ -275,6 +321,18 @@ class ResearchAgenda:
                         f"output {output!r}; design an experiment to distinguish them",
                         {"output": output,
                          "shared_inputs": sorted(first.external_inputs())}))
+                if (first.domain == second.domain
+                        and first.algebraic_outputs().isdisjoint(
+                            second.algebraic_outputs())
+                        and set(first.entity_names()) & set(second.entity_names())
+                        and f"{first.id}+{second.id}" not in self.network
+                        and f"{second.id}+{first.id}" not in self.network):
+                    questions.append(ResearchQuestion(
+                        "merge_mechanisms", f"{first.id}|{second.id}", 0.35,
+                        f"mechanisms {first.id!r} and {second.id!r} share "
+                        "entities but produce different outputs; merge them "
+                        "into one connected mechanism",
+                        {"first": first.id, "second": second.id}))
                 if first.domain == second.domain:
                     continue
                 shared = self.network.find_shared_structure(first.id, second.id)

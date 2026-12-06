@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 from scipy.optimize import least_squares
 
-from ..expression import Binary, Const, Expr, Param, Unary, Var
+from ..expression import Const, Expr, bind_parameters
 from ..uncertainty import Empirical
 from .graph import CausalGraph
 
@@ -41,21 +41,6 @@ class CounterfactualResult:
     def mean(self) -> dict[str, float]:
         values = self.distribution.mean()
         return {name: float(values[i]) for i, name in enumerate(self.node_order)}
-
-
-def _bind_params(expr: Expr, params: dict[str, float]) -> Expr:
-    if isinstance(expr, Param):
-        if expr.name not in params:
-            raise KeyError(f"missing fitted parameter {expr.name!r}")
-        return Const(float(params[expr.name]))
-    if isinstance(expr, (Const, Var)):
-        return expr
-    if isinstance(expr, Unary):
-        return Unary(expr.op, _bind_params(expr.arg, params))
-    if isinstance(expr, Binary):
-        return Binary(expr.op, _bind_params(expr.left, params),
-                      _bind_params(expr.right, params))
-    raise TypeError(f"cannot bind parameters in {type(expr).__name__}")
 
 
 @dataclass
@@ -304,6 +289,6 @@ def fit_nonlinear_scm(data: dict[str, np.ndarray], graph: CausalGraph,
             continue
         variables = {parent: np.asarray(data[parent], dtype=float) for parent in parents}
         model = select_parametric(variables, target, max_params, include_trig)
-        equations[node] = _bind_params(model.expr, model.params)
+        equations[node] = bind_parameters(model.expr, model.params)
         noise_sd[node] = max(float(np.sqrt(model.rss / max(n - 1, 1))), 1e-9)
     return NonlinearSCM(graph, equations, noise_sd)

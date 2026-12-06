@@ -211,6 +211,26 @@ def substitute(expr: Expr, mapping: Mapping[str, Expr]) -> Expr:
     raise TypeError(f"cannot substitute in {type(expr).__name__}")
 
 
+def bind_parameters(expr: Expr, params: Mapping[str, float]) -> Expr:
+    """Replace every :class:`Param` with a :class:`Const` fitted value.
+
+    A missing parameter raises instead of leaving a symbol that cannot be
+    evaluated.  The result is still a serialisable expression tree.
+    """
+    if isinstance(expr, Param):
+        if expr.name not in params:
+            raise KeyError(f"missing fitted parameter {expr.name!r}")
+        return Const(float(params[expr.name]))
+    if isinstance(expr, (Const, Var)):
+        return expr
+    if isinstance(expr, Unary):
+        return Unary(expr.op, bind_parameters(expr.arg, params))
+    if isinstance(expr, Binary):
+        return Binary(expr.op, bind_parameters(expr.left, params),
+                      bind_parameters(expr.right, params))
+    raise TypeError(f"cannot bind parameters in {type(expr).__name__}")
+
+
 def evaluate_arrays(
     expr: Expr, variables: Mapping[str, np.ndarray],
     params: Mapping[str, float] | None = None,

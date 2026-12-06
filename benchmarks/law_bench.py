@@ -172,7 +172,7 @@ def _pendulum(seed: int) -> LawTaskResult:
         segments.append((times, observed))
     model: SINDyModel = sindy_from_segments(
         segments, ["theta", "omega"], degree=2, include_sin=True,
-        threshold=0.1)
+        threshold=0.1, derivative_method="local_polynomial")
     theta_omega = model.coefficient("theta", "omega")
     omega_sin = model.coefficient("omega", "sin(theta)")
     omega_damping = model.coefficient("omega", "omega")

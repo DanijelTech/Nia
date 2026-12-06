@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "tasks": {
+    "airfoil_self_noise": {
+      "conformal_coverage": 0.8970099667774086,
+      "constant_rmse": 6.930063087420593,
+      "linear_rmse": 4.564508394419613,
+      "mechanism_rmse": 6.59285562354632
+    },
+    "trees": {
+      "conformal_coverage": 0.8571428571428571,
+      "constant_rmse": 21.759574105568607,
+      "linear_rmse": 4.581350920171937,
+      "mechanism_rmse": 4.000725248750426
+    }
+  }
+}

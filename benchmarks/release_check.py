@@ -122,6 +122,9 @@ def release_report(full: bool = False,
             _run_gate("causal_bench", [
                 sys.executable, "-m", "benchmarks.causal_bench",
                 "--output", "/tmp/nia_release_causal_bench.json"]),
+            _run_gate("external_bench", [
+                sys.executable, "-m", "benchmarks.external_bench", "--check",
+                "--output", "/tmp/nia_release_external_bench.json"]),
             _run_gate("reproducibility", [
                 sys.executable, "-m", "benchmarks.reproduce", "--check"]),
         ])

@@ -14,6 +14,8 @@ from .linalg import (
 )
 from .stats import (
     covariance,
+    decompose_predictive_variance,
+    ensemble_predictive_variance,
     partial_correlation,
     fisher_z_test,
 )
@@ -27,6 +29,8 @@ __all__ = [
     "mahalanobis",
     "nearest_psd",
     "covariance",
+    "decompose_predictive_variance",
+    "ensemble_predictive_variance",
     "partial_correlation",
     "fisher_z_test",
 ]

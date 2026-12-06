@@ -5,6 +5,15 @@ from .calibration import (
     expected_calibration_error,
     gaussian_calibration_report,
 )
+from .conformal import (
+    CovariateShiftConformal,
+    DensityRatioWeights,
+    MechanismConformal,
+    UncertaintyDecomposition,
+    WeightedSplitConformal,
+    decompose_ensemble,
+    decompose_parameter_uncertainty,
+)
 from .conflict import conflicting_explanations
 from .competence import (
     CompetenceModel, CompetenceOutcome, CompetencePrediction, Regime,
@@ -35,6 +44,9 @@ from .unknown_detector import UnknownDetector, UnknownRegion
 
 __all__ = [
     "CalibrationReport", "SplitConformal", "expected_calibration_error",
+    "CovariateShiftConformal", "DensityRatioWeights", "MechanismConformal",
+    "UncertaintyDecomposition", "WeightedSplitConformal",
+    "decompose_ensemble", "decompose_parameter_uncertainty",
     "CompetenceModel", "CompetenceOutcome", "CompetencePrediction", "Regime",
     "GapAction", "route_gap", "route_gaps",
     "RepresentationAttempt", "RepresentationChange", "RepresentationDiagnosis",

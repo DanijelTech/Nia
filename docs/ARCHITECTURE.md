@@ -16,15 +16,15 @@ document is stale; both must be fixed together.
 | 5 | Correlation is not causation | `causal/graph.py` d-separation and backdoor sets; `causal/scm.py` do-calculus; `discovery/invariance.py` ICP. |
 | 6 | Every model has validity conditions | `Mechanism.validity_conditions`; `predict(strict=True)` raises outside them. |
 | 7 | Models yield falsifiable predictions | `Mechanism.derive_predictions`; `research/falsification.py`. |
-| 8 | Intervention and counterfactual reasoning | `LinearGaussianSCM.do`, `counterfactual_distribution`, `counterfactual_point`; `mechanism_intervention_error`. |
+| 8 | Intervention and counterfactual reasoning | `LinearGaussianSCM.do`, `counterfactual_distribution`, `counterfactual_point`; `causal/invertible.py` non-additive SCM with MCMC abduction and latent-confounder sensitivity; `mechanism_intervention_error`. |
 | 9 | Actively seek own errors | `research/falsification.py` random search plus local hill-climbing; `critique` stage. |
-| 10 | Estimate own uncertainty | `uncertainty.py`; `metacognition/calibration.py`; `models/bayesian.py` epistemic/aleatoric split. |
+| 10 | Estimate own uncertainty | `uncertainty.py`; `metacognition/calibration.py`; `metacognition/conformal.py` weighted conformal and epistemic/aleatoric decomposition; `models/bayesian.py` epistemic/aleatoric split. |
 | 11 | Recognise the unknown | `metacognition/novelty.py` (`NoveltyDetector`, `assess`); OOD status is `unknown`. |
 | 12 | Plan exploration | `exploration/active.py` expected information gain; `plan` stage. |
-| 13 | Connect domains | `core/network.py` `find_shared_structure`, `cross_domain_links`; `classify_form`. |
+| 13 | Connect domains | `core/network.py` `find_shared_structure`, `cross_domain_links`; `classify_form` including `mass_action`; `discover_polynomial_invariants`. |
 | 14 | Preserve evidence provenance | `core/evidence.py`; `memory/store.py` links and `provenance_closure`; unit maps in `Mechanism.unit_map`. |
 | 15 | Respect limited resources | `resources.py` budgets; bounded symbolic grammar; SQLite storage; working-memory capacity eviction. |
-| 16 | Change and replace own models | `MechanismNetwork.replace/invalidate/history`; memory `supersedes`; loop `update`. |
+| 16 | Change and replace own models | `MechanismNetwork.replace/invalidate/history`; `Mechanism.diff/merge`; `MemoryStore.propagate_confidence`; memory `supersedes`; loop `update`. |
 
 ## 2. Data flow
 
@@ -899,6 +899,81 @@ Selenium is an optional extra (`.[browser]`).  When it is missing,
 `SeleniumBrowser.start()` raises `BrowserUnavailable`; no fake browser is
 returned.  Browser output is untrusted and never executed as instructions.
 
+### 3.33 Non-additive invertible SCM
+
+`nia/causal/invertible.py` represents `X = f(parents, U)` with `f` monotone in
+the exogenous `U` on `u_bounds`.  `abduct_exact` inverts each equation with a
+bracketed root search when every node is observed; `mcmc_abduction` runs a
+random-walk Metropolis-Hastings chain when evidence is partial and reports the
+acceptance rate and autocorrelation ESS.  `counterfactual_distribution` pushes
+the recovered noise through the mutilated model and zeros the intervened
+nodes.  `latent_confounder_sensitivity` adds an explicit `__confounder__` node
+with strengths `(delta, gamma)` and reports the observational slope, the
+interventional effect and their difference.  See ADR-0009.
+
+### 3.34 Weighted conformal prediction and uncertainty decomposition
+
+`nia/metacognition/conformal.py` adds `DensityRatioWeights` (ridge logistic
+regression for `p_test(x)/p_calibration(x)`), `WeightedSplitConformal` (the
+weighted quantile includes the test weight), `CovariateShiftConformal` and
+`MechanismConformal` (a finite-sample interval around an executable
+mechanism).  `decompose_predictive_variance` splits `g^T C g` (epistemic) from
+residual noise (aleatoric); `decompose_ensemble` splits between-model and
+within-model variance.  `ParametricModel.predictive_components` and the
+data-only pipeline use these components directly.
+
+### 3.35 Mass-action grammar, polynomial invariants and robust derivatives
+
+`fit_mass_action` searches `rate = k * Π c_i^{n_i}` with non-negative integer
+orders and is included in `parametric_regression` for multi-reactant systems;
+`classify_form` labels the result `mass_action`.  `discover_polynomial_invariants`
+searches the nullspace of a centred monomial library and recovers invariants
+such as `x^2 + v^2 = const`.  `local_polynomial_derivative` fits a low-order
+polynomial in a short window and reads its first derivative, handling
+non-uniform time spacing; SINDy selects it with
+`derivative_method="local_polynomial"`.
+
+### 3.36 Chemistry reference domain
+
+`nia/domains/chemistry.py` adds `MassActionDomain`, a bimolecular elementary
+reaction `rate = k [A][B]` with concentration and second-order rate units.  It
+overrides the environment generator to vary the two reactant widths in
+opposite directions, which prevents a single-reactant regression from looking
+invariant by accident.  The domain runs through the same closed research loop
+as `ideal_gas` and `electrical` and is exposed as
+`python -m nia --domain chemical_kinetics`.
+
+### 3.37 New agenda questions and the mechanism lifecycle
+
+`ResearchAgenda` adds three deterministic questions with real executor
+handlers: `probe_validity_boundary` (empirically narrows a declared range),
+`resolve_level_conflict` (records a concrete cross-level disagreement as
+counter-evidence) and `merge_mechanisms` (merges two connected active
+mechanisms).  `Mechanism.diff` returns a structured difference and
+`Mechanism.merge` refuses every silent conflict.  `MemoryStore.propagate_confidence`
+links evidence as `supports`/`contradicts` and changes salience;
+`MechanismNetwork.propagate_confidence` decays the update through dependents.
+
+### 3.38 Independent external evaluation
+
+`benchmarks/external_bench.py` evaluates the bounded grammar on held-out splits
+of the bundled real measurements.  It compares against a training-mean
+baseline and an OLS baseline, reports conformal coverage and holdout
+falsification, and writes `external_bench.json`.  `trees` must pass every
+criterion; `airfoil` is allowed to fail the grammar but must still beat the
+constant baseline and say so.  `external_baseline.json` holds the committed
+thresholds and the gate runs inside `release_check`.
+
+### 3.39 Prose as a non-core sensor
+
+`nia/web/prose.py` is a deterministic sensor over the bounded text excerpt of
+a page.  It extracts explicit `quantity ... value unit` statements and emits
+`Claim` records with `candidate=True`, confidence 0.3 and a bounded unit
+vocabulary.  The prose claim is never installed as a mechanism, never executed
+and never treated as truth; the mechanism engine must test or falsify it like
+any other web claim.
+
+
 ## 4. Quality gates
 
 Phase 0 locks the core with executable gates, not declarations:
@@ -932,8 +1007,14 @@ Phase 0 locks the core with executable gates, not declarations:
 - **Law bench** (`benchmarks/law_bench.py` → `benchmarks/law_bench.json`) checks
   ideal gas, Ohm, Kepler, exponential decay and SINDy pendulum discovery.
 - **Causal bench** (`benchmarks/causal_bench.py` → `benchmarks/causal_bench.json`)
-  checks nonlinear intervention/counterfactual error, front-door/IV
-  identification and estimation, and sensitivity bounds.
+  checks nonlinear intervention/counterfactual error, the non-additive
+  invertible counterfactual, front-door/IV identification and estimation, and
+  sensitivity bounds.
+- **External bench** (`benchmarks/external_bench.py` →
+  `benchmarks/external_bench.json`) evaluates held-out splits of the bundled
+  real measurements against constant and OLS baselines, reports conformal
+  coverage and holdout falsification, and checks the committed thresholds in
+  `benchmarks/external_baseline.json`.  It is part of `release_check`.
 - **ADR-0001** (`docs/adr/ADR-0001-baseline.md`) records the reference runtime
   and the measured triggers that justify any later migration.
 

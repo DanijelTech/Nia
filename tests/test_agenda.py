@@ -55,6 +55,48 @@ def test_agenda_reduces_uncertainty_and_resolves_conflicts():
     assert agenda.next_question().kind == "resolve_conflict"
 
 
+def _range_mechanism(mid: str, coefficient: float = 2.0,
+                     level: int = 0,
+                     derived_from: list[str] | None = None) -> Mechanism:
+    law = Law("law", ["x"], ["y"],
+              {"y": Binary("mul", Param("a"), Var("x"))},
+              {"a": Gaussian([coefficient], [[0.01]])})
+    return Mechanism(
+        id=mid, name=mid, domain="d",
+        entities=[Entity("x"), Entity("y")], laws=[law],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 10.0)],
+        abstraction_level=level, derived_from=list(derived_from or []))
+
+
+def test_agenda_probes_a_declared_validity_boundary():
+    network = MechanismNetwork()
+    network.add(_range_mechanism("m"))
+    questions = ResearchAgenda(network).questions()
+    probe = [question for question in questions
+             if question.kind == "probe_validity_boundary"]
+    assert probe
+    assert probe[0].target == "m"
+    assert probe[0].details["variable"] == "x"
+    assert probe[0].details["bounds"]["x"] == [0.0, 10.0]
+
+
+def test_agenda_prioritizes_cross_level_conflict_over_generic_audit():
+    network = MechanismNetwork()
+    network.add(_range_mechanism("micro", 2.0))
+    network.add(_range_mechanism("wrong", 3.0, level=1,
+                                 derived_from=["micro"]))
+    questions = ResearchAgenda(network).questions()
+    conflict = [question for question in questions
+                if question.kind == "resolve_level_conflict"]
+    assert conflict
+    assert conflict[0].target == "wrong"
+    assert conflict[0].details["parent"] == "micro"
+    assert not any(question.kind == "cross_level_consistency"
+                   and question.target == "wrong"
+                   for question in questions)
+
+
 def test_agenda_investigates_possible_shared_structure():
     network = MechanismNetwork()
     first = _mechanism("first", evidence=["e1"])

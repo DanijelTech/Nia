@@ -24,7 +24,7 @@
         "--check",
         "--check-performance"
       ],
-      "duration_seconds": 36.56244903001061,
+      "duration_seconds": 37.054324589000316,
       "name": "baseline",
       "passed": true,
       "returncode": 0,
@@ -39,7 +39,7 @@
         "--output",
         "/tmp/nia_release_nia_bench.json"
       ],
-      "duration_seconds": 4.123844560002908,
+      "duration_seconds": 4.469107723001798,
       "name": "nia_bench",
       "passed": true,
       "returncode": 0,
@@ -54,12 +54,12 @@
         "--output",
         "/tmp/nia_release_law_bench.json"
       ],
-      "duration_seconds": 1.832645849994151,
+      "duration_seconds": 1.8214257219988212,
       "name": "law_bench",
       "passed": true,
       "returncode": 0,
       "stderr_tail": "",
-      "stdout_tail": "wrote /tmp/nia_release_law_bench.json\n  PASS ideal_gas: r2=1 (threshold 0.999)\n  PASS ohm: r2=1 (threshold 0.999)\n  PASS kepler: exponent=3 (threshold 3)\n  PASS exponential_decay: rate=0.7 (threshold 0.7)\n  PASS pendulum: min_r2=0.9994 (threshold 0.99)\n  summary: 5/5 passed\n"
+      "stdout_tail": "wrote /tmp/nia_release_law_bench.json\n  PASS ideal_gas: r2=1 (threshold 0.999)\n  PASS ohm: r2=1 (threshold 0.999)\n  PASS kepler: exponent=3 (threshold 3)\n  PASS exponential_decay: rate=0.7 (threshold 0.7)\n  PASS pendulum: min_r2=0.9999 (threshold 0.99)\n  summary: 5/5 passed\n"
     },
     {
       "command": [
@@ -69,12 +69,28 @@
         "--output",
         "/tmp/nia_release_causal_bench.json"
       ],
-      "duration_seconds": 0.8429851249966305,
+      "duration_seconds": 1.0680282040011662,
       "name": "causal_bench",
       "passed": true,
       "returncode": 0,
       "stderr_tail": "",
-      "stdout_tail": "wrote /tmp/nia_release_causal_bench.json\n  PASS nonlinear_intervention: interventional_mean_error=0.002821 (threshold 0.05)\n  PASS nonlinear_counterfactual: counterfactual_mean_error=0.002318 (threshold 0.05)\n  PASS frontdoor_identification: frontdoor_set_found=1 (threshold 1)\n  PASS iv_identification: instrument_found=1 (threshold 1)\n  PASS frontdoor_effect: effect_error=0.01226 (threshold 0.1)\n  PASS iv_effect: effect_error=0.008753 (threshold 0.1)\n  PASS sensitivity_bounds: interval_width=0.4 (threshold 0.4)\n  summary: 7/7 passed\n"
+      "stdout_tail": "wrote /tmp/nia_release_causal_bench.json\n  PASS nonlinear_intervention: interventional_mean_error=0.002821 (threshold 0.05)\n  PASS nonlinear_counterfactual: counterfactual_mean_error=0.002318 (threshold 0.05)\n  PASS invertible_counterfactual: counterfactual_mean_error=0.001281 (threshold 0.05)\n  PASS frontdoor_identification: frontdoor_set_found=1 (threshold 1)\n  PASS iv_identification: instrument_found=1 (threshold 1)\n  PASS frontdoor_effect: effect_error=0.01226 (threshold 0.1)\n  PASS iv_effect: effect_error=0.008753 (threshold 0.1)\n  PASS sensitivity_bounds: interval_width=0.4 (threshold 0.4)\n  summary: 8/8 passed\n"
+    },
+    {
+      "command": [
+        "/usr/local/bin/python",
+        "-m",
+        "benchmarks.external_bench",
+        "--check",
+        "--output",
+        "/tmp/nia_release_external_bench.json"
+      ],
+      "duration_seconds": 0.9353306660013914,
+      "name": "external_bench",
+      "passed": true,
+      "returncode": 0,
+      "stderr_tail": "",
+      "stdout_tail": "PASS trees: mechanism RMSE 4.001, OLS 4.581, constant 21.76, coverage 0.857, falsification True\nFAIL airfoil_self_noise: mechanism RMSE 6.593, OLS 4.565, constant 6.93, coverage 0.897, falsification False\nexternal benchmark passed\nwrote /tmp/nia_release_external_bench.json\n"
     },
     {
       "command": [
@@ -83,7 +99,7 @@
         "benchmarks.reproduce",
         "--check"
       ],
-      "duration_seconds": 44.09935254200536,
+      "duration_seconds": 44.51879636599915,
       "name": "reproducibility",
       "passed": true,
       "returncode": 0,
@@ -97,12 +113,12 @@
         "pytest",
         "-q"
       ],
-      "duration_seconds": 71.76367269299226,
+      "duration_seconds": 88.00498970199988,
       "name": "pytest",
       "passed": true,
       "returncode": 0,
       "stderr_tail": "",
-      "stdout_tail": "........................................................................ [ 14%]\n........................................................................ [ 29%]\n........................................................................ [ 44%]\n........................................................................ [ 59%]\n........................................................................ [ 74%]\n........................................................................ [ 89%]\n.....................................................                    [100%]\n"
+      "stdout_tail": "........................................................................ [ 13%]\n........................................................................ [ 27%]\n........................................................................ [ 40%]\n........................................................................ [ 54%]\n........................................................................ [ 67%]\n........................................................................ [ 81%]\n........................................................................ [ 94%]\n............................                                             [100%]\n"
     },
     {
       "command": [
@@ -113,7 +129,7 @@
         "tests",
         "benchmarks"
       ],
-      "duration_seconds": 0.9802256539987866,
+      "duration_seconds": 1.114939693998167,
       "name": "pyflakes",
       "passed": true,
       "returncode": 0,
@@ -128,15 +144,15 @@
         "nia",
         "benchmarks"
       ],
-      "duration_seconds": 0.24450278500444256,
+      "duration_seconds": 0.26909857600185205,
       "name": "mypy",
       "passed": true,
       "returncode": 0,
       "stderr_tail": "",
-      "stdout_tail": "Success: no issues found in 140 source files\n"
+      "stdout_tail": "Success: no issues found in 146 source files\n"
     }
   ],
-  "generated_at": "2026-12-05T21:29:23.673100+00:00",
+  "generated_at": "2026-12-06T08:14:08.208440+00:00",
   "passed": true,
   "platform": "Linux-6.8.0-1055-gke-x86_64-with-glibc2.41",
   "python": "3.13.15",

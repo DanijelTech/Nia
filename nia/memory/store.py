@@ -263,6 +263,34 @@ class MemoryStore:
                            (src, dst, relation))
         self._conn.commit()
 
+    def propagate_confidence(self, item_id: str, evidence_id: str, *,
+                             supports: bool = True,
+                             amount: float = 0.1) -> float:
+        """Adjust an item's salience from one evidence record and link it.
+
+        The evidence link records *why* the confidence changed; the salience
+        is clamped at zero so a refutation cannot make it negative.  Only a
+        mechanism can receive this update, and the evidence must already be
+        stored, so the operation is auditable.
+        """
+        if amount < 0.0:
+            raise ValueError("amount must be non-negative")
+        item = self.get(item_id)
+        evidence = self.get(evidence_id)
+        if item.kind != "mechanism":
+            raise TypeError(
+                f"item {item_id!r} is {item.kind!r}, not a mechanism")
+        if evidence.kind != "evidence":
+            raise TypeError(
+                f"item {evidence_id!r} is {evidence.kind!r}, not evidence")
+        delta = amount if supports else -amount
+        salience = max(0.0, item.salience + delta)
+        self.put(item.id, item.tier, item.kind, item.name, item.payload,
+                 salience, item.provenance)
+        self.link(evidence_id, item_id,
+                  "supports" if supports else "contradicts")
+        return salience
+
     def neighbors(self, item_id: str, relation: str | None = None,
                   direction: str = "out") -> list[str]:
         if direction == "out":

@@ -194,11 +194,41 @@ class ResearchLoop:
             log_icp = invariant_causal_prediction(log_envs, out, self.domain.inputs, alpha=0.01)
         icp_parents = (log_icp.estimated_parents if log_icp and log_icp.estimated_parents
                        else icp.estimated_parents)
+        icp_source = "ICP (invariant causal prediction)"
+        if log_icp is not None and log_icp.scores:
+            max_score = max(log_icp.scores.values())
+            near_best: list[frozenset[str]] = [
+                subset for subset, score in log_icp.scores.items()
+                if subset and score >= max_score - 0.01
+            ]
+            if near_best:
+                # Prefer the smallest set that is within one point of the
+                # best pooled R^2.  This rejects a distractor that adds only
+                # noise-level fit while still admitting the second true parent
+                # when omitting it costs a large amount of explanatory power.
+                chosen: frozenset[str] | None = None
+                chosen_key: tuple[int, float] | None = None
+                for subset in near_best:
+                    key = (len(subset), -log_icp.scores[subset])
+                    if chosen_key is None or key < chosen_key:
+                        chosen = subset
+                        chosen_key = key
+                if chosen is not None:
+                    best = set(chosen)
+                    current = set(log_icp.estimated_parents)
+                    best_score = float(log_icp.scores[chosen])
+                    current_score = float(
+                        log_icp.scores.get(frozenset(current), 0.0))
+                    if not current or (current < best
+                                       and best_score > current_score + 0.05):
+                        icp_parents = best
+                        icp_source = (
+                            "ICP parsimonious best predictive invariant set")
         combined = {k: np.concatenate([e[k] for e in self._envs])
                     for k in self._envs[0]}
         pdag = pc_algorithm(combined, alpha=0.01)
         pc_parents = set(pdag.neighbors(out)) if out in pdag.nodes else set()
-        source = "ICP (invariant causal prediction)" if icp_parents else "PC skeleton (ICP inconclusive)"
+        source = icp_source if icp_parents else "PC skeleton (ICP inconclusive)"
         parents = icp_parents or pc_parents
         if parents:
             # Preserve the domain's declared input order.  The symbolic grammar
@@ -229,6 +259,9 @@ class ResearchLoop:
                     "used_parent_source": parent_source,
                     "linear_icp_parents": sorted(icp.estimated_parents),
                     "log_linear_icp_parents": sorted(log_icp.estimated_parents) if log_icp else None,
+                    "log_linear_best_set": (sorted(log_icp.best_set)
+                                            if log_icp and log_icp.best_set
+                                            else None),
                     "pc_parents": sorted(pc_parents),
                     "invariant_sets": [sorted(s) for s in icp.invariant_sets],
                     "explanation": icp.explanation,

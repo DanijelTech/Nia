@@ -109,6 +109,48 @@ def _derivative(times: np.ndarray, values: np.ndarray) -> np.ndarray:
     return np.asarray(np.gradient(values, times), dtype=float)
 
 
+def local_polynomial_derivative(
+    times: np.ndarray,
+    values: np.ndarray,
+    window_length: int = 5,
+    polyorder: int = 2,
+) -> np.ndarray:
+    """Robust derivative from a local polynomial fit around each sample.
+
+    Central differences amplify high-frequency noise.  Fitting a low-order
+    polynomial to a short window and reading its first derivative is the
+    Savitzky-Golay idea without requiring uniform time spacing.  Edges use the
+    nearest full window, so the derivative is defined for every sample.
+    """
+    times = np.asarray(times, dtype=float)
+    values = np.asarray(values, dtype=float)
+    if times.ndim != 1 or values.ndim != 1:
+        raise ValueError("times and values must be one-dimensional")
+    if times.size != values.size:
+        raise ValueError("times and values must have the same length")
+    if polyorder < 1:
+        raise ValueError("polyorder must be at least 1")
+    if window_length % 2 == 0:
+        raise ValueError("window_length must be odd")
+    if window_length < polyorder + 2:
+        raise ValueError("window_length must be at least polyorder + 2")
+    if times.size < window_length:
+        raise ValueError(
+            "a trajectory needs at least window_length time points")
+    if np.any(np.diff(times) <= 0.0):
+        raise ValueError("times must be strictly increasing")
+    half = window_length // 2
+    derivative = np.zeros(times.size)
+    for index in range(times.size):
+        start = min(max(0, index - half), times.size - window_length)
+        window = slice(start, start + window_length)
+        local_time = times[window] - times[index]
+        design = np.vander(local_time, polyorder + 1, increasing=True)
+        coefficient, *_ = np.linalg.lstsq(design, values[window], rcond=None)
+        derivative[index] = float(coefficient[1])
+    return derivative
+
+
 def _stlsq(theta: np.ndarray, target: np.ndarray, threshold: float,
            max_iter: int) -> np.ndarray:
     coefficient, *_ = np.linalg.lstsq(theta, target, rcond=None)
@@ -137,12 +179,18 @@ def sindy_from_segments(
     include_sin: bool = False,
     threshold: float = 0.1,
     max_iter: int = 10,
+    derivative_method: str = "gradient",
+    window_length: int = 5,
+    polyorder: int = 2,
 ) -> SINDyModel:
     """Discover an ODE from one or more trajectory segments."""
     if not segments:
         raise ValueError("SINDy needs at least one trajectory segment")
     if threshold < 0.0:
         raise ValueError("threshold must be non-negative")
+    if derivative_method not in {"gradient", "local_polynomial"}:
+        raise ValueError(
+            "derivative_method must be 'gradient' or 'local_polynomial'")
     library = polynomial_library(state_names, degree, include_sin)
     names = [name for name, _ in library]
     expressions = [expression for _, expression in library]
@@ -158,8 +206,16 @@ def sindy_from_segments(
             if states[name].size != times.size:
                 raise ValueError(f"trajectory {name!r} does not match time length")
         theta_blocks.append(_evaluate_library(expressions, states))
-        derivative_blocks.append([_derivative(times, states[name])
-                                  for name in state_names])
+        if derivative_method == "local_polynomial":
+            derivative_blocks.append([
+                local_polynomial_derivative(
+                    times, states[name], window_length, polyorder)
+                for name in state_names
+            ])
+        else:
+            derivative_blocks.append([
+                _derivative(times, states[name]) for name in state_names
+            ])
     theta = np.vstack(theta_blocks)
     derivatives = [np.concatenate([block[i] for block in derivative_blocks])
                    for i in range(len(state_names))]
@@ -183,8 +239,11 @@ def sindy(
     include_sin: bool = False,
     threshold: float = 0.1,
     max_iter: int = 10,
+    derivative_method: str = "gradient",
+    window_length: int = 5,
+    polyorder: int = 2,
 ) -> SINDyModel:
     """Discover an ODE from a single trajectory."""
     return sindy_from_segments(
         [(times, trajectories)], state_names, degree, include_sin,
-        threshold, max_iter)
+        threshold, max_iter, derivative_method, window_length, polyorder)

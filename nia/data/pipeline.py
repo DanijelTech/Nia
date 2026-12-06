@@ -23,6 +23,9 @@ from ..memory.store import MemoryStore
 from ..metacognition.calibration import (
     CalibrationReport, SplitConformal, gaussian_calibration_report,
 )
+from ..metacognition.conformal import (
+    CovariateShiftConformal, MechanismConformal,
+)
 from ..metacognition.conflict import conflicting_explanations
 from ..metacognition.novelty import NoveltyDetector
 from ..optimize.objective import normalized_rmse
@@ -344,12 +347,32 @@ class DataResearchPipeline:
             best.predict(validation_variables), validation.n_rows)
         conformal = SplitConformal().calibrate(
             validation.target(), validation_prediction)
-        conformal_report = {
+        conformal_report: dict[str, Any] = {
             "level": 0.9,
             "quantile": conformal.quantile(0.9),
             "empirical_coverage": conformal.empirical_coverage(
                 test.target(), prediction, 0.9),
         }
+        mechanism_conformal = MechanismConformal().calibrate(
+            mechanism, validation.data)
+        conformal_report["mechanism"] = {
+            **mechanism_conformal.to_dict(),
+            "holdout_coverage": mechanism_conformal.empirical_coverage(
+                test.data, 0.9),
+        }
+        try:
+            shift_conformal = CovariateShiftConformal().calibrate(
+                validation.target(), validation_prediction,
+                self._matrix(validation), self._matrix(test))
+            conformal_report["covariate_shift"] = {
+                "empirical_coverage": shift_conformal.empirical_coverage(
+                    test.target(), prediction, self._matrix(test), 0.9),
+                "note": (
+                    "diagnostic weighted conformal; not a guarantee when the "
+                    "density-ratio model is misspecified"),
+            }
+        except (ValueError, np.linalg.LinAlgError) as exc:
+            conformal_report["covariate_shift"] = {"error": str(exc)}
         metacognition = self._metacognition_summary(train, test, predictive_sd)
         self._step("calibrate",
                    f"ECE={calibration.ece:.4f}; "

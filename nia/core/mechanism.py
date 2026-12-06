@@ -45,6 +45,19 @@ class Relation:
     params: dict[str, Any] = field(default_factory=dict)
 
 
+def _entity_signature(entity: "Entity") -> tuple[str, tuple[tuple[str, str, str], ...]]:
+    """Structural entity key that works for non-dataclass distributions."""
+    return (
+        entity.name,
+        tuple(sorted(
+            (name, prop.unit,
+             repr(_dist_to_dict(prop.distribution))
+             if prop.distribution is not None else "")
+            for name, prop in entity.properties.items()
+        )),
+    )
+
+
 @dataclass(frozen=True)
 class QualitativeRelation:
     """A qualitative causal sign: source moves target up, down or not at all."""
@@ -422,6 +435,59 @@ class FalsifyingPlan:
     def evaluate(self, mechanism: "Mechanism") -> list[FalsifyingOutcome]:
         return [condition.evaluate(mechanism) for condition in self.conditions]
 
+@dataclass(frozen=True)
+class MechanismDiff:
+    """Structured difference between two mechanism revisions."""
+
+    left: str
+    right: str
+    added_entities: list[str] = field(default_factory=list)
+    removed_entities: list[str] = field(default_factory=list)
+    added_laws: list[str] = field(default_factory=list)
+    removed_laws: list[str] = field(default_factory=list)
+    changed_laws: list[str] = field(default_factory=list)
+    added_causal_edges: list[tuple[str, str]] = field(default_factory=list)
+    removed_causal_edges: list[tuple[str, str]] = field(default_factory=list)
+    added_validity_conditions: list[str] = field(default_factory=list)
+    removed_validity_conditions: list[str] = field(default_factory=list)
+    added_predictions: list[str] = field(default_factory=list)
+    removed_predictions: list[str] = field(default_factory=list)
+    parameter_changes: dict[str, tuple[float, float]] = field(
+        default_factory=dict)
+
+    @property
+    def is_empty(self) -> bool:
+        return not any((
+            self.added_entities, self.removed_entities,
+            self.added_laws, self.removed_laws, self.changed_laws,
+            self.added_causal_edges, self.removed_causal_edges,
+            self.added_validity_conditions, self.removed_validity_conditions,
+            self.added_predictions, self.removed_predictions,
+            self.parameter_changes,
+        ))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "left": self.left,
+            "right": self.right,
+            "is_empty": self.is_empty,
+            "added_entities": list(self.added_entities),
+            "removed_entities": list(self.removed_entities),
+            "added_laws": list(self.added_laws),
+            "removed_laws": list(self.removed_laws),
+            "changed_laws": list(self.changed_laws),
+            "added_causal_edges": [list(edge) for edge in self.added_causal_edges],
+            "removed_causal_edges": [list(edge) for edge in self.removed_causal_edges],
+            "added_validity_conditions": list(self.added_validity_conditions),
+            "removed_validity_conditions": list(self.removed_validity_conditions),
+            "added_predictions": list(self.added_predictions),
+            "removed_predictions": list(self.removed_predictions),
+            "parameter_changes": {
+                name: list(change)
+                for name, change in self.parameter_changes.items()
+            },
+        }
+
 
 @dataclass
 class Mechanism:
@@ -558,6 +624,214 @@ class Mechanism:
                     problems.append(
                         f"symmetry {symmetry.id!r} references non-entity {name!r}")
         return problems
+
+    def diff(self, other: "Mechanism") -> MechanismDiff:
+        """Return a structured difference without mutating either mechanism."""
+        left_entities = {entity.name for entity in self.entities}
+        right_entities = {entity.name for entity in other.entities}
+        left_laws = {law.name: law for law in self.laws}
+        right_laws = {law.name: law for law in other.laws}
+        left_edges = set(self.causal_edges)
+        right_edges = set(other.causal_edges)
+        left_conditions = {
+            repr(condition.to_dict()) for condition in self.validity_conditions
+        }
+        right_conditions = {
+            repr(condition.to_dict()) for condition in other.validity_conditions
+        }
+        left_predictions = {prediction.statement for prediction in self.predictions}
+        right_predictions = {prediction.statement for prediction in other.predictions}
+        parameter_changes: dict[str, tuple[float, float]] = {}
+        for name in sorted(set(left_laws) & set(right_laws)):
+            old_law = left_laws[name]
+            new_law = right_laws[name]
+            for parameter in sorted(set(old_law.params) & set(new_law.params)):
+                old_mean = float(old_law.params[parameter].mean()[0])
+                new_mean = float(new_law.params[parameter].mean()[0])
+                old_std = float(old_law.params[parameter].std()[0])
+                new_std = float(new_law.params[parameter].std()[0])
+                if (abs(old_mean - new_mean) > 1e-12
+                        or abs(old_std - new_std) > 1e-12):
+                    parameter_changes[f"{name}.{parameter}"] = (
+                        old_mean, new_mean)
+        return MechanismDiff(
+            left=self.id,
+            right=other.id,
+            added_entities=sorted(right_entities - left_entities),
+            removed_entities=sorted(left_entities - right_entities),
+            added_laws=sorted(set(right_laws) - set(left_laws)),
+            removed_laws=sorted(set(left_laws) - set(right_laws)),
+            changed_laws=sorted(
+                name for name in set(left_laws) & set(right_laws)
+                if left_laws[name].to_dict() != right_laws[name].to_dict()),
+            added_causal_edges=sorted(right_edges - left_edges),
+            removed_causal_edges=sorted(left_edges - right_edges),
+            added_validity_conditions=sorted(right_conditions - left_conditions),
+            removed_validity_conditions=sorted(left_conditions - right_conditions),
+            added_predictions=sorted(right_predictions - left_predictions),
+            removed_predictions=sorted(left_predictions - right_predictions),
+            parameter_changes=parameter_changes,
+        )
+
+    def merge(self, other: "Mechanism", *, name: str | None = None,
+              domain: str | None = None,
+              description: str | None = None) -> "Mechanism":
+        """Merge two active mechanisms, refusing every silent conflict.
+
+        Laws with the same name must be identical, outputs may not be produced
+        by two different laws, unit maps must agree, and entity/condition
+        definitions may not contradict.  The result is validated and, when it
+        declares units, dimensionally checked before it is returned.
+        """
+        if self.id == other.id:
+            raise ValueError("merge requires two different mechanism ids")
+        if self.status != "active" or other.status != "active":
+            raise ValueError("only active mechanisms can be merged")
+        entities: dict[str, Entity] = {}
+        for entity in [*self.entities, *other.entities]:
+            existing_entity = entities.get(entity.name)
+            if (existing_entity is not None
+                    and _entity_signature(existing_entity)
+                    != _entity_signature(entity)):
+                raise ValueError(
+                    f"conflicting entity definitions for {entity.name!r}")
+            entities.setdefault(entity.name, entity)
+        relations: dict[tuple[str, str, str], Relation] = {}
+        for relation in [*self.relations, *other.relations]:
+            relation_key = (relation.source, relation.target, relation.kind)
+            existing_relation = relations.get(relation_key)
+            if (existing_relation is not None
+                    and existing_relation != relation):
+                raise ValueError(
+                    f"conflicting relation {relation_key[0]!r} -> "
+                    f"{relation_key[1]!r}")
+            relations.setdefault(relation_key, relation)
+        laws: dict[str, Law] = {}
+        for law in [*self.laws, *other.laws]:
+            existing_law = laws.get(law.name)
+            if (existing_law is not None
+                    and existing_law.to_dict() != law.to_dict()):
+                raise ValueError(f"conflicting law definitions for {law.name!r}")
+            laws.setdefault(law.name, law)
+        outputs: dict[str, str] = {}
+        for law in laws.values():
+            for output in law.outputs:
+                previous = outputs.get(output)
+                if previous is not None and previous != law.name:
+                    raise ValueError(
+                        f"output {output!r} is produced by both "
+                        f"{previous!r} and {law.name!r}")
+                outputs[output] = law.name
+        qualitative: dict[tuple[str, str], QualitativeRelation] = {}
+        for qualitative_relation in [*self.qualitative_relations,
+                                     *other.qualitative_relations]:
+            qualitative_key = (qualitative_relation.source,
+                               qualitative_relation.target)
+            existing_qualitative = qualitative.get(qualitative_key)
+            if (existing_qualitative is not None
+                    and existing_qualitative.to_dict()
+                    != qualitative_relation.to_dict()):
+                raise ValueError(
+                    f"conflicting qualitative relation "
+                    f"{qualitative_key[0]!r} -> {qualitative_key[1]!r}")
+            qualitative.setdefault(qualitative_key, qualitative_relation)
+        conditions: dict[str, ValidityCondition] = {}
+        for condition in [*self.validity_conditions,
+                          *other.validity_conditions]:
+            conditions.setdefault(repr(condition.to_dict()), condition)
+        predictions: dict[str, Prediction] = {}
+        for prediction in [*self.predictions, *other.predictions]:
+            existing_prediction = predictions.get(prediction.statement)
+            if (existing_prediction is not None
+                    and existing_prediction.to_dict() != prediction.to_dict()):
+                raise ValueError(
+                    f"conflicting prediction {prediction.statement!r}")
+            predictions.setdefault(prediction.statement, prediction)
+        invariants: dict[str, Invariant] = {}
+        for invariant in [*self.invariants, *other.invariants]:
+            existing_invariant = invariants.get(invariant.id)
+            if (existing_invariant is not None
+                    and existing_invariant.to_dict() != invariant.to_dict()):
+                raise ValueError(
+                    f"conflicting invariant {invariant.id!r}")
+            invariants.setdefault(invariant.id, invariant)
+        symmetries: dict[str, Symmetry] = {}
+        for symmetry in [*self.symmetries, *other.symmetries]:
+            existing_symmetry = symmetries.get(symmetry.id)
+            if (existing_symmetry is not None
+                    and existing_symmetry.to_dict() != symmetry.to_dict()):
+                raise ValueError(
+                    f"conflicting symmetry {symmetry.id!r}")
+            symmetries.setdefault(symmetry.id, symmetry)
+        unit_map = dict(self.unit_map)
+        for symbol, unit in other.unit_map.items():
+            existing_unit = unit_map.get(symbol)
+            if existing_unit is not None and existing_unit != unit:
+                raise ValueError(
+                    f"conflicting units for {symbol!r}: "
+                    f"{existing_unit!r} vs {unit!r}")
+            unit_map[symbol] = unit
+        initial = dict(self.initial_conditions)
+        for initial_key, initial_value in other.initial_conditions.items():
+            if (initial_key in initial
+                    and abs(initial[initial_key] - initial_value) > 1e-12):
+                raise ValueError(
+                    f"conflicting initial condition for {initial_key!r}")
+            initial[initial_key] = initial_value
+        boundary = dict(self.boundary_conditions)
+        for boundary_key, boundary_value in other.boundary_conditions.items():
+            if (boundary_key in boundary
+                    and abs(boundary[boundary_key] - boundary_value) > 1e-12):
+                raise ValueError(
+                    f"conflicting boundary condition for {boundary_key!r}")
+            boundary[boundary_key] = boundary_value
+        merged_domain = domain or (
+            self.domain if self.domain == other.domain
+            else f"{self.domain}|{other.domain}")
+        merged = Mechanism(
+            id=f"{self.id}+{other.id}",
+            name=name or f"{self.name} + {other.name}",
+            domain=merged_domain,
+            description=description or (
+                f"merge of {self.name!r} and {other.name!r}"),
+            entities=list(entities.values()),
+            relations=list(relations.values()),
+            laws=list(laws.values()),
+            causal_edges=sorted(set(self.causal_edges) | set(other.causal_edges)),
+            qualitative_relations=list(qualitative.values()),
+            invariants=list(invariants.values()),
+            symmetries=list(symmetries.values()),
+            math_description=" and ".join(filter(None, [
+                self.math_description, other.math_description])),
+            initial_conditions=initial,
+            boundary_conditions=boundary,
+            validity_conditions=list(conditions.values()),
+            predictions=list(predictions.values()),
+            evidence_ids=sorted(set(self.evidence_ids) | set(other.evidence_ids)),
+            limitations=list(dict.fromkeys(
+                [*self.limitations, *other.limitations])),
+            counter_evidence=list(dict.fromkeys(
+                [*self.counter_evidence, *other.counter_evidence])),
+            revision=1,
+            status="active",
+            unit_map=unit_map,
+            abstraction_level=max(self.abstraction_level,
+                                  other.abstraction_level),
+            derived_from=sorted(set(self.derived_from) | set(other.derived_from)),
+            residual_sd=max(self.residual_sd, other.residual_sd),
+        )
+        problems = merged.validate()
+        if problems:
+            raise ValueError(f"merged mechanism is malformed: {problems}")
+        if merged.unit_map:
+            from ..consistency.checker import check_mechanism_units
+
+            report = check_mechanism_units([merged])
+            if not report.is_consistent:
+                raise ValueError(
+                    "merged mechanism is dimensionally inconsistent: "
+                    + "; ".join(finding.message for finding in report.findings))
+        return merged
 
     def predict(self, inputs: dict[str, float], context: dict[str, Any] | None = None,
                 strict: bool = False) -> PredictionResult:

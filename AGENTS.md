@@ -39,6 +39,8 @@ python -m pyflakes nia tests benchmarks
 python -m mypy nia benchmarks       # strict via pyproject.toml
 python -m nia --domain ideal_gas    # run the closed research loop
 python -m nia --domain electrical --json
+python -m nia --domain chemical_kinetics
+python -m nia --domain darcy_flow
 python -m nia --domain pendulum
 python -m nia --domain ideal_gas --execute-next
 python -m nia --dataset trees       # real-data vertical slice
@@ -60,6 +62,8 @@ python -m benchmarks.reproduce --check   # functional reproducibility
 python -m benchmarks.release_check --full  # all release gates
 python -m benchmarks.release_check --static-only
 python -m benchmarks.evolution_bench       # two-level mechanism evolution
+python -m benchmarks.external_bench        # independent real-data evaluation
+python -m benchmarks.external_bench --check  # compare with committed thresholds
 python -m benchmarks.experiment_bench      # structural vs random design
 python -m benchmarks.multilevel_bench      # coarse-grain, invariants, explanation
 python -m benchmarks.observation_bench     # grounded observation broker
@@ -99,19 +103,25 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `MechanismNetwork.unify`, role-based cross-domain transfer).
 - `nia/causal/` — `CausalGraph` (d-separation, backdoor sets),
   `LinearGaussianSCM` (exact linear do/counterfactuals), `NonlinearSCM`
-  (additive-noise nonlinear do/counterfactuals), identification helpers and
-  `pc_algorithm`.
+  (additive-noise nonlinear do/counterfactuals), `InvertibleSCM`
+  (non-additive `X = f(parents, U)`, exact/MCMC abduction and latent-confounder
+  sensitivity in `invertible.py`), identification helpers and `pc_algorithm`.
 - `nia/evolution/` — mechanism genome, variation operators, bounded
   quality-diversity archive, selection, lineage and the evolution engine.
 - `nia/experiment/` — structural EIG over mechanism hypotheses, sequential
   discrimination and active validity-boundary search.
 - `nia/discovery/` — `invariant_causal_prediction`, `symbolic_regression`,
-  `refit_symbolic_model`, `classify_form`, multi-parameter `parametric.py`,
+  `refit_symbolic_model`, `classify_form`, multi-parameter `parametric.py`
+  (including the integer-order mass-action grammar `fit_mass_action`),
   qualitative sign induction `qualitative.py`, dimensional analysis `units.py`
-  and SINDy `sindy.py`.
+  and SINDy `sindy.py` (central differences or robust
+  `local_polynomial_derivative`).  `nia/core/invariants.py` additionally
+  discovers polynomial invariants.
 - `nia/models/` — `BayesianLinearRegression`, `ODEModel`.
 - `nia/exploration/` — `HypothesisSet`, expected information gain, design.
-- `nia/metacognition/` — calibration, conformal prediction, novelty, conflict,
+- `nia/metacognition/` — calibration, split/weighted conformal prediction
+  (`conformal.py` adds covariate-shift weights, mechanism-level intervals and
+  explicit epistemic/aleatoric variance decomposition), novelty, conflict,
   `understanding_assessment.py` (support signals, explanatory depth),
   `self_model.py` (known gaps), `unknown_detector.py` and the read-only
   `growth.py` understanding snapshot.
@@ -159,11 +169,17 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   decision process, release history and citation metadata.
 - `nia/resources.py` — executable 32 GB RAM / 5 TB disk / 4 GB VRAM budgets
   plus per-branch `BranchLimit` ceilings.
-- `nia/domains/` — reference domains (`ideal_gas`, `electrical`, `pendulum`).
+- `nia/domains/` — reference domains (`ideal_gas`, `electrical`,
+  `chemical_kinetics` bimolecular mass action, `darcy_flow` groundwater flow,
+  `pendulum`).
 - `nia/observation/` — bounded observation of allowlisted structured sources:
   `ObservationSource` (licence, citation, SHA-256, time), `ObservationPipeline`
   (bounded evidence, mechanism tests, induction/falsification, questions),
   `ObservationBatch` (per-source error isolation).
+- `nia/web/` — open-world observation (robots, pacing, SSRF, byte limits),
+  structured extraction and claims; `prose.py` is a deterministic numeric-prose
+  sensor that emits candidate claims only.  It never executes page content and
+  never installs a mechanism.
 - `nia/data/` — dataset schema/units, CSV/whitespace/Parquet/Arrow readers
   with `CsvLayout`, bounded remote acquisition (`remote.py`), explicit JSON
   record extraction (`json_records.py`), allowlisted source registry with JSON
@@ -188,15 +204,19 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
   `benchmarks/nia_bench.json` is the committed result artefact.
 - `benchmarks/law_bench.py` — five reference-law tasks;
   `benchmarks/law_bench.json` is the committed result artefact.
-- `benchmarks/causal_bench.py` — seven Phase 3 causal tasks;
+- `benchmarks/causal_bench.py` — eight Phase 3 causal tasks;
   `benchmarks/causal_bench.json` is the committed result artefact.
+- `benchmarks/external_bench.py` — independent evaluation on the bundled real
+  measurements against constant and OLS baselines; `external_baseline.json`
+  holds the committed thresholds and the gate is part of `release_check`.
 - `docs/VISION.md` — the supreme vision and direction of the project.
 - `docs/ARCHITECTURE.md` — vision-to-code map and formal definitions.
 - `docs/DEVELOPMENT_PLAN.md` — phased development plan (phases 0–8,
   milestones, backlog, risks, first sprint).
 - `docs/adr/` — architecture decision records (`ADR-0001-baseline.md`,
   `ADR-0002-real-datasets.md`, `ADR-0003-nonlinear-scm.md`,
-  `ADR-0006-autonomy-safety.md`).
+  `ADR-0006-autonomy-safety.md`, `ADR-0009-nonadditive-scm.md`,
+  `ADR-0012-epistemic-grammar-and-evaluation.md`).
 - `.github/workflows/ci.yml` — Python 3.11–3.13 CI for pytest, pyflakes,
   mypy, NIA-Bench, the baseline drift check and the p95 performance check.
 - `tests/` — one test module per layer, plus property, data, agenda,
@@ -239,6 +259,12 @@ CI runs pytest, pyflakes and mypy on Python 3.11, 3.12 and 3.13.
 13. **Storage is not understanding.** Record counts, bytes and raw-data volume
     are not success metrics. The evidence archive is an audit trail, not a
     data lake; storage and performance migration are trigger-based.
+14. **Independent evaluation is held out.** External benchmark thresholds are
+    measured on held-out real data. Never tune on the test split, and never
+    hide a known grammar failure behind a favourable aggregate.
+15. **Prose is a sensor, not knowledge.** A prose claim is a candidate. No
+    prose reader may install a mechanism, execute page content or be treated
+    as a reasoning core.
 
 ## Conventions
 
@@ -328,7 +354,8 @@ exponential decay, pendulum) are checked by `benchmarks/law_bench.py`.
 Phase 3 adds additive-noise nonlinear SCMs, multi-start/importance-sampling
 abduction, nonlinear counterfactuals, front-door and instrumental-variable
 identification, and linear sensitivity bounds.  `benchmarks/causal_bench.py`
-checks seven tasks with known ground truth.
+checks eight tasks with known ground truth, including the non-additive
+invertible counterfactual.
 
 Vision alignment additionally provides: mechanism revisions with dependent
 invalidation (`MechanismNetwork.replace`), symbolic abstraction
@@ -361,11 +388,25 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 485 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 532 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
 and reported by `SelfModel`.  Raw data is never archived as knowledge.
+
+Phase 3.7 extends the causal, epistemic, grammatical and evaluation layers:
+`nia/causal/invertible.py` adds non-additive invertible SCMs, exact and MCMC
+abduction with ESS and latent-confounder sensitivity; `nia/metacognition/
+conformal.py` adds covariate-shift weighted conformal, mechanism-level
+intervals and explicit epistemic/aleatoric decomposition; the discovery
+grammar adds integer-order mass action, polynomial invariants and robust
+local-polynomial SINDy derivatives; `nia/domains/chemistry.py` adds a
+bimolecular mass-action reference domain; the agenda adds
+`probe_validity_boundary`, `resolve_level_conflict` and `merge_mechanisms`;
+`Mechanism.diff`/`merge` and `MemoryStore.propagate_confidence` add the
+mechanism lifecycle; `benchmarks/external_bench.py` adds independent
+real-data evaluation; and `nia/web/prose.py` adds a deterministic prose
+sensor that only emits candidate claims.
 
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
@@ -812,6 +853,61 @@ harder dataset where the simple grammar honestly fails the tolerance.
   fabricate a covariance. The specialized mechanism points `derived_from` at
   the principle source and sits one level above it.
 
+- `InvertibleSCM` requires `X = f(parents, U)` to be monotone in `U` on
+  `u_bounds`.  Exact abduction is only available when every node is observed;
+  otherwise `mcmc_abduction` returns a posterior sample, acceptance rate and
+  autocorrelation ESS.  Do not present a point abduction as a posterior.
+- Invertible counterfactuals zero the noise of every intervened node.  The
+  latent-confounder sensitivity adds an explicit `__confounder__` node; the
+  observational slope depends on both `delta` and `gamma`, the interventional
+  effect on `gamma`, and their difference is the reported bias.  It is not an
+  identification proof.
+- Weighted conformal uses the density ratio `p_test(x)/p_calibration(x)` from
+  a ridge logistic model.  The weighted quantile includes the test point's
+  weight in the denominator.  `MechanismConformal` requires exactly one
+  algebraic output and skips rows where the mechanism cannot predict.
+- `decompose_predictive_variance` splits `g^T C g` (epistemic) from the
+  residual noise (aleatoric); a single-member ensemble has zero epistemic
+  variance.  Do not report only the sum when the two sources matter.
+- `fit_mass_action` searches non-negative integer orders and is only added to
+  `parametric_regression` for multi-reactant systems; a one-reactant mass
+  action is already a power law.  `classify_form` returns `mass_action` for a
+  constant times at least two powered reactants.
+- `discover_polynomial_invariants` searches the nullspace of a centred
+  monomial library.  It rejects single-variable constants and candidates with
+  fewer than two distinct variables; it is not a proof that no higher-degree
+  invariant exists.
+- `local_polynomial_derivative` needs an odd `window_length` of at least
+  `polyorder + 2`, strictly increasing times and at least one full window.
+  It handles non-uniform spacing; central differences remain the default.
+- `MassActionDomain` overrides `environments` to vary the two reactant widths
+  in opposite directions.  Without that, a single-reactant regression can look
+  invariant by accident and ICP misses the second reactant.
+- `probe_validity_boundary` narrows a declared range only when the observed
+  valid interval is strictly inside it.  An interventional adapter returns the
+  true law for every probe, so an observed boundary requires an observational
+  adapter; points outside the declared box are reported as refused.
+- `resolve_level_conflict` records a concrete cross-level disagreement as
+  counter-evidence and a limitation.  It does not silently repair the child;
+  the resulting `repair` question is the next action.
+- `Mechanism.merge` requires two different active mechanisms, rejects
+  conflicting entities, laws, outputs, units, conditions, predictions,
+  invariants and symmetries, validates the result and checks its units.  The
+  merged id is `first+second`.
+- `MemoryStore.propagate_confidence` adjusts salience and links the evidence as
+  `supports` or `contradicts`.  `MechanismNetwork.propagate_confidence` decays
+  the update through dependents; an item absent from memory is skipped, never
+  invented.
+- `benchmarks/external_bench.py` evaluates on the held-out split of real
+  measurements.  Never tune on that split.  `trees` must pass every criterion;
+  `airfoil` is allowed to fail the bounded grammar but must still beat the
+  constant baseline and say so.
+- `nia/web/prose.py` is a deterministic numeric-prose sensor.  It emits
+  `record` claims with `candidate=True`, confidence 0.3 and a bounded unit
+  vocabulary.  It never executes content, never uses an LLM and never installs
+  a mechanism.
+
+
 ## Evolution workflow
 
 `nia/evolution/` is a bounded evolutionary loop over **mechanisms as data**.
@@ -1062,5 +1158,11 @@ ODE fitting path stays wired and testable.
 | SINDy | `tests/test_sindy.py` |
 | law bench | `tests/test_law_bench.py` |
 | nonlinear SCM | `tests/test_nonlinear.py` |
+| non-additive invertible SCM | `tests/test_invertible.py` |
+| conformal prediction and variance decomposition | `tests/test_conformal.py` |
+| mass action, polynomial invariants, robust derivatives | `tests/test_grammar.py` |
+| mechanism lifecycle diff/merge/trust | `tests/test_lifecycle.py` |
+| external real-data benchmark | `tests/test_external_bench.py` |
+| prose sensor | `tests/test_prose.py` |
 | identification | `tests/test_identification.py` |
 | causal bench | `tests/test_causal_bench.py` |

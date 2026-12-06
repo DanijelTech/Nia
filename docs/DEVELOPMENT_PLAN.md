@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 228 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 532 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -48,12 +48,25 @@ commita.
 - ADR-0001 (`docs/adr/ADR-0001-baseline.md`),
 - NIA-Bench z 11 nalogami (`benchmarks/nia_bench.py`,
   `benchmarks/nia_bench.json`), 5 referenčnih zakonov
-  (`benchmarks/law_bench.py`, `benchmarks/law_bench.json`) in 7 vzročnih nalog
+  (`benchmarks/law_bench.py`, `benchmarks/law_bench.json`) in 8 vzročnih nalog
   (`benchmarks/causal_bench.py`, `benchmarks/causal_bench.json`),
 - večparametrska parametrična regresija, dimenzijska analiza in SINDy
   (`nia/discovery/parametric.py`, `units.py`, `sindy.py`, `selection.py`),
 - aditivno-šumni nelinearni SCM, abdukcija, front-door/IV identifikacija in
   meje občutljivosti (`nia/causal/nonlinear.py`, `identification.py`),
+- neaditivni invertibilni SCM, MCMC abdukcija z ESS in nelinearna občutljivost
+  (`nia/causal/invertible.py`),
+- utežena konformalna napoved pod premikom, `MechanismConformal` in
+  epistemična/aleatorična razdelitev (`nia/metacognition/conformal.py`),
+- celoštevilski masni zakon, polinomske invariante in robustni SINDy odvodi
+  (`fit_mass_action`, `discover_polynomial_invariants`,
+  `local_polynomial_derivative`),
+- kemijska referenčna domena (`nia/domains/chemistry.py`),
+- nova vprašanja agende in življenjski cikel mehanizmov
+  (`probe_validity_boundary`, `resolve_level_conflict`, `merge_mechanisms`,
+  `Mechanism.diff/merge`, `propagate_confidence`),
+- neodvisni external benchmark (`benchmarks/external_bench.py`) in
+  deterministični proza-senzor (`nia/web/prose.py`),
 - vrhovna vizija (`docs/VISION.md`), revizije in invalidacija mehanizmov,
   enotna konsistenca, raziskovalna agenda in resource governor.
 
@@ -65,25 +78,27 @@ commita.
   izmerjenega triggerja; ni cilj Faze 4,
 - compiled jedra in GPU pospeševanje — pogojno, šele ob izmerjenem
   zmogljivostnem triggerju,
-- trajno avtonomno delovanje z nadzorom, izolacijo in varnostnimi vrati,
-- zunanji benchmark suite in neodvisno ocenjevanje,
-- formalna varnostna in upravljavska pravila.
+- validiran 7-dnevni neprekinjen zagon z izolacijo procesov (koda je
+  implementirana; manjka izvedba na resničnem okolju),
+- večji zunanji znanstveni korpusi in neodvisna zunanja recenzija (osnovni
+  neodvisni benchmark na resničnih meritvah obstaja),
+- geološki in drugi referenčni viri onkraj obstoječega kataloga.
 
 ### 1.3 Trenutne meritve
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 228 passed |
-| Čas testov | ~44 s |
-| Koda `nia/` | ~10.582 vrstic |
-| Testi `tests/` | ~3.481 vrstic |
-| Benchmarki `benchmarks/` | ~1.193 vrstic |
+| Testi | 532 passed |
+| Čas testov | ~60 s |
+| Koda `nia/` | ~27.520 vrstic |
+| Testi `tests/` | ~9.424 vrstic |
+| Benchmarki `benchmarks/` | ~3.012 vrstic |
 | `mypy --strict` | 0 napak (`nia/`, `benchmarks/`) |
 | CI matrika | Python 3.11, 3.12, 3.13 |
-| Krog `ideal_gas` | NIA* = 0.2542 |
-| Krog `electrical` | NIA* = 0.2262 |
+| Krog `ideal_gas` | NIA* = 0.6292 |
+| Krog `electrical` | NIA* = 0.8947 |
 | Falsifikacija `ideal_gas` | max relativna napaka ~2e-8 |
-| Prenos `ideal_gas` | ~7.7e-6 |
+| Prenos `ideal_gas` | ~1.7e-2 |
 
 Te številke so baseline. Vsaka faza mora pokazati izboljšanje ali vsaj
 ohranitev kakovosti ob novih zmožnostih.
@@ -143,9 +158,11 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** shema mehanizma, serijalizacija, pogoji veljavnosti, napovedi,
   dokazi, kompozicija, verzioniranje, invalidacija odvisnosti.
-- **Zdaj:** implementirano in testirano.
-- **Naprej:** shema v2 z migracijami, mehanizem diff/merge, propagacija
-  zaupanja ob novih dokazih, invalidacija odvisnih mehanizmov ob ovržbi.
+- **Zdaj:** implementirano in testirano, vključno s `Mechanism.diff`,
+  `Mechanism.merge` (zavrne vsak tihi konflikt), `MemoryStore.propagate_confidence`
+  in `MechanismNetwork.propagate_confidence` z upadanjem skozi odvisnike.
+- **Naprej:** shema v2 z migracijami in revizijska primerjava čez več
+  generacij.
 - **Izhod:** brezizgubna migracija v2, testi za nazaj, dokumentirana
   semantika kompozicije.
 
@@ -153,10 +170,13 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** nelinearni SCM, do-račun, identifikacija (backdoor, front-door,
   instrumentalne spremenljivke), kontrafaktuali, občutljivostna analiza.
-- **Zdaj:** eksaktni linearno-Gaussov SCM in aditivno-šumni nelinearni SCM z
-  abdukcijo, front-door/IV identifikacijo in mejami občutljivosti.
-- **Naprej:** neaditivni/invertibilni nelinearni SCM, MCMC abdukcija,
-  občutljivostna analiza za nelinearne modele.
+- **Zdaj:** eksaktni linearno-Gaussov SCM, aditivno-šumni nelinearni SCM,
+  neaditivni invertibilni `InvertibleSCM` (`X = f(parents, U)`), eksaktna
+  bisekcijska abdukcija, MCMC abdukcija z ESS, kontrafaktuali z odstranitvijo
+  šuma interveniranih vozlišč, front-door/IV identifikacija, linearne meje
+  občutljivosti in nelinearna analiza z eksplicitnim latentnim confounderjem.
+- **Naprej:** več hkratnih latentnih confounderjev in vključitev
+  invertibilnega SCM v `causal_bench` z znano referenčno resnico.
 - **Izhod:** benchmark z znano referenčno resnico; napake intervencij in
   kontrafaktualov znotraj dogovorjenih mej.
 
@@ -164,11 +184,12 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** večparametrska simbolična regresija, dimenzijska analiza,
   enote, izbira razreda modela, odkrivanje ODE, invariantnost.
-- **Zdaj:** ena multiplikativna konstanta plus večparametrska parametrična
-  regresija, dimenzijske omejitve, SINDy ODE, negotovost parametrov in
-  permutacijski nadzor lažnih odkritij.
-- **Naprej:** širša gramatika, SINDy z boljšimi knjižnicami in robustnejšimi
-  odvodi, večja dimenzijska pokritost.
+- **Zdaj:** ena multiplikativna konstanta, večparametrska parametrična
+  regresija, celoštevilski masni zakon `fit_mass_action`, polinomske
+  invariante, dimenzijske omejitve, SINDy ODE z lokalnim polinomskim odvodom,
+  negotovost parametrov in permutacijski nadzor lažnih odkritij.
+- **Naprej:** še širša gramatika (npr. nelinearne ODE knjižnice) in večja
+  dimenzijska pokritost.
 - **Izhod:** obnovljeni referenčni zakoni (Kepler, nihalo, eksponentni
   razpad, idealni plin, Ohm) znotraj toleranc; nadzor lažnih odkritij.
 
@@ -177,7 +198,9 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 - **Obseg:** CSV/Parquet/Arrow, shema, enote, manjkajoči podatki,
   provenance, adapterji za simulacije in resnične poskuse.
 - **Zdaj:** resnični dataseta `trees` in `airfoil`, register datasetov,
-  validacija, preverjanje uhajanja referenčne resnice in adapterji.
+  validacija, preverjanje uhajanja referenčne resnice, adapterji, kemijska
+  domena `MassActionDomain` (`--domain chemical_kinetics`) in geološka domena
+  `DarcyDomain` (`--domain darcy_flow`).
 - **Naprej:** večji korpusi in fizični instrumenti.
 - **Izhod:** en resničen dataset od začetka do konca z reproduktivnim
   poročilom.
@@ -204,18 +227,22 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** kalibracija, konformalna napoved, novost, konflikt,
   razdelitev negotovosti, samoocena.
-- **Zdaj:** osnovne komponente.
-- **Naprej:** kalibracija ob spremembi porazdelitve, konformalna napoved za
-  mehanizme, epistemična/aleatorična razdelitev za nelinearne modele.
+- **Zdaj:** osnovne komponente, uteženo konformalno napoved pod spremembo
+  porazdelitve, `MechanismConformal` in eksplicitna epistemična/aleatorična
+  razdelitev za parametrične in ansambelske modele.
+- **Naprej:** kalibracijski benchmark pod premikom in pokritost na več
+  realnih datasetih.
 - **Izhod:** garancije pokritosti na benchmarkih, kalibracijska poročila.
 
 ### W8 — Avtonomija in varnostni nadzor
 
 - **Obseg:** razporejevalnik, čakalna vrsta, checkpointing, obnovitev,
   upravljanje virov, odobritvena vrata, revizijska sled.
-- **Zdaj:** en krog na zahtevo.
-- **Naprej:** dolgotrajni orkestrator, varnostni nadzornik, kill switch,
-  človek v zanki.
+- **Zdaj:** trajni prioritetni razporejevalnik z obnovitvijo po padcu,
+  checkpointing, resource governor, odobritvena vrata, kill switch, revizijska
+  sled, supervisor z MTTR in `ContinuousResearcher`; manjka validiran
+  7-dnevni neprekinjen zagon na resničnem okolju.
+- **Naprej:** validacija 7-dnevnega zagona in izolacija procesov.
 - **Izhod:** 7 dni neprekinjenega delovanja, test obnovitve, popoln
   revizijski dnevnik.
 
@@ -223,11 +250,11 @@ tok ima lastnika (vloge v §9), obseg, trenutno stanje in izhodni pogoj.
 
 - **Obseg:** benchmark suite, referenčne resnice, metrike, regresijski
   testi, zunanji dataseti.
-- **Zdaj:** testi po slojih, dve sintetični domeni, real-data slice in
-  NIA-Bench (11 nalog).
-- **Naprej:** razširitev NIA-Bench v1 (več domen, zunanji dataseti,
-  regresijski pragovi, javno reproducibilno poročilo) ter kompresijski in
-  prenosni benchmark razumevanja.
+- **Zdaj:** testi po slojih, štiri sintetične domene, real-data slice, NIA-Bench
+  (11 nalog) in neodvisni `benchmarks/external_bench.py` na held-out resničnih
+  meritvah s konstantno/OLS osnovo, konformalno pokritostjo, falsifikacijo in
+  committed pragovi.
+- **Naprej:** več zunanjih datasetov in javno reproducibilno poročilo.
 - **Izhod:** javno ponovljiv benchmark; brez izbiranja ugodnih primerov.
 
 ### W10 — Dokumentacija in upravljanje
@@ -345,13 +372,15 @@ sintetičnih domenah.
 
 **Dobavnine:**
 - [x] Aditivno-šumni nelinearni SCM (`nia/causal/nonlinear.py`).
+- [x] Neaditivni invertibilni SCM (`nia/causal/invertible.py`) z eksaktno in
+  MCMC abdukcijo ter nelinearno občutljivostjo.
 - [x] Abdukcija z optimizacijo in več rešitvami (`abduction`), ter
   importance-sampling posterior z ESS guardom.
 - [x] Identifikacija: front-door, instrumentalne spremenljivke, linearni
   front-door/Wald estimatorja in meje občutljivosti
   (`nia/causal/identification.py`).
 - [x] Benchmark sintetičnih nelinearnih SCM z znano resnico
-  (`benchmarks/causal_bench.py`; 7/7).
+  (`benchmarks/causal_bench.py`; 8/8).
 - [x] Poročilo o napaki intervencij in kontrafaktualov.
 - [x] ADR-0003 (`docs/adr/ADR-0003-nonlinear-scm.md`).
 
@@ -396,6 +425,44 @@ jedro razumevanja pred infrastrukturo.
 - Viri so izvršljivo omejeni — *testirano.*
 
 **Odvisnosti:** Faza 3.
+
+### Faza 3.7 — Epistemska, gramatična in evalvacijska razširitev
+
+**Status:** izvedeno.
+
+**Cilj:** zapreti vrzeli med vizijo in kodo, ki niso bile vzročne narave:
+negotovost pod premikom, širša gramatika, nova raziskovalna vprašanja,
+življenjski cikel mehanizmov, neodvisno vrednotenje in proza kot senzor.
+
+**Dobavnine:**
+- [x] `nia/causal/invertible.py` — neaditivni invertibilni SCM, eksaktna in
+  MCMC abdukcija z ESS, nelinearna občutljivost z latentnim confounderjem.
+- [x] `nia/metacognition/conformal.py` — utežena konformalna napoved pod
+  premikom porazdelitve, `MechanismConformal` in epistemična/aleatorična
+  razdelitev.
+- [x] `fit_mass_action`, `discover_polynomial_invariants` in
+  `local_polynomial_derivative`.
+- [x] `MassActionDomain` (`--domain chemical_kinetics`) in `DarcyDomain`
+  (`--domain darcy_flow`).
+- [x] Agenda: `probe_validity_boundary`, `resolve_level_conflict`,
+  `merge_mechanisms` z resničnimi handlerji.
+- [x] `Mechanism.diff`/`merge`, `MemoryStore.propagate_confidence`,
+  `MechanismNetwork.propagate_confidence`.
+- [x] `benchmarks/external_bench.py` in `external_baseline.json` kot del
+  `release_check`.
+- [x] `nia/web/prose.py` — deterministični senzor kandidatnih trditev.
+- [x] ADR-0009 in ADR-0012, posodobljeni AGENTS/ARCHITECTURE/README/CHANGELOG.
+
+**Izhodni pogoj:**
+- vsaka razširitev ima test in je vključena v javno pot (CLI, agenda,
+  benchmark ali pipeline) — *izpolnjeno*;
+- `trees` prestane neodvisni external gate, `airfoil` se pošteno poroča —
+  *izpolnjeno*;
+- proza ne vstavi mehanizma in ne uporablja LLM — *testirano*;
+- vsi obstoječi benchmarki ostanejo zeleni — *izpolnjeno*.
+
+**Odvisnosti:** Faza 3.5, W1–W3, W7, W9.
+
 
 ### Faza 4 — Kompresija in konsolidacija razumevanja (5 tednov)
 
@@ -934,7 +1001,8 @@ sočasni dostop).
 | Domenski strokovnjak | validacija pomena in mej modelov (občasno) |
 
 Če je razvijalec en sam, je vrstni red faz obvezen: 0 → 1 → 2 → 3 → 3.5 →
-4 → 6 → 7 → 8. Faza 5 ter W5/W6 se aktivirata šele ob izmerjenem triggerju.
+3.7 → 4 → 6 → 7 → 8. Faza 5 ter W5/W6 se aktivirata šele ob izmerjenem
+triggerju.
 Vzporedno se lahko izvajata le W9 (benchmarki) in W10
 (dokumentacija).
 
@@ -950,6 +1018,8 @@ Vzporedno se lahko izvajata le W9 (benchmarki) in W10
 | ADR-0006 | Model odobritev in varnosti | sprejeto: privzeto zavrni zunanje akcije, dnevnik in checkpointi (`docs/adr/ADR-0006-autonomy-safety.md`) | Faza 6 — prvi increment |
 | ADR-0007 | Licenca in upravljanje | sprejeto: GPL-3.0-only; `LICENSE` in `NOTICE` | Faza 8 — zaključeno |
 | ADR-0008 | Izdajna vrata in reproducibilnost | sprejeto: funkcionalni digesti, release_check, tag CI | Faza 8 — zaključeno |
+| ADR-0009 | Neaditivni invertibilni SCM in MCMC | sprejeto: `InvertibleSCM`, eksaktna/MCMC abdukcija, nelinearna občutljivost (`docs/adr/ADR-0009-nonadditive-scm.md`) | Faza 3.7 — zaključeno |
+| ADR-0012 | Epistemska, gramatična in evalvacijska razširitev | sprejeto: uteženo konformno, masni zakon, nove agende, lifecycle, external bench, proza-senzor (`docs/adr/ADR-0012-epistemic-grammar-and-evaluation.md`) | Faza 3.7 — zaključeno |
 
 ## 11. Prvi sprint (2 tedna)
 

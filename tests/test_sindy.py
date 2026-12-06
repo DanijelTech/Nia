@@ -47,7 +47,7 @@ def test_sindy_recovers_pendulum_structure():
         segments.append((times, observed))
     model = sindy_from_segments(
         segments, ["theta", "omega"], degree=2, include_sin=True,
-        threshold=0.1)
+        threshold=0.1, derivative_method="local_polynomial")
     assert model.coefficient("theta", "omega") == pytest.approx(1.0, abs=0.05)
     assert model.coefficient("omega", "sin(theta)") == pytest.approx(-9.81, abs=0.5)
     assert model.coefficient("omega", "omega") == pytest.approx(-0.2, abs=0.05)

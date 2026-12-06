@@ -572,3 +572,62 @@ def test_executor_evolves_a_mechanism():
         4.0, rel=0.05)
     evidence = memory.get_evidence(outcome.evidence_id)
     assert evidence.context["source"] == "evolution"
+
+
+class _BoundaryAdapter:
+    can_intervene = False
+    is_external = False
+
+    def run(self, point):
+        return {"y": 2.0 * point["x"]}
+
+    def observe(self, limit, rng):
+        x = np.linspace(0.0, 12.0, 121)
+        return {"x": x, "y": np.where(x <= 10.0, 2.0 * x, 100.0)}
+
+
+def test_executor_probes_and_narrows_validity_boundary():
+    mechanism = Mechanism(
+        id="boundary", name="boundary", domain="toy",
+        entities=[Entity("x"), Entity("y")],
+        laws=[Law("boundary", ["x"], ["y"],
+                  {"y": Binary("mul", Param("a"), Var("x"))},
+                  {"a": Gaussian([2.0], [[1e-9]])})],
+        causal_edges=[("x", "y")],
+        validity_conditions=[ValidityCondition.in_range("x", 0.0, 12.0)])
+    network = MechanismNetwork()
+    network.add(mechanism)
+    memory = MemoryStore()
+    memory.put_mechanism(mechanism, tier=3)
+    executor = ResearchExecutor(network, memory, _BoundaryAdapter())
+    outcome = executor.execute(ResearchQuestion(
+        "probe_validity_boundary", "boundary", 0.6, "",
+        {"variable": "x", "output": "y", "bounds": {"x": [0.0, 12.0]}}))
+    assert outcome.status == "completed"
+    ranges = [condition for condition in mechanism.validity_conditions
+              if condition.variable == "x" and condition.kind == "range"]
+    assert len(ranges) == 1
+    assert 9.5 <= float(ranges[0].high) < 12.0
+    assert any("validity boundary probed" in limitation
+               for limitation in mechanism.limitations)
+    assert outcome.evidence_id is not None
+
+
+def test_executor_resolves_level_conflict_as_counter_evidence():
+    parent, child = _level_pair(3.0)
+    network = MechanismNetwork()
+    network.add(parent)
+    network.add(child)
+    memory = MemoryStore()
+    memory.put_mechanism(parent, tier=3)
+    memory.put_mechanism(child, tier=3)
+    executor = ResearchExecutor(network, memory)
+    outcome = executor.execute(ResearchQuestion(
+        "resolve_level_conflict", "child", 0.95, "",
+        {"parent": "parent", "output": "y"}))
+    assert outcome.status == "refuted"
+    assert child.counter_evidence
+    assert any("cross-level conflict" in item
+               for item in child.counter_evidence)
+    evidence = memory.get_evidence(outcome.evidence_id)
+    assert evidence.context["source"] == "cross_level_conflict"

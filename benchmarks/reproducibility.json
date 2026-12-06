@@ -14,13 +14,13 @@
         "--output",
         "/tmp/nia_reproduce_causal_bench.json"
       ],
-      "committed_digest": "c3c683bc7054ccc1713a357b267dcf3c0923d58ed0887675500362ca37418b4c",
-      "functional_digest": "c3c683bc7054ccc1713a357b267dcf3c0923d58ed0887675500362ca37418b4c",
+      "committed_digest": "6a74ad1599f4e24022d50669d20322c21d79edbe15d9eaf42de6963c20fec840",
+      "functional_digest": "6a74ad1599f4e24022d50669d20322c21d79edbe15d9eaf42de6963c20fec840",
       "module": "benchmarks.causal_bench",
       "output": "/tmp/nia_reproduce_causal_bench.json",
       "returncode": 0,
       "stderr_tail": "",
-      "stdout_tail": "wrote /tmp/nia_reproduce_causal_bench.json\n  PASS nonlinear_intervention: interventional_mean_error=0.002821 (threshold 0.05)\n  PASS nonlinear_counterfactual: counterfactual_mean_error=0.002318 (threshold 0.05)\n  PASS frontdoor_identification: frontdoor_set_found=1 (threshold 1)\n  PASS iv_identification: instrument_found=1 (threshold 1)\n  PASS frontdoor_effect: effect_error=0.01226 (threshold 0.1)\n  PASS iv_effect: effect_error=0.008753 (threshold 0.1)\n  PASS sensitivity_bounds: interval_width=0.4 (threshold 0.4)\n  summary: 7/7 passed\n"
+      "stdout_tail": "wrote /tmp/nia_reproduce_causal_bench.json\n  PASS nonlinear_intervention: interventional_mean_error=0.002821 (threshold 0.05)\n  PASS nonlinear_counterfactual: counterfactual_mean_error=0.002318 (threshold 0.05)\n  PASS invertible_counterfactual: counterfactual_mean_error=0.001281 (threshold 0.05)\n  PASS frontdoor_identification: frontdoor_set_found=1 (threshold 1)\n  PASS iv_identification: instrument_found=1 (threshold 1)\n  PASS frontdoor_effect: effect_error=0.01226 (threshold 0.1)\n  PASS iv_effect: effect_error=0.008753 (threshold 0.1)\n  PASS sensitivity_bounds: interval_width=0.4 (threshold 0.4)\n  summary: 8/8 passed\n"
     },
     "law_bench": {
       "command": [
@@ -30,13 +30,13 @@
         "--output",
         "/tmp/nia_reproduce_law_bench.json"
       ],
-      "committed_digest": "8833aa84386cab6d01a8d64e151a1f9b613232bec9a39c437c9bc3e23fb8614b",
-      "functional_digest": "8833aa84386cab6d01a8d64e151a1f9b613232bec9a39c437c9bc3e23fb8614b",
+      "committed_digest": "9bfad76b7be035d1e1d89ad594d17f6757eed05e4bbe4726c564cbccd60dfe8f",
+      "functional_digest": "9bfad76b7be035d1e1d89ad594d17f6757eed05e4bbe4726c564cbccd60dfe8f",
       "module": "benchmarks.law_bench",
       "output": "/tmp/nia_reproduce_law_bench.json",
       "returncode": 0,
       "stderr_tail": "",
-      "stdout_tail": "wrote /tmp/nia_reproduce_law_bench.json\n  PASS ideal_gas: r2=1 (threshold 0.999)\n  PASS ohm: r2=1 (threshold 0.999)\n  PASS kepler: exponent=3 (threshold 3)\n  PASS exponential_decay: rate=0.7 (threshold 0.7)\n  PASS pendulum: min_r2=0.9994 (threshold 0.99)\n  summary: 5/5 passed\n"
+      "stdout_tail": "wrote /tmp/nia_reproduce_law_bench.json\n  PASS ideal_gas: r2=1 (threshold 0.999)\n  PASS ohm: r2=1 (threshold 0.999)\n  PASS kepler: exponent=3 (threshold 3)\n  PASS exponential_decay: rate=0.7 (threshold 0.7)\n  PASS pendulum: min_r2=0.9999 (threshold 0.99)\n  summary: 5/5 passed\n"
     },
     "nia_bench": {
       "command": [
@@ -46,8 +46,8 @@
         "--output",
         "/tmp/nia_reproduce_nia_bench.json"
       ],
-      "committed_digest": "bb1288aca78419b427d7f3446b2238f2851206737c4131e380e66b5a049e7ded",
-      "functional_digest": "bb1288aca78419b427d7f3446b2238f2851206737c4131e380e66b5a049e7ded",
+      "committed_digest": "a1b054b856ea23953db1a3d761fa2bf67af0ee47cf60f5e8ebcc389759356d73",
+      "functional_digest": "77ba921fa5011577d200526a7f7d37a82856e787556b1d83156af14445dfc2d8",
       "module": "benchmarks.nia_bench",
       "output": "/tmp/nia_reproduce_nia_bench.json",
       "returncode": 0,
@@ -56,7 +56,7 @@
     }
   },
   "environment": {
-    "git_commit": "3fa723b51ec5876fbe7d763591a8ce0f4cde0d05",
+    "git_commit": "5b4cff91bb3ce50df2cc3c480d4a3f71aa89b3d6",
     "machine": "x86_64",
     "nia": "1.0.0",
     "numpy": "2.5.5",

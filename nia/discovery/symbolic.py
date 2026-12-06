@@ -71,12 +71,36 @@ class SymbolicModel:
         )
 
 
+def _flatten_product(expr: Expr) -> list[Expr]:
+    if isinstance(expr, Binary) and expr.op == "mul":
+        return _flatten_product(expr.left) + _flatten_product(expr.right)
+    return [expr]
+
+
+def _is_mass_action_factor(expr: Expr) -> bool:
+    if isinstance(expr, Var):
+        return True
+    return (isinstance(expr, Binary) and expr.op == "pow"
+            and isinstance(expr.left, Var)
+            and isinstance(expr.right, Const))
+
+
 def classify_form(expr: Expr) -> str:
     """Classify a fitted expression into a structural signature.
 
     The signature is what allows cross-domain analogy: two laws that are both
     a constant times a ratio share ``ratio_law`` regardless of their domain.
+    A constant times a product of powers is the mass-action signature of
+    chemical kinetics; it is distinguished from a plain product so the shared
+    structure search does not confuse ``k*A^2*B`` with ``k*A*B``.
     """
+    factors = _flatten_product(expr)
+    if (len(factors) >= 3 and isinstance(factors[0], Param)
+            and all(_is_mass_action_factor(factor)
+                    for factor in factors[1:])
+            and any(isinstance(factor, Binary) and factor.op == "pow"
+                    for factor in factors[1:])):
+        return "mass_action"
     node = expr
     if isinstance(node, Binary) and node.op == "mul":
         left, right = node.left, node.right

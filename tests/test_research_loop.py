@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 from nia.core import Entity, Law, Mechanism, ValidityCondition
-from nia.domains import IdealGasDomain, OhmDomain, TabularDomain
+from nia.domains import (
+    DarcyDomain, IdealGasDomain, MassActionDomain, OhmDomain, TabularDomain,
+)
 from nia.expression import Binary, Param, Var
 from nia.research import ResearchLoop, falsify, falsify_against_data
 from nia.uncertainty import Gaussian
@@ -114,6 +116,35 @@ def test_loop_on_ohm_law():
     assert update.details["consistency"]["is_consistent"]
     generalize = next(step for step in result.steps if step.name == "generalize")
     assert generalize.details["reference_mechanism"] == "gt_ideal_gas"
+
+
+def test_loop_on_mass_action_chemistry():
+    loop = ResearchLoop(MassActionDomain(), rng=np.random.default_rng(0))
+    result = loop.run()
+    mechanism = result.discovered_mechanism
+    assert mechanism is not None
+    assert mechanism.validate() == []
+    law = mechanism.laws[0]
+    assert law.form == "product_law"
+    rate_constant = float(law.params["a"].mean()[0])
+    assert rate_constant == pytest.approx(1.5, rel=0.02)
+    assert result.falsification["passed"]
+    assert result.objective.terms.prediction < 0.05
+    assert result.next_question is not None
+
+
+def test_loop_on_darcy_geology():
+    loop = ResearchLoop(DarcyDomain(), rng=np.random.default_rng(0))
+    result = loop.run()
+    mechanism = result.discovered_mechanism
+    assert mechanism is not None
+    assert mechanism.validate() == []
+    law = mechanism.laws[0]
+    assert law.form == "product_law"
+    conductivity = float(law.params["a"].mean()[0])
+    assert conductivity == pytest.approx(1.0e-3, rel=0.02)
+    assert result.falsification["passed"]
+    assert result.objective.terms.prediction < 0.05
 
 
 def test_falsification_does_not_pass_vacuously():

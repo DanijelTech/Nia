@@ -12,7 +12,7 @@ trivial single-column constants.  It does not discover nonlinear invariants.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, combinations_with_replacement
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 import numpy as np
@@ -230,6 +230,145 @@ def discover_linear_invariants(
             kind="conservation",
             description=(
                 "linear combination with residual RMS "
+                f"{rms:.3g} and target {target:.6g}")))
+    return invariants
+
+
+def _monomial_expression(names: Sequence[str],
+                         exponents: tuple[int, ...]) -> Expr:
+    factors: list[Expr] = []
+    for name, exponent in zip(names, exponents):
+        if exponent == 0:
+            continue
+        factors.append(Var(name) if exponent == 1
+                       else Binary("pow", Var(name), Const(float(exponent))))
+    if not factors:
+        raise ValueError("a monomial must use at least one variable")
+    expression = factors[0]
+    for factor in factors[1:]:
+        expression = Binary("mul", expression, factor)
+    return expression
+
+
+def _monomial_values(matrix: np.ndarray,
+                     exponents: tuple[int, ...]) -> np.ndarray:
+    values = np.ones(matrix.shape[0])
+    for index, exponent in enumerate(exponents):
+        if exponent:
+            values = values * matrix[:, index] ** exponent
+    return values
+
+
+def discover_polynomial_invariants(
+    data: Mapping[str, np.ndarray],
+    columns: Sequence[str] | None = None,
+    *,
+    degree: int = 2,
+    tolerance: float = 1e-3,
+    min_terms: int = 2,
+) -> list[Invariant]:
+    """Find polynomial conservation laws up to ``degree``.
+
+    The monomial library is centred and its nullspace is searched exactly as in
+    the linear case, but the columns are monomials instead of raw variables.
+    This recovers invariants such as the harmonic-oscillator energy
+    ``x^2 + v^2 = const`` that a purely linear search cannot see.  A candidate
+    must involve at least two distinct variables and ``min_terms`` monomials;
+    single-variable constants and trivial identities are rejected.
+    """
+    if degree < 1:
+        raise ValueError("degree must be at least 1")
+    if tolerance <= 0.0:
+        raise ValueError("tolerance must be positive")
+    if min_terms < 2:
+        raise ValueError("min_terms must be at least 2")
+    names = list(columns) if columns is not None else list(data)
+    if len(names) < 2:
+        return []
+    missing = [name for name in names if name not in data]
+    if missing:
+        raise KeyError(f"data lacks columns {missing}")
+    matrix = np.column_stack([
+        np.asarray(data[name], dtype=float) for name in names
+    ])
+    if matrix.ndim != 2 or matrix.shape[0] < 2:
+        return []
+    if not np.all(np.isfinite(matrix)):
+        raise ValueError("invariant discovery requires finite data")
+    exponent_tuples: list[tuple[int, ...]] = []
+    for order in range(1, degree + 1):
+        for combination in combinations_with_replacement(
+                range(len(names)), order):
+            counts = [0] * len(names)
+            for index in combination:
+                counts[index] += 1
+            exponent_tuples.append(tuple(counts))
+    monomials = np.column_stack([
+        _monomial_values(matrix, exponents)
+        for exponents in exponent_tuples
+    ])
+    if not np.all(np.isfinite(monomials)):
+        raise ValueError("monomial library produced non-finite values")
+    mean = monomials.mean(axis=0)
+    centered = monomials - mean
+    scale = max(float(np.max(np.std(monomials, axis=0))), 1e-12)
+    threshold = tolerance * scale * max(1.0, np.sqrt(monomials.shape[0]))
+    _, singular, right = np.linalg.svd(centered, full_matrices=False)
+    invariants: list[Invariant] = []
+    seen: set[tuple[float, ...]] = set()
+    for index, value in enumerate(singular):
+        if value > threshold:
+            continue
+        coefficients = np.asarray(right[index], dtype=float)
+        maximum = float(np.max(np.abs(coefficients)))
+        if maximum < 1e-9:
+            continue
+        coefficients = coefficients / maximum
+        nonzero = np.flatnonzero(np.abs(coefficients) > 1e-9)
+        if nonzero.size < min_terms:
+            continue
+        variables: set[str] = set()
+        for coefficient_index in nonzero:
+            exponents = exponent_tuples[int(coefficient_index)]
+            variables.update(
+                name for name, exponent in zip(names, exponents) if exponent)
+        if len(variables) < 2:
+            continue
+        if coefficients[nonzero[0]] < 0.0:
+            coefficients = -coefficients
+        key = tuple(round(float(coefficient), 9) for coefficient in coefficients)
+        if key in seen:
+            continue
+        seen.add(key)
+        residuals = centered @ coefficients
+        rms = float(np.sqrt(np.mean(residuals ** 2)))
+        if rms > threshold:
+            continue
+        target = float(mean @ coefficients)
+        terms: list[Expr] = []
+        for coefficient, exponents in zip(coefficients, exponent_tuples):
+            if abs(coefficient) < 1e-9:
+                continue
+            monomial = _monomial_expression(names, exponents)
+            if abs(coefficient - 1.0) < 1e-12:
+                terms.append(monomial)
+            elif abs(coefficient + 1.0) < 1e-12:
+                terms.append(Unary("neg", monomial))
+            else:
+                terms.append(Binary("mul", Const(float(coefficient)), monomial))
+        expression = terms[0]
+        for term in terms[1:]:
+            expression = Binary("add", expression, term)
+        absolute_tolerance = max(tolerance * max(abs(target), scale), 1e-9)
+        invariants.append(Invariant(
+            id=f"polynomial_invariant_{len(invariants)}",
+            name="polynomial conservation invariant",
+            expression=expression,
+            target=target,
+            tolerance=absolute_tolerance,
+            kind="algebraic",
+            description=(
+                f"degree-{degree} polynomial invariant with residual RMS "
                 f"{rms:.3g} and target {target:.6g}")))
     return invariants
 

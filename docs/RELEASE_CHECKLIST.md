@@ -47,7 +47,9 @@ python -m benchmarks.release_check --full
 - [x] `benchmarks.run --check --check-performance` passes.
 - [x] NIA-Bench 11/11.
 - [x] law bench 5/5.
-- [x] causal bench 7/7.
+- [x] causal bench 8/8.
+- [x] external bench: `trees` passes; `airfoil` is reported honestly and
+  beats the constant baseline.
 - [x] `benchmarks.reproduce --check` passes.
 - [x] `benchmarks/release_report.json` has `"passed": true`.
 

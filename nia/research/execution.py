@@ -23,7 +23,9 @@ from ..evolution import (
     EvolutionEvaluation, MechanismVariator, VariationConfig,
     evaluate_mechanism,
 )
-from ..experiment import discriminate, shared_input_bounds
+from ..experiment import (
+    discriminate, search_validity_boundary, shared_input_bounds,
+)
 from ..memory.store import MemoryStore
 from ..metacognition.coverage import novelty_coverage
 from ..metacognition.representation import (
@@ -121,6 +123,9 @@ class ResearchExecutor:
             "compress_for_understanding": self._compress_for_understanding,
             "cross_level_consistency": self._cross_level_consistency,
             "evolve_mechanisms": self._evolve_mechanisms,
+            "probe_validity_boundary": self._probe_validity_boundary,
+            "resolve_level_conflict": self._resolve_level_conflict,
+            "merge_mechanisms": self._merge_mechanisms,
         }
         handler = handlers.get(question.kind)
         if handler is None:
@@ -309,6 +314,9 @@ class ResearchExecutor:
             status = "refuted"
             summary = f"prediction refuted: {prediction.statement}"
         self._persist_mechanism(mechanism)
+        self.network.propagate_confidence(
+            mechanism.id, self.memory, evidence_id, supports=supported,
+            amount=0.05)
         return ResearchOutcome(question, status, summary, evidence_id,
                                {"observed": observed,
                                 "interval": prediction.interval,
@@ -334,6 +342,9 @@ class ResearchExecutor:
                 f"{marker} found {len(structural)} structural defect(s): "
                 + "; ".join(outcome.detail for outcome in structural))
             self._persist_mechanism(mechanism)
+            self.network.propagate_confidence(
+                mechanism.id, self.memory, evidence_id, supports=False,
+                amount=0.05)
             return ResearchOutcome(
                 question, "refuted",
                 f"{marker} found {len(structural)} structural defect(s)",
@@ -387,6 +398,9 @@ class ResearchExecutor:
                     status="refuted",
                     supporting_evidence=[evidence_id]))
             self._persist_mechanism(mechanism)
+            self.network.propagate_confidence(
+                mechanism.id, self.memory, evidence_id, supports=False,
+                amount=0.05)
             return ResearchOutcome(
                 question, "refuted",
                 f"{marker} found a counterexample at {result.best}",
@@ -1027,6 +1041,9 @@ class ResearchExecutor:
         affected = self.network.replace(
             mechanism.id, repaired, reason="refit from fresh evidence")
         self._persist_mechanism(repaired)
+        self.network.propagate_confidence(
+            repaired.id, self.memory, evidence_id, supports=True,
+            amount=0.1)
         return ResearchOutcome(
             question, "completed",
             f"repaired {mechanism.id} to revision {repaired.revision}",
@@ -1550,6 +1567,154 @@ class ResearchExecutor:
             question, "completed",
             f"cross-level consistency holds at {report.checked_points} point(s)",
             evidence_id, report.to_dict())
+
+    def _probe_validity_boundary(
+            self, question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        if mechanism.status != "active":
+            return ResearchOutcome(
+                question, "blocked",
+                "only an active mechanism can be probed")
+        adapter = self.adapter_for(question)
+        if adapter is None:
+            return ResearchOutcome(
+                question, "blocked",
+                "validity boundary search requires an observation source")
+        try:
+            variable = str(question.details["variable"])
+            output = str(question.details["output"])
+            raw_bounds = question.details["bounds"]
+            bounds = {
+                str(name): (float(pair[0]), float(pair[1]))
+                for name, pair in raw_bounds.items()
+            }
+        except (KeyError, TypeError, ValueError, IndexError):
+            return ResearchOutcome(
+                question, "blocked",
+                "question lacks an explicit variable, output and bounds")
+        if variable not in bounds:
+            return ResearchOutcome(
+                question, "blocked",
+                f"no bounds supplied for variable {variable!r}")
+        try:
+            boundary = search_validity_boundary(
+                mechanism, adapter, variable, output, bounds, rng=self.rng)
+        except (ValueError, KeyError) as exc:
+            return ResearchOutcome(question, "blocked", str(exc))
+        evidence_id = self._record_context_evidence(
+            mechanism, f"validity boundary probe for {mechanism.id}",
+            {"source": "validity_boundary", "variable": variable,
+             "output": output, "boundary": boundary.to_dict()},
+            suffix="validity")
+        mechanism.limitations.append(
+            f"validity boundary probed on {variable!r}")
+        narrowed = False
+        if (boundary.low_valid is not None
+                and boundary.high_valid is not None
+                and boundary.high_valid > boundary.low_valid):
+            declared_low, declared_high = bounds[variable]
+            if (boundary.low_valid > declared_low
+                    or boundary.high_valid < declared_high):
+                mechanism.validity_conditions = [
+                    condition for condition in mechanism.validity_conditions
+                    if condition.variable != variable
+                ] + [ValidityCondition.in_range(
+                    variable, boundary.low_valid, boundary.high_valid,
+                    "empirically probed validity boundary")]
+                narrowed = True
+        self._persist_mechanism(mechanism)
+        if boundary.low_valid is None or boundary.high_valid is None:
+            return ResearchOutcome(
+                question, "inconclusive",
+                f"no observed point near {variable!r} was inside the declared "
+                "box and within tolerance",
+                evidence_id, boundary.to_dict())
+        summary = (
+            f"observed {variable!r} validity interval "
+            f"[{boundary.low_valid:g}, {boundary.high_valid:g}]")
+        if narrowed:
+            summary += "; the declared validity condition was narrowed"
+        return ResearchOutcome(
+            question, "completed", summary, evidence_id, boundary.to_dict())
+
+    def _resolve_level_conflict(
+            self, question: ResearchQuestion) -> ResearchOutcome:
+        mechanism = self.network.get(question.target)
+        try:
+            report = self.network.detect_inconsistencies_across_levels()
+        except (ValueError, KeyError) as exc:
+            return ResearchOutcome(question, "blocked", str(exc))
+        parent = question.details.get("parent")
+        output = question.details.get("output")
+        matches = [
+            inconsistency for inconsistency in report.inconsistencies
+            if inconsistency.child_id == mechanism.id
+            and (parent is None or inconsistency.parent_id == str(parent))
+            and (output is None or inconsistency.output == str(output))
+        ]
+        if not matches:
+            return ResearchOutcome(
+                question, "inconclusive",
+                "the level conflict is no longer present",
+                details=report.to_dict())
+        evidence_id = self._record_context_evidence(
+            mechanism, f"cross-level conflict for {mechanism.id}",
+            {"source": "cross_level_conflict",
+             "conflicts": [match.to_dict() for match in matches]},
+            suffix="level_conflict")
+        for match in matches:
+            mechanism.counter_evidence.append(
+                f"cross-level conflict: {match.child_id} vs "
+                f"{match.parent_id} on {match.output} "
+                f"(relative error {match.relative_error:.3g})")
+            mechanism.limitations.append(
+                f"cross-level conflict with {match.parent_id} on "
+                f"{match.output}: relative error {match.relative_error:.3g}")
+        self._persist_mechanism(mechanism)
+        self.network.propagate_confidence(
+            mechanism.id, self.memory, evidence_id, supports=False,
+            amount=0.05)
+        return ResearchOutcome(
+            question, "refuted",
+            f"{len(matches)} cross-level conflict(s) recorded as "
+            "counter-evidence; a repair question now has a concrete target",
+            evidence_id,
+            {"conflicts": [match.to_dict() for match in matches]})
+
+    def _merge_mechanisms(
+            self, question: ResearchQuestion) -> ResearchOutcome:
+        first_id = question.details.get("first")
+        second_id = question.details.get("second")
+        if not isinstance(first_id, str) or not isinstance(second_id, str):
+            return ResearchOutcome(
+                question, "blocked",
+                "merge question lacks two mechanism ids")
+        try:
+            first = self.network.get(first_id)
+            second = self.network.get(second_id)
+            merged = self.network.merge_mechanisms(first_id, second_id)
+        except (ValueError, KeyError) as exc:
+            return ResearchOutcome(question, "blocked", str(exc))
+        evidence_id = self._next_evidence_id(merged.id)
+        evidence = Evidence(
+            id=evidence_id, source="research_executor",
+            description=f"merged {first_id} and {second_id}",
+            data={},
+            context={"source": "mechanism_merge",
+                     "first": first_id, "second": second_id,
+                     "merged": merged.id,
+                     "first_diff": first.diff(merged).to_dict(),
+                     "second_diff": second.diff(merged).to_dict()})
+        self.memory.put_evidence(evidence)
+        if evidence_id not in merged.evidence_ids:
+            merged.evidence_ids.append(evidence_id)
+        self.memory.put_mechanism(merged, tier=3)
+        return ResearchOutcome(
+            question, "completed",
+            f"merged {first_id!r} and {second_id!r} into {merged.id!r}",
+            evidence_id,
+            {"merged": merged.id, "laws": [law.name for law in merged.laws],
+             "entities": sorted(merged.entity_names())})
 
     def _evolve_mechanisms(
             self, question: ResearchQuestion) -> ResearchOutcome:

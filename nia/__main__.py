@@ -3,6 +3,8 @@
 Usage:
     python -m nia --domain ideal_gas
     python -m nia --domain electrical --json
+    python -m nia --domain chemical_kinetics
+    python -m nia --domain darcy_flow
     python -m nia --domain pendulum
 """
 from __future__ import annotations
@@ -11,7 +13,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 
@@ -19,7 +21,10 @@ from .data import (
     DataResearchPipeline, DataResearchResult, DatasetRegistry,
     SimulationAdapter, available_datasets, load_dataset,
 )
-from .domains import IdealGasDomain, OhmDomain, PendulumDomain
+from .domains import (
+    DarcyDomain, IdealGasDomain, MassActionDomain, OhmDomain, PendulumDomain,
+    TabularDomain,
+)
 from .memory import MemoryStore
 from .research import (
     AutonomousResearcher, DenyExternalActions, FileStopSwitch, ResearchJournal,
@@ -261,8 +266,11 @@ def main(argv: list[str] | None = None) -> int:
         return domain_main(argv)
     parser = argparse.ArgumentParser(prog="nia", description="Run the NIA closed research loop.")
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--domain", choices=["ideal_gas", "electrical", "pendulum"],
-                        default=None)
+    source.add_argument(
+        "--domain",
+        choices=["ideal_gas", "electrical", "chemical_kinetics", "darcy_flow",
+                 "pendulum"],
+        default=None)
     source.add_argument("--dataset", choices=sorted(available_datasets()), default=None)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", action="store_true", help="emit the full report as JSON")
@@ -290,9 +298,13 @@ def main(argv: list[str] | None = None) -> int:
                      "are mutually exclusive")
     if (args.autonomous_steps or args.scheduler_steps) and (
             args.dataset is not None or args.domain == "pendulum"):
-        parser.error("autonomy is available for ideal_gas and electrical loops")
+        parser.error(
+            "autonomy is available for ideal_gas, electrical, chemical_kinetics "
+            "and darcy_flow loops")
     if args.execute_next and (args.dataset is not None or args.domain == "pendulum"):
-        parser.error("--execute-next is available for ideal_gas and electrical loops")
+        parser.error(
+            "--execute-next is available for ideal_gas, electrical, "
+            "chemical_kinetics and darcy_flow loops")
 
     if args.dataset is not None:
         data_result = _run_dataset(args.dataset, args.seed)
@@ -311,7 +323,13 @@ def main(argv: list[str] | None = None) -> int:
             print(_human_pendulum_report(report))
         return 0
 
-    domain = IdealGasDomain() if domain_name == "ideal_gas" else OhmDomain()
+    domain_factories: dict[str, Callable[[], TabularDomain]] = {
+        "ideal_gas": IdealGasDomain,
+        "electrical": OhmDomain,
+        "chemical_kinetics": MassActionDomain,
+        "darcy_flow": DarcyDomain,
+    }
+    domain = domain_factories[domain_name]()
     loop = ResearchLoop(domain, rng=np.random.default_rng(args.seed))
     result = loop.run()
     outcome = loop.run_next() if args.execute_next else None
