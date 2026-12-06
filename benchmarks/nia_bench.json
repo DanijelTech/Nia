@@ -37,7 +37,7 @@
       "details": {
         "adjusted_effect": 1.0037576092944245,
         "naive_effect": 1.3335066771272945,
-        "std_error": 0.012763408268892076,
+        "std_error": 0.012763408268892077,
         "true_effect": 1.0
       },
       "metric": "adjusted_effect_error",

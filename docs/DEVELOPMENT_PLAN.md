@@ -38,7 +38,7 @@ commita.
   leakage preverjanja, experiment adapterji in podatkovni krog (`nia/data/`),
 - priložena resnična dataseta `trees` in `airfoil` z virom in citatom
   (`nia/data/files/`),
-- 556 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
+- 561 testov, vsi prehajajo; `pyflakes` čist; `mypy --strict` brez napak,
 - CI matrika Python 3.11–3.13 (`.github/workflows/ci.yml`),
 - Hypothesis property testi za štiri kritične invariante
   (`tests/test_properties.py`),
@@ -88,7 +88,7 @@ commita.
 
 | Meritev | Vrednost |
 | --- | --- |
-| Testi | 556 passed |
+| Testi | 561 passed |
 | Čas testov | ~60 s |
 | Koda `nia/` | ~27.520 vrstic |
 | Testi `tests/` | ~9.424 vrstic |
@@ -492,7 +492,10 @@ kontrafaktuale in razlago.
 - predikcijski model se ne promovira kot razumljen — *testirano*;
 - vsak mehanizem ima ekspliciten status in seznam manjkajočih korakov —
   *testirano*;
-- krog idealnega plina prestane gate in se promovira — *testirano*;
+- simulacijski krog idealnega plina ostane `not_understood` zaradi
+  `independent_test`, ker simulacija ni neodvisni dokaz — *testirano*;
+- pet adversarnih vzorcev (krožna potrditev, navidezna intervencija, formalne
+  alternative, prazna sled, isti vir) je zavrnjenih — *testirano*;
 - vsi obstoječi benchmarki ostanejo zeleni — *izpolnjeno*.
 
 **Odvisnosti:** Faza 3.7, W1, W7, W9.

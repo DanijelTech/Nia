@@ -208,8 +208,9 @@ class UnderstandingGate:
 
     Prediction, calibration and a good fit are necessary but never sufficient.
     A mechanism is ``understood`` only when all eight steps are independently
-    evidenced.  Otherwise it stays ``not_understood`` (the honest "I do not
-    understand" state) or ``refuted``.
+    evidenced.  The gate is deliberately adversarial: it rejects circular
+    confirmation, apparent interventions, merely formal alternatives, empty
+    reasoning traces and transfer that reuses the same underlying source.
     """
 
     STEPS = UNDERSTANDING_STEPS
@@ -226,20 +227,150 @@ class UnderstandingGate:
                 continue
         return records
 
+    @staticmethod
+    def _fingerprints(record: Any) -> set[str]:
+        context = dict(record.context)
+        values: set[str] = set()
+        for key in ("sha256", "source_url", "dataset", "table"):
+            value = context.get(key)
+            if value:
+                values.add(f"{key}:{value}")
+        return values
+
+    @classmethod
+    def _induction_fingerprints(cls, records: list[Any]) -> set[str]:
+        fingerprints: set[str] = set()
+        for record in records:
+            context = dict(record.context)
+            role = context.get("role")
+            induction = (
+                context.get("environment") == "train"
+                or role in {"training", "induction"}
+                or (context.get("source_url") is not None
+                    and role not in {"test", "verification", "intervention",
+                                     "independent"}))
+            if induction:
+                fingerprints |= cls._fingerprints(record)
+        return fingerprints
+
+    @staticmethod
+    def _valid_intervention(record: Any) -> bool:
+        context = dict(record.context)
+        intervention = context.get("intervention")
+        if not isinstance(intervention, dict) or not intervention:
+            return False
+        design = context.get("design")
+        controlled = context.get("controlled")
+        if design not in {"do", "randomized", "interventional"} and controlled is not True:
+            return False
+        return any(key in context for key in
+                   ("outcome", "observed", "effect", "error"))
+
+    @classmethod
+    def _independent_record(cls, record: Any,
+                            induction: set[str]) -> bool:
+        context = dict(record.context)
+        if context.get("simulated") is True:
+            return False
+        if cls._fingerprints(record) & induction:
+            return False
+        if context.get("independent_source") is True:
+            return True
+        if context.get("external") is True:
+            return True
+        if record.source.startswith(("independent:", "external:",
+                                     "measurement:")):
+            return True
+        if context.get("source") in {"independent_measurement",
+                                     "external_measurement"}:
+            return True
+        if ("crosscheck" in evidence_source_categories(record.source)
+                and isinstance(context.get("sources"),
+                               (list, tuple, set, frozenset))
+                and len(set(context["sources"])) >= 2):
+            return True
+        return bool(cls._valid_intervention(record)
+                    and context.get("external") is True)
+
+    @classmethod
+    def _prediction_tested(cls, prediction: Any, records: dict[str, Any],
+                           induction: set[str]) -> bool:
+        if prediction.status != "supported":
+            return False
+        for evidence_id in prediction.supporting_evidence:
+            record = records.get(evidence_id)
+            if record is None:
+                continue
+            context = dict(record.context)
+            if context.get("environment") == "train":
+                continue
+            if context.get("role") == "training":
+                continue
+            if cls._fingerprints(record) & induction:
+                continue
+            if (context.get("role") in {"test", "verification"}
+                    or context.get("environment") == "verify"
+                    or context.get("design") in {"do", "randomized"}
+                    or context.get("independent_source") is True
+                    or cls._valid_intervention(record)):
+                return True
+        return False
+
+    @staticmethod
+    def _alternatives_compared(records: list[Any]) -> bool:
+        for record in records:
+            context = dict(record.context)
+            alternatives = context.get("alternatives")
+            if (not isinstance(alternatives, (list, tuple))
+                    or len(alternatives) < 2):
+                continue
+            comparison = (context.get("posterior") or context.get("bic")
+                          or context.get("scores"))
+            if (not isinstance(comparison, (list, tuple, dict))
+                    or len(comparison) < 2):
+                continue
+            if context.get("selected") or context.get("winner") or context.get("rejected"):
+                return True
+            if (context.get("discriminated") is True
+                    and context.get("winner")
+                    and context.get("losers")):
+                return True
+        return False
+
+    @staticmethod
+    def _reasoning_audit(records: list[Any]) -> bool:
+        for record in records:
+            context = dict(record.context)
+            if context.get("source") not in {"reasoning_trace",
+                                             "research_steps"}:
+                continue
+            steps = context.get("steps")
+            if (not isinstance(steps, (list, tuple)) or len(steps) < 3):
+                continue
+            if not all(
+                    isinstance(step, dict)
+                    and (step.get("name") or step.get("step"))
+                    and (step.get("summary") or step.get("detail"))
+                    for step in steps):
+                continue
+            if not context.get("assumptions"):
+                continue
+            if not (context.get("conclusion") or context.get("decision")):
+                continue
+            if not context.get("failure_conditions"):
+                continue
+            if not (context.get("evidence_ids") or context.get("supports")):
+                continue
+            return True
+        return False
+
     def assess(self, mechanism: Any) -> MechanismUnderstanding:
         records = self._records(mechanism)
+        record_map = {record.id: record for record in records}
+        induction = self._induction_fingerprints(records)
         sources = evidence_sources(mechanism, self.memory)
-        categories: set[str] = set()
-        for source in sources:
-            categories |= evidence_source_categories(source)
-        contexts = [dict(record.context) for record in records]
 
-        alternatives = any(
-            context.get("source") == "hypothesis_search"
-            or (isinstance(context.get("alternatives"), (list, tuple))
-                and len(context["alternatives"]) >= 2)
-            or context.get("discriminated") is True
-            for context in contexts)
+        alternatives = self._alternatives_compared(records)
         structural = (
             not mechanism.validate()
             and bool(mechanism.laws)
@@ -252,17 +383,12 @@ class UnderstandingGate:
         depth = explanatory_depth_from_sources(mechanism, sources)
         explanation = bool(supported) and depth > 0.0
         novel = any(
-            prediction.status == "supported"
-            and bool(prediction.supporting_evidence)
-            for prediction in mechanism.predictions)
-        independent = bool(
-            categories & {"intervention", "transfer", "crosscheck"}) or any(
-                source.startswith(("independent:", "measurement:"))
-                for source in sources)
-        audit = any(
-            context.get("source") in {"reasoning_trace", "research_steps"}
-            and bool(context.get("steps"))
-            for context in contexts)
+            self._prediction_tested(prediction, record_map, induction)
+            for prediction in supported)
+        independent = any(
+            self._independent_record(record, induction)
+            for record in records)
+        audit = self._reasoning_audit(records)
         refuted = bool(
             mechanism.counter_evidence
             or mechanism.status == "invalidated"
@@ -271,13 +397,13 @@ class UnderstandingGate:
 
         support_complete = all((
             alternatives, structural, explanation, novel, independent,
-            alternatives, audit))
+            audit))
         steps = (
             UnderstandingStep(
                 "hypothesis", alternatives,
-                "competing hypotheses or alternatives are recorded"
+                "competing hypotheses were compared and one was selected"
                 if alternatives else
-                "no recorded hypothesis search with competing alternatives"),
+                "no compared alternatives with scores and a selection"),
             UnderstandingStep(
                 "mechanism", structural,
                 "explicit, valid mechanism with structure and validity"
@@ -291,24 +417,28 @@ class UnderstandingGate:
                 "no supported prediction with explanatory support"),
             UnderstandingStep(
                 "novel_prediction", novel,
-                "a supported prediction was made before its independent test"
+                "a supported prediction was tested on evidence that is not "
+                "the training/induction record"
                 if novel else
-                "no supported prediction has independent test evidence"),
+                "no supported prediction was tested on non-training evidence"),
             UnderstandingStep(
                 "independent_test", independent,
-                "interventional, transfer or cross-source evidence exists"
+                "external, independent or cross-source evidence exists"
                 if independent else
-                "no independent or interventional test evidence"),
+                "no external/independent evidence; simulation or same-source "
+                "transfer is not independence"),
             UnderstandingStep(
                 "alternatives", alternatives,
-                "alternative explanations were recorded or discriminated"
+                "alternative explanations were compared or discriminated"
                 if alternatives else
-                "alternative explanations were not recorded"),
+                "alternative explanations were not compared or discriminated"),
             UnderstandingStep(
                 "reasoning_audit", audit,
-                "reasoning steps and assumptions are recorded"
+                "substantive reasoning trace with assumptions, steps, "
+                "conclusion, failure conditions and evidence references"
                 if audit else
-                "no reasoning-trace evidence with explicit steps"),
+                "reasoning trace is missing a conclusion, failure conditions, "
+                "evidence references or at least three detailed steps"),
             UnderstandingStep(
                 "epistemic_status", not refuted and support_complete,
                 "all support steps hold and no refutation is recorded"

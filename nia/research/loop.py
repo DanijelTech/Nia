@@ -321,6 +321,8 @@ class ResearchLoop:
                 "alternatives": [str(model.expr) for model in top],
                 "posterior": [float(value) for value in self._posterior],
                 "selection": "BIC ranking plus posterior weighting",
+                "selected": str(top[0].expr),
+                "rejected": [str(model.expr) for model in top[1:]],
                 "assumption": (
                     "the bounded symbolic grammar is an approximation, not a "
                     "claim that the true law is in the grammar"),
@@ -498,7 +500,13 @@ class ResearchLoop:
             source=f"synthetic:{self.domain.name}",
             description="active experiment at the selected design point",
             data=self._verification,
-            context={"environment": "verify", "point": self._experiment})
+            context={
+                "environment": "verify",
+                "role": "test",
+                "point": self._experiment,
+                "simulated": True,
+                "independent_source": False,
+            })
         self.memory.put_evidence(ev)
         if ev.id not in self._mechanism.evidence_ids:
             self._mechanism.evidence_ids.append(ev.id)
@@ -642,8 +650,16 @@ class ResearchLoop:
             source="research_loop",
             description="evaluated a simulated do-operation on the mechanism",
             data={},
-            context={"source": "intervention", "intervention": intervention,
-                     "error": intervention_error, "query": [out]})
+            context={
+                "source": "intervention",
+                "intervention": intervention,
+                "design": "do",
+                "controlled": True,
+                "simulated": True,
+                "independent_source": False,
+                "error": intervention_error,
+                "query": [out],
+            })
         self.memory.put_evidence(intervention_evidence)
         if intervention_evidence.id not in self._mechanism.evidence_ids:
             self._mechanism.evidence_ids.append(intervention_evidence.id)
@@ -653,8 +669,12 @@ class ResearchLoop:
                 source="research_loop",
                 description="evaluated cross-domain transfer of the shared principle",
                 data={},
-                context={"source": "transfer",
-                         "transfer": dict(self._cross_domain_transfer)})
+                context={
+                    "source": "transfer",
+                    "transfer": dict(self._cross_domain_transfer),
+                    "simulated": True,
+                    "independent_source": False,
+                })
             self.memory.put_evidence(transfer_evidence)
             if transfer_evidence.id not in self._mechanism.evidence_ids:
                 self._mechanism.evidence_ids.append(transfer_evidence.id)
@@ -687,6 +707,10 @@ class ResearchLoop:
                     "ICP/PC -> competing symbolic hypotheses -> invariance -> "
                     "expected information gain -> verify -> falsify -> "
                     "consistency -> cross-domain transfer"),
+                "conclusion": (
+                    "the selected law is the best supported hypothesis on this "
+                    "simulation; it is not independent field evidence"),
+                "evidence_ids": list(self._mechanism.evidence_ids),
                 "failure_conditions": failure_conditions,
             })
         self.memory.put_evidence(reasoning)

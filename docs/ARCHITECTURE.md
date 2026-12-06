@@ -997,16 +997,20 @@ any other web claim.
 `UnderstandingGate`.  A mechanism is `understood` only when all eight steps are
 evidenced:
 
-1. `hypothesis` — competing hypotheses or alternatives are recorded;
+1. `hypothesis` — competing hypotheses are compared with scores/posterior and
+   a selected/rejected hypothesis;
 2. `mechanism` — the mechanism is valid, has laws, validity conditions and
    causal/qualitative/derived structure;
 3. `explanation` — at least one supported prediction and non-zero explanatory
    depth;
-4. `novel_prediction` — a supported prediction was made before its independent
-   test;
-5. `independent_test` — interventional, transfer or cross-source evidence;
-6. `alternatives` — alternatives were recorded or discriminated;
-7. `reasoning_audit` — steps, assumptions and failure conditions are recorded;
+4. `novel_prediction` — a supported prediction was tested on evidence that is
+   not the training/induction record;
+5. `independent_test` — external, independent or genuinely cross-source
+   evidence.  A simulated intervention or same-source transfer does not count;
+6. `alternatives` — alternatives were compared or discriminated, not merely
+   listed;
+7. `reasoning_audit` — at least three detailed steps, assumptions, conclusion,
+   failure conditions and evidence references;
 8. `epistemic_status` — all previous steps hold and no refutation is recorded.
 
 The result is `understood`, `not_understood` or `refuted`; `not_understood` is
@@ -1014,8 +1018,12 @@ the honest "I do not understand" state.  `support_score` is a support measure,
 not understanding.  `promote_supported()` and `promote_to_core()` require the
 gate by default.  The research loop records the hypothesis, verification
 prediction, intervention, transfer and reasoning-trace evidence, then promotes
-only after `evaluate()`.  `nia.status` and the supervisor report understood,
-not-understood and refuted counts per mechanism.  See ADR-0013.
+only after `evaluate()`.  The gate rejects circular confirmation, apparent
+interventions, formal alternatives, empty reasoning traces and same-source
+transfer.  A synthetic simulation is not independent evidence, so the
+ideal-gas loop remains `not_understood`.  `nia.status` and the supervisor
+report understood, not-understood and refuted counts per mechanism.  See
+ADR-0013.
 
 
 ## 4. Quality gates

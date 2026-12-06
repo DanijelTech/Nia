@@ -157,6 +157,13 @@ Fixed / Security / Verification"; različice so označene z datumom.
 - **Privzeti obseg gramatike v supervisorju.** `--max-nodes 3` in `--cap 400`
   sta zdaj skladna s testiranim pipelineom in preprečujeta prekomerno
   zapletene zakone.
+- **Adversarna vrata razumevanja.** Gate zdaj zavrne krožno potrditev (ista
+  tabela/vrstice), navidezno intervencijo (brez `do` in izida), formalne
+  alternative (brez ocen in izbire), prazno razlogovalno sled (brez sklepa,
+  pogojev odpovedi in dokazov) in ponovno uporabo istega vira kot
+  “neodvisnega” prenosa. Simulirana intervencija in prenos z istega modela ne
+  štejeta kot neodvisni dokaz; simulacijski krog idealnega plina zato ostane
+  `not_understood`.
 - **Blokiran `probe_validity_boundary`.** `RemoteSourceResolver` zdaj rešuje
   tudi to vprašanje; prej je vsak tak poskus vrnil "requires an observation
   source".

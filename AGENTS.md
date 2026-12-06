@@ -394,7 +394,7 @@ ADR-0008, `benchmarks/reproduce.py`, `benchmarks/release_check.py`,
 reproducibility/release artefacts and tag-triggered CI.  Phase 9 adds the
 first mechanism-evolution increment (`nia/evolution/`, guided composition,
 quality-diversity archive, lineage and `benchmarks/evolution_bench.py`).  The
-suite has 556 tests.  The observation layer adds `nia/observation/`: allowlisted
+suite has 561 tests.  The observation layer adds `nia/observation/`: allowlisted
 observations are reduced to bounded evidence,
 tested against existing mechanisms or induced/falsified through
 `DataResearchPipeline`; a failed induction is stored as an `observation_gap`
@@ -414,12 +414,16 @@ mechanism lifecycle; `benchmarks/external_bench.py` adds independent
 real-data evaluation; and `nia/web/prose.py` adds a deterministic prose
 sensor that only emits candidate claims.
 
-Phase 3.8 adds the mandatory eight-step `UnderstandingGate`: hypothesis,
-mechanism, explanation, novel prediction, independent test, alternatives,
-reasoning audit and a non-refuted epistemic status.  The research loop records
-those evidence items, promotes only after `evaluate()`, and the status and
-supervisor report `understood` / `not_understood` / `refuted` per mechanism.
-`support_score` is explicitly not understanding.  See ADR-0013.
+Phase 3.8 adds the mandatory eight-step `UnderstandingGate`: compared
+hypotheses, mechanism, explanation, novel prediction, independent test,
+compared alternatives, reasoning audit and a non-refuted epistemic status.
+The gate is adversarial: it rejects circular confirmation, apparent
+interventions, merely formal alternatives, empty reasoning traces and
+same-source transfer.  A synthetic simulation is not independent evidence, so
+the ideal-gas loop remains `not_understood`; the research loop records the
+evidence and promotes only after `evaluate()` when the gate passes.  The status
+and supervisor report `understood` / `not_understood` / `refuted` per
+mechanism.  `support_score` is explicitly not understanding.  See ADR-0013.
 
 Phase 1 provides the real-data vertical slice in `nia/data/`: validated
 schemas with units, CSV/whitespace/Parquet/Arrow readers, a SQLite dataset
